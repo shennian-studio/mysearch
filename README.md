@@ -52,7 +52,10 @@ go build -o mysearch ./cmd/mysearch
 }
 ```
 
-- `templates[*].type`：`duckduckgo` / `bing` / `searxng`（注册表见 `internal/provider/registry.go`）
+- `templates[*].type`（11 个，完整照搬 myrelay 搜索能力）：
+  - 免 key：`duckduckgo` / `bing` / `searxng` / `firecrawl` / `tavily` / `exa` / `parallel`
+  - 需 key：`brave` / `serper` / `diffbot` / `google-pse`（cx 填在实例 extra）
+  - 注册表见 `internal/provider/registry.go`，API 型实现见 `internal/provider/api.go`
 - `instances[*].proxyPool`：引用 `proxyPools` 的 key；空 = 直连
 - `memory.confidenceMin` / `scoreThreshold`：精确命中/FTS 模糊命中的可信度阈值（0-100）
 
@@ -71,7 +74,7 @@ go build -o mysearch ./cmd/mysearch
 ## MCP 工具
 
 - `search_all` — 通用搜索（记忆先行 → 所有启用 provider）
-- `search_<provider>` — 指定供应商搜索
+- `search_<provider>` — 指定供应商搜索（11 个：`bing`/`duckduckgo`/`searxng`/`firecrawl`/`tavily`/`exa`/`parallel`/`brave`/`serper`/`diffbot`/`google-pse`）
 - `knowledge_search` — 本地知识库检索（不访问上游）
 
 MCP 客户端配置：

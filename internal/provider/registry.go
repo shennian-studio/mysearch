@@ -34,6 +34,15 @@ func init() {
 	Register("searxng", func(i *config.Instance, upstream string) search.Provider {
 		return sf.New(upstream, i.Extra["instances"])
 	})
+	// API 型 provider（照搬 myrelay 全部搜索能力）
+	Register("brave", func(_ *config.Instance, _ string) search.Provider { return &braveProvider{} })
+	Register("serper", func(_ *config.Instance, _ string) search.Provider { return &serperProvider{} })
+	Register("firecrawl", func(_ *config.Instance, _ string) search.Provider { return &firecrawlProvider{} })
+	Register("diffbot", func(_ *config.Instance, _ string) search.Provider { return &diffbotProvider{} })
+	Register("google-pse", func(_ *config.Instance, _ string) search.Provider { return &pseProvider{} })
+	Register("tavily", func(_ *config.Instance, _ string) search.Provider { return &tavilyProvider{} })
+	Register("exa", func(_ *config.Instance, _ string) search.Provider { return &exaProvider{} })
+	Register("parallel", func(_ *config.Instance, _ string) search.Provider { return &parallelProvider{} })
 }
 
 // Build 按模板构造 provider

@@ -76,6 +76,15 @@ func ensureDefaultTemplates(cfg *config.Config) {
 		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, nil},
 		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索，双 feed 实例池，429 多", true, false,
 			[]config.Field{{Key: "instances", Label: "实例覆盖（逗号分隔）", Help: "留空用默认双 feed 实例池"}}},
+		{"firecrawl", "firecrawl", "Firecrawl", "", "https://firecrawl.dev", "keyless 免 key（每 IP 每日限额）", true, true, nil},
+		{"tavily", "tavily", "Tavily", "", "https://tavily.com", "keyless 免 key / 有 key 1000 credits/月", true, true, nil},
+		{"exa", "exa", "Exa", "", "https://exa.ai", "匿名 MCP 免 key / 有 key RESTful 语义搜索", true, true, nil},
+		{"parallel", "parallel", "Parallel", "", "https://parallel.ai", "匿名 MCP 免 key，自带索引+长摘录", true, true, nil},
+		{"brave", "brave", "Brave Search", "", "https://brave.com/search/api/", "独立索引，需 key 2000 次/月", false, false, nil},
+		{"serper", "serper", "Serper", "", "https://serper.dev/", "Google 结果 JSON，需 key，注册送 2500 次", false, false, nil},
+		{"diffbot", "diffbot", "Diffbot", "", "https://diffbot.com/pricing", "独立爬取索引，需 token 10000 credits/月", false, false, nil},
+		{"google-pse", "google-pse", "Google PSE", "", "https://programmablesearchengine.google.com/", "Google 自定义搜索，需 key+cx", false, false,
+			[]config.Field{{Key: "cx", Label: "搜索引擎 ID (cx)", Required: true}}},
 	}
 	changed := false
 	for _, d := range defs {
