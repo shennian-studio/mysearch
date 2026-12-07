@@ -1,0 +1,210 @@
+// Package config 定义 mysearch 的运行时配置：供应商模板、实例、代理池、网关、记忆层。
+// 设计沿用 myrelay：templates（能力定义）+ instances（带 key/出口的实例）+ proxyPools（命名代理池）。
+package config
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+)
+
+const DefaultPort = 8788
+
+// ProxyPool 命名代理池（实例通过 proxyPool 引用）
+type ProxyPool struct {
+	ProxyURL string `json:"proxyUrl"`
+	Type     string `json:"type,omitempty"`
+	IsActive bool   `json:"isActive"`
+	NoProxy  string `json:"noProxy,omitempty"`
+}
+
+// Instance 一个供应商实例：持有凭证与出口，引用一个 template。
+type Instance struct {
+	ID        string            `json:"id"`
+	Template  string            `json:"template"`
+	Name      string            `json:"name"`
+	Enabled   bool              `json:"enabled"`
+	APIKey    string            `json:"apiKey,omitempty"`
+	Extra     map[string]string `json:"extra,omitempty"`
+	ProxyPool string            `json:"proxyPool,omitempty"`
+	Proxy     string            `json:"proxy,omitempty"`
+	IPFamily  string            `json:"ipFamily,omitempty"`
+	NoProxy   string            `json:"noProxy,omitempty"`
+	Weight    int               `json:"weight,omitempty"`
+}
+
+// Field 面板上可编辑的实例字段
+type Field struct {
+	Key      string   `json:"key"`
+	Label    string   `json:"label"`
+	Secret   bool     `json:"secret,omitempty"`
+	Required bool     `json:"required,omitempty"`
+	Help     string   `json:"help,omitempty"`
+	Options  []string `json:"options,omitempty"`
+}
+
+// Template 供应商能力定义（= 一个搜索 provider）
+type Template struct {
+	Name        string  `json:"name"`
+	Type        string  `json:"type"`
+	Upstream    string  `json:"upstream,omitempty"`
+	Label       string  `json:"label,omitempty"`
+	NoAuth      bool    `json:"noAuth,omitempty"`
+	OptionalKey bool    `json:"optionalKey,omitempty"`
+	KeyURL      string  `json:"keyUrl,omitempty"`
+	Help        string  `json:"help,omitempty"`
+	Fields      []Field `json:"fields,omitempty"`
+	Enabled     bool    `json:"enabled,omitempty"`
+	// Models 保留与 myrelay 对齐的字段语义；搜索模板里代表"可用引擎/类别"
+	Models []string `json:"models,omitempty"`
+}
+
+// MemoryConfig 记忆层配置
+type MemoryConfig struct {
+	DBPath         string `json:"dbPath"`
+	ConfidenceMin  int    `json:"confidenceMin"` // 高于此分直接返回缓存
+	MaxResults     int    `json:"maxResults"`
+	ScoreThreshold int    `json:"scoreThreshold"`
+}
+
+// Config 顶层配置
+type Config struct {
+	Bind       string                `json:"bind"`
+	Port       int                   `json:"port"`
+	Token      string                `json:"token"`
+	Default    string                `json:"default"`
+	Strategy   string                `json:"strategy"` // sticky | round-robin
+	CooldownMs int                   `json:"cooldownMs"`
+	Templates  map[string]*Template  `json:"templates"`
+	Instances  []*Instance           `json:"instances"`
+	ProxyPools map[string]*ProxyPool `json:"proxyPools"`
+	Memory     MemoryConfig          `json:"memory"`
+	mu         sync.RWMutex
+}
+
+func DefaultConfig() *Config {
+	return &Config{
+		Bind: "0.0.0.0", Port: DefaultPort, Token: "",
+		Default: "duckduckgo", Strategy: "round-robin", CooldownMs: 30000,
+		Templates:  map[string]*Template{},
+		Instances:  []*Instance{},
+		ProxyPools: map[string]*ProxyPool{},
+		Memory: MemoryConfig{
+			DBPath: "data/mysearch.db", ConfidenceMin: 80,
+			MaxResults: 10, ScoreThreshold: 60,
+		},
+	}
+}
+
+// Load 从文件加载，缺失字段用默认值补齐
+func Load(path string) (*Config, error) {
+	cfg := DefaultConfig()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return cfg, nil
+		}
+		return nil, err
+	}
+	if err := json.Unmarshal(b, cfg); err != nil {
+		return nil, err
+	}
+	if cfg.Templates == nil {
+		cfg.Templates = map[string]*Template{}
+	}
+	if cfg.Instances == nil {
+		cfg.Instances = []*Instance{}
+	}
+	if cfg.ProxyPools == nil {
+		cfg.ProxyPools = map[string]*ProxyPool{}
+	}
+	if cfg.Port == 0 {
+		cfg.Port = DefaultPort
+	}
+	if cfg.Bind == "" {
+		cfg.Bind = "0.0.0.0"
+	}
+	if cfg.Memory.DBPath == "" {
+		cfg.Memory.DBPath = "data/mysearch.db"
+	}
+	if cfg.Memory.ConfidenceMin == 0 {
+		cfg.Memory.ConfidenceMin = 80
+	}
+	return cfg, nil
+}
+
+func (c *Config) Save(path string) error {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if dir := filepath.Dir(path); dir != "." && dir != "" {
+		_ = os.MkdirAll(dir, 0o755)
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o600)
+}
+
+func (c *Config) Template(name string) *Template {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.Templates[name]
+}
+
+func (c *Config) TemplateNames() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]string, 0, len(c.Templates))
+	for n := range c.Templates {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (c *Config) InstancesFor(name string) []*Instance {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := []*Instance{}
+	for _, i := range c.Instances {
+		if i.Template == name && i.Enabled {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func (c *Config) Pool(name string) *ProxyPool {
+	if name == "" {
+		return nil
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.ProxyPools[name]
+}
+
+// EgressOf 解析实例的出口参数（命名池优先，链路同 myrelay）
+func (c *Config) EgressOf(i *Instance) (proxy, noProxy, ipFamily string) {
+	if i == nil {
+		return "", "", ""
+	}
+	if p := c.Pool(i.ProxyPool); p != nil && p.IsActive && p.ProxyURL != "" {
+		if isLocal(p.ProxyURL) {
+			return "", p.NoProxy, i.IPFamily
+		}
+		return p.ProxyURL, p.NoProxy, i.IPFamily
+	}
+	if i.Proxy != "" {
+		return i.Proxy, i.NoProxy, i.IPFamily
+	}
+	return "", i.NoProxy, i.IPFamily
+}
+
+func isLocal(u string) bool {
+	s := strings.ToLower(strings.TrimSpace(u))
+	return s == "" || strings.HasPrefix(s, "local:") || strings.HasPrefix(s, "本机")
+}

@@ -1,0 +1,12 @@
+# 二进制（仅根目录）
+/mysearch
+*.test
+# 数据
+data/
+*.db
+*.db-shm
+*.db-wal
+# 前端依赖
+web/node_modules/
+# 配置含密钥，不入库（config.example.json 可入库）
+config.json

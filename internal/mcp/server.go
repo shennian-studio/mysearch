@@ -1,0 +1,167 @@
+// Package mcp 实现最小 MCP（JSON-RPC over Streamable HTTP），照搬 myrelay 的 mcp.ts 设计：
+// 一个供应商 = 一个 MCP 工具 + get_tool_schema 渐进式发现 + 统一的 knowledge_search。
+package mcp
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"mysearch/internal/search"
+)
+
+// Searcher 网关搜索接口（避免 mcp → server 循环依赖）
+type Searcher interface {
+	Search(query, tmpl string, max int, fresh bool) (search.Outcome, error)
+	KnowledgeSearch(query string) (map[string]any, error)
+}
+
+// Tool MCP 工具
+type Tool struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+	call        func(args map[string]any) (any, error)
+}
+
+// Handler 构造 MCP HTTP handler
+func Handler(gw Searcher, templates []string) http.HandlerFunc {
+	tools := buildTools(gw, templates)
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var req struct {
+			JSONRPC string         `json:"jsonrpc"`
+			ID      any            `json:"id"`
+			Method  string         `json:"method"`
+			Params  map[string]any `json:"params"`
+		}
+		if json.NewDecoder(r.Body).Decode(&req) != nil {
+			writeErr(w, nil, -32700, "parse error")
+			return
+		}
+		respond := func(result any, errCode int, errMsg string) {
+			if errCode != 0 {
+				writeErr(w, req.ID, errCode, errMsg)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+		}
+		switch req.Method {
+		case "initialize":
+			respond(map[string]any{
+				"protocolVersion": "2025-03-26",
+				"capabilities":    map[string]any{"tools": map[string]any{}},
+				"serverInfo":      map[string]any{"name": "mysearch", "version": "1.0.0"},
+			}, 0, "")
+		case "notifications/initialized":
+			w.WriteHeader(http.StatusAccepted)
+		case "tools/list":
+			list := []map[string]any{}
+			for _, t := range tools {
+				list = append(list, map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema})
+			}
+			respond(map[string]any{"tools": list}, 0, "")
+		case "tools/call":
+			name, _ := req.Params["name"].(string)
+			args, _ := req.Params["arguments"].(map[string]any)
+			if args == nil {
+				args = map[string]any{}
+			}
+			var t *Tool
+			for i := range tools {
+				if tools[i].Name == name {
+					t = &tools[i]
+					break
+				}
+			}
+			if t == nil {
+				respond(nil, -32602, "unknown tool: "+name)
+				return
+			}
+			res, err := t.call(args)
+			if err != nil {
+				respond(nil, -32603, err.Error())
+				return
+			}
+			text, _ := json.Marshal(res)
+			respond(map[string]any{"content": []map[string]any{{"type": "text", "text": string(text)}}}, 0, "")
+		default:
+			respond(nil, -32601, "unknown method: "+req.Method)
+		}
+	}
+}
+
+func writeErr(w http.ResponseWriter, id any, code int, msg string) {
+	json.NewEncoder(w).Encode(map[string]any{
+		"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": code, "message": msg},
+	})
+}
+
+func querySchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"query":       map[string]any{"type": "string", "description": "搜索词"},
+			"max_results": map[string]any{"type": "number", "description": "结果数 1-20，默认 10"},
+			"fresh":       map[string]any{"type": "boolean", "description": "true=绕过本地记忆层直接请上游"},
+		},
+		"required": []string{"query"},
+	}
+}
+
+func buildTools(gw Searcher, templates []string) []Tool {
+	tools := []Tool{}
+	// 通用 search_all
+	tools = append(tools, Tool{
+		Name:        "search_all",
+		Description: "通用搜索：先查本地知识库，命中高可信直接返回，否则聚合所有启用的搜索供应商。返回统一 SearchResult。",
+		InputSchema: querySchema(),
+		call: func(args map[string]any) (any, error) {
+			query, _ := args["query"].(string)
+			max := toInt(args["max_results"], 10)
+			fresh, _ := args["fresh"].(bool)
+			return gw.Search(query, "", max, fresh)
+		},
+	})
+	// 每个供应商一个工具（渐进式：一个供应商 = 一个工具）
+	for _, name := range templates {
+		tname := name
+		tools = append(tools, Tool{
+			Name:        "search_" + tname,
+			Description: "使用 " + tname + " 供应商搜索；先查本地知识库，低可信再走该供应商。",
+			InputSchema: querySchema(),
+			call: func(args map[string]any) (any, error) {
+				query, _ := args["query"].(string)
+				max := toInt(args["max_results"], 10)
+				fresh, _ := args["fresh"].(bool)
+				return gw.Search(query, tname, max, fresh)
+			},
+		})
+	}
+	// 本地知识库查询工具
+	tools = append(tools, Tool{
+		Name:        "knowledge_search",
+		Description: "只查本地知识库（倒排索引），返回历史沉淀的搜索理解与来源；不访问上游。",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"query": map[string]any{"type": "string", "description": "知识库检索词"},
+			},
+			"required": []string{"query"},
+		},
+		call: func(args map[string]any) (any, error) {
+			query, _ := args["query"].(string)
+			return gw.KnowledgeSearch(query)
+		},
+	})
+	return tools
+}
+
+func toInt(v any, def int) int {
+	if f, ok := v.(float64); ok {
+		return int(f)
+	}
+	return def
+}
+
+var _ = strings.TrimSpace

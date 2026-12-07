@@ -1,0 +1,60 @@
+// Package provider 实现搜索供应商注册表（按 myrelay provider 设计）。
+package provider
+
+import (
+	"fmt"
+	"sort"
+	"sync"
+
+	"mysearch/internal/config"
+	"mysearch/internal/search"
+	df "mysearch/internal/search/duckduckgo"
+	bf "mysearch/internal/search/bing"
+	sf "mysearch/internal/search/searxng"
+)
+
+// Factory 由实例配置构造 provider
+type Factory func(inst *config.Instance, upstream string) search.Provider
+
+var (
+	mu        sync.RWMutex
+	factories = map[string]Factory{}
+)
+
+// Register 注册供应商类型
+func Register(kind string, f Factory) {
+	mu.Lock()
+	defer mu.Unlock()
+	factories[kind] = f
+}
+
+func init() {
+	Register("duckduckgo", func(i *config.Instance, _ string) search.Provider { return df.New() })
+	Register("bing", func(i *config.Instance, _ string) search.Provider { return bf.New() })
+	Register("searxng", func(i *config.Instance, upstream string) search.Provider {
+		return sf.New(upstream, i.Extra["instances"])
+	})
+}
+
+// Build 按模板构造 provider
+func Build(tpl *config.Template, inst *config.Instance) (search.Provider, error) {
+	mu.RLock()
+	f, ok := factories[tpl.Type]
+	mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("unknown provider type: %s", tpl.Type)
+	}
+	return f(inst, tpl.Upstream), nil
+}
+
+// KnownTypes 已注册的类型
+func KnownTypes() []string {
+	mu.RLock()
+	defer mu.RUnlock()
+	out := make([]string, 0, len(factories))
+	for k := range factories {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

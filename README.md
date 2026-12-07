@@ -1,47 +1,99 @@
-# searxng-mcp — 增强版元搜索网关（重构中）
+# mysearch — 带记忆的多 provider 元搜索网关
 
-> 仓库原为 `shennian-studio/searxng-mcp`：一个纯 Python 的 SearXNG MCP Server。
-> 旧的 v1.1.0 代码已归档，本仓库现作为**增强版元搜索网关**的新起点重新建设。
+一个 **JSON-first**、**带累积记忆**、**多 provider** 的增强版元搜索网关。
+Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜索 MCP 工具 + HTTP API。
 
-## 归档状态
+> 前身为 `searxng-mcp`（Python MCP Server v1.1.0），旧代码已归档在 [`old`](https://github.com/shennian-studio/mysearch/tree/old) 分支与 `v1.1.0-legacy` tag。本仓库是重写后的新实现。
 
-| 内容 | 位置 | 说明 |
+## 核心特性
+
+- **记忆层先行**：任何搜索先查本地 SQLite 记忆，高可信直接返回，不碰上游
+- **只积累不消亡**：不设 TTL，只记 `created_at`/`last_hit_at`/`hit_count`；`fresh=true` 由调用方显式绕过缓存
+- **可信度评分**：结果多/多引擎命中/有 answer → 初始可信度高；同 query 重复搜索直接命中
+- **多 provider 注册表**：供应商 = 模板（能力定义）+ 实例（凭证/出口），沿用 myrelay 设计
+- **代理池**：命名代理池，实例引用；round-robin + 冷却熔断（复用 mycast httptool 思路）
+- **SearXNG 作为上游**：程序化双 feed 实例池（searx.space + 默认清单），JSON 通道；不 fork、不继承 AGPL 代码
+- **MCP Streamable HTTP**：一个供应商 = 一个 MCP 工具 + `get_tool_schema` 渐进式发现 + `knowledge_search` 本地库工具
+- **单部署**：React 前端编译产物由 Go `go:embed` 内嵌，一个二进制搞定
+
+## 快速开始
+
+```bash
+# 构建前端
+cd web && npm install && npm run build && cd ..
+
+# 复制前端产物到 embed 目录（每次改前端后都要）
+mkdir -p cmd/mysearch/web && cp -r web/dist cmd/mysearch/web/
+
+# 构建后端
+go build -o mysearch ./cmd/mysearch
+
+# 运行（首次会自动写默认 config.json + data/mysearch.db）
+./mysearch                      # 默认 0.0.0.0:8788
+./mysearch -port 8790 -config /path/to/config.json
+```
+
+## 配置（`config.json`）
+
+沿用 myrelay 模板/实例模型：
+
+```json
+{
+  "bind": "0.0.0.0", "port": 8788, "default": "duckduckgo",
+  "strategy": "round-robin", "cooldownMs": 30000,
+  "templates": {
+    "bing": { "name": "bing", "type": "bing", "enabled": true, "noAuth": true }
+  },
+  "instances": [
+    { "id": "bing-1", "template": "bing", "name": "Bing", "enabled": true, "proxyPool": "" }
+  ],
+  "proxyPools": {},
+  "memory": { "dbPath": "data/mysearch.db", "confidenceMin": 80, "maxResults": 10, "scoreThreshold": 60 }
+}
+```
+
+- `templates[*].type`：`duckduckgo` / `bing` / `searxng`（注册表见 `internal/provider/registry.go`）
+- `instances[*].proxyPool`：引用 `proxyPools` 的 key；空 = 直连
+- `memory.confidenceMin` / `scoreThreshold`：精确命中/FTS 模糊命中的可信度阈值（0-100）
+
+## API
+
+| 端点 | 方法 | 说明 |
 |---|---|---|
-| 旧版全部代码（v1.1.0, Python） | 分支 [`old`](https://github.com/shennian-studio/searxng-mcp/tree/old) | 原始 `server.py` / Dockerfile / README，冻结不再修改 |
-| 旧版不可变快照 | Tag [`v1.1.0-legacy`](https://github.com/shennian-studio/searxng-mcp/releases/tag/v1.1.0-legacy) | 指向归档提交 `074bf01`，永久保留 |
-| 当前开发线 | `master` | 清空旧代码，从这里开始重构 |
+| `POST /api/search` | POST | `{query, provider?, max_results?, fresh?}` → `Outcome` |
+| `GET /api/knowledge?q=...` | GET | 只查本地知识库（倒排检索） |
+| `GET /api/status` | GET | 网关健康/模板/实例数 |
+| `GET /api/config` | GET | 运行时配置快照 |
+| `POST /mcp` | POST | MCP JSON-RPC（initialize / tools/list / tools/call） |
 
-旧版摘要：纯 Python 实现的 MCP 2025-03-26 Streamable HTTP 服务器，单一 `/mcp` 端点，
-提供 `search_web` / `search_science` / `search_technical` / `get_engine_list` / `read_url`
-五个工具，通过 `httpx` 查询外部 SearXNG 实例（默认 `http://192.168.31.82:8080`）。
-无需 MCP SDK，带会话管理、限流、并发控制、Origin 校验。原件请用 `git checkout old` 或克隆后切分支查看。
+`Outcome` 字段：`results[]`（title/url/display_url/snippet/position/engine…）、`answer`、`provider`、`from_cache`、`confidence`。
 
-## 新方向（规划）
+## MCP 工具
 
-把项目重做成一个 **JSON-first、带记忆层、多 provider 的增强版 SearXNG 元搜索网关**：
+- `search_all` — 通用搜索（记忆先行 → 所有启用 provider）
+- `search_<provider>` — 指定供应商搜索
+- `knowledge_search` — 本地知识库检索（不访问上游）
 
-- **不是 fork SearXNG**：SearXNG 本体（AGPL-3.0）只作为数据源之一，通过 JSON API 接入；不继承其代码
-- **多 provider**：SearXNG 反代 + 浏览器搜索（Moli/CDP）+ 免费/付费搜索 API，按场景选路
-- **先查缓存**：任何搜索调用先查记忆层，命中直接返回，不碰 provider
-- **记忆只积累不消亡**：不设 TTL，只记 `created_at` / `last_hit_at`；要新结果由调用方显式 `fresh=true` 绕过
-- **存储按 provider 特化**：入口归一用于选路/去重，存储层保留各 provider 原始结构
-- **纯倒排索引**：Bun 内置 `bun:sqlite` FTS5（零依赖），不引入向量/嵌入
-- **语言**：TypeScript / Bun（沿用既有生态，不在手机上重起 Python 栈）
-
-架构分层（规划）：
-
-```
-任意搜索调用（MCP / CLI / agent）
-        ↓
-网关统一入口（/v1/search + MCP search，schema 发现）
-        ↓
-[记忆层]  先查 SQLite FTS5 → 命中直接返回
-        ↓ 未命中
-provider 注册表（SearXNG / 浏览器 / 免费 API / 付费 API）
-        ↓ 搜索+综合 → 沉淀记忆 → 返回
+MCP 客户端配置：
+```json
+{ "mcpServers": { "mysearch": { "url": "http://<host>:8788/mcp" } } }
 ```
 
-## 状态
+## 数据结构
 
-当前仓库处于**重构起点**：master 仅保留本文件，实现尚未开始。
-需要旧实现请参考 `old` 分支与 `v1.1.0-legacy` tag。
+记忆表 `memory`（semantic_key 唯一、query、query_cjk、provider、understanding 综合产物、
+raw_payload 供应商特化原始响应、confidence、created_at、last_hit_at、hit_count）
++ FTS5 虚拟表 `memory_fts`（中文按单字切分，零向量、零嵌入）。
+
+## 设计边界
+
+- **不** fork SearXNG（AGPL-3.0）：只通过 JSON API 接入
+- **不**用向量/嵌入：纯倒排索引（bun:sqlite 思路移植到 Go modernc sqlite）
+- **不**设 TTL：知识只积累；新鲜度由调用方 `fresh=true` 控制
+- 浏览器（Moli）作为独立 provider 后续通过 CDP 接入，不与网关同进程
+
+## 原材料与致谢
+
+- 代理池/供应商/MCP：照搬 `myrelay` 设计
+- 搜索内核/HTTP 指纹：复用 `mycast` 的 `internal/search` + `internal/httptool`
+- 旧版归档：`old` 分支 / `v1.1.0-legacy` tag

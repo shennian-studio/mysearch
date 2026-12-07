@@ -1,0 +1,71 @@
+{
+  "bind": "0.0.0.0",
+  "port": 8788,
+  "token": "",
+  "default": "duckduckgo",
+  "strategy": "round-robin",
+  "cooldownMs": 30000,
+  "templates": {
+    "bing": {
+      "name": "bing",
+      "type": "bing",
+      "label": "Bing",
+      "noAuth": true,
+      "keyUrl": "https://www.bing.com",
+      "help": "Bing HTML 搜索，免 key",
+      "enabled": true
+    },
+    "duckduckgo": {
+      "name": "duckduckgo",
+      "type": "duckduckgo",
+      "label": "DuckDuckGo",
+      "noAuth": true,
+      "keyUrl": "https://duckduckgo.com",
+      "help": "匿名 HTML 搜索，免 key",
+      "enabled": true
+    },
+    "searxng": {
+      "name": "searxng",
+      "type": "searxng",
+      "label": "SearXNG",
+      "noAuth": true,
+      "keyUrl": "https://searx.space",
+      "help": "元搜索，双 feed 实例池，429 多",
+      "fields": [
+        {
+          "key": "instances",
+          "label": "实例覆盖（逗号分隔）",
+          "help": "留空用默认双 feed 实例池"
+        }
+      ],
+      "enabled": true
+    }
+  },
+  "instances": [
+    {
+      "id": "duckduckgo-1",
+      "template": "duckduckgo",
+      "name": "DuckDuckGo",
+      "enabled": true
+    },
+    {
+      "id": "bing-1",
+      "template": "bing",
+      "name": "Bing",
+      "enabled": true
+    },
+    {
+      "id": "searxng-1",
+      "template": "searxng",
+      "name": "SearXNG",
+      "enabled": true
+    }
+  ],
+  "proxyPools": {},
+  "memory": {
+    "dbPath": "data/mysearch.db",
+    "confidenceMin": 80,
+    "maxResults": 10,
+    "scoreThreshold": 60
+  }
+}

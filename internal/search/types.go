@@ -1,0 +1,58 @@
+// Package search 定义统一搜索数据模型与 provider 契约（照搬 myrelay 的 SearchResult）。
+package search
+
+import "context"
+
+// Result 归一化后的单条搜索结果（对齐 myrelay SearchResult）
+type Result struct {
+	Title       string  `json:"title"`
+	URL         string  `json:"url"`
+	DisplayURL  string  `json:"display_url"`
+	Snippet     string  `json:"snippet"`
+	Position    int     `json:"position"`
+	PublishedAt *string `json:"published_at"`
+	FaviconURL  *string `json:"favicon_url,omitempty"`
+	Score       float64 `json:"score,omitempty"`
+	SourceType  string  `json:"source_type,omitempty"`
+	ImageURL    *string `json:"image_url,omitempty"`
+	// Engine 标记来自哪个上游引擎（bing/ddg/searxng...），记忆层特化存储用
+	Engine string `json:"engine,omitempty"`
+}
+
+// Outcome 一次搜索的完整结果
+type Outcome struct {
+	Results      []Result       `json:"results"`
+	TotalResults *int           `json:"total_results,omitempty"`
+	Answer       string         `json:"answer,omitempty"`
+	Raw          map[string]any `json:"raw,omitempty"`
+	// Provider 实际命中的供应商/引擎，用于可信度评分
+	Provider string `json:"provider,omitempty"`
+	// FromCache 是否来自本地记忆层
+	FromCache bool `json:"from_cache,omitempty"`
+	// Confidence 记忆层给出的可信度（0-100）
+	Confidence int `json:"confidence,omitempty"`
+}
+
+// Egress 出口参数（与实例 egress 一致；proxy 为空 = 直连）
+type Egress struct {
+	Proxy    string
+	IPFamily string
+	NoProxy  string
+}
+
+// Ctx 一次搜索的上下文：出口 + 凭证 + 超时
+type Ctx struct {
+	Ctx       context.Context
+	Egress    Egress
+	APIKey    string
+	Extra     map[string]string
+	TimeoutMs int
+}
+
+// Provider 搜索供应商契约
+type Provider interface {
+	ID() string
+	Label() string
+	NoAuth() bool
+	Search(query string, maxResults int, ctx Ctx) (Outcome, error)
+}
