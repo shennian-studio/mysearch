@@ -15,6 +15,22 @@
       "help": "Bing HTML 搜索，免 key",
       "enabled": true
     },
+    "brave": {
+      "name": "brave",
+      "type": "brave",
+      "label": "Brave Search",
+      "keyUrl": "https://brave.com/search/api/",
+      "help": "独立索引，需 key 2000 次/月",
+      "enabled": true
+    },
+    "diffbot": {
+      "name": "diffbot",
+      "type": "diffbot",
+      "label": "Diffbot",
+      "keyUrl": "https://diffbot.com/pricing",
+      "help": "独立爬取索引，需 token 10000 credits/月",
+      "enabled": true
+    },
     "duckduckgo": {
       "name": "duckduckgo",
       "type": "duckduckgo",
@@ -22,6 +38,51 @@
       "noAuth": true,
       "keyUrl": "https://duckduckgo.com",
       "help": "匿名 HTML 搜索，免 key",
+      "enabled": true
+    },
+    "exa": {
+      "name": "exa",
+      "type": "exa",
+      "label": "Exa",
+      "noAuth": true,
+      "optionalKey": true,
+      "keyUrl": "https://exa.ai",
+      "help": "匿名 MCP 免 key / 有 key RESTful 语义搜索",
+      "enabled": true
+    },
+    "firecrawl": {
+      "name": "firecrawl",
+      "type": "firecrawl",
+      "label": "Firecrawl",
+      "noAuth": true,
+      "optionalKey": true,
+      "keyUrl": "https://firecrawl.dev",
+      "help": "keyless 免 key（每 IP 每日限额）",
+      "enabled": true
+    },
+    "google-pse": {
+      "name": "google-pse",
+      "type": "google-pse",
+      "label": "Google PSE",
+      "keyUrl": "https://programmablesearchengine.google.com/",
+      "help": "Google 自定义搜索，需 key+cx",
+      "fields": [
+        {
+          "key": "cx",
+          "label": "搜索引擎 ID (cx)",
+          "required": true
+        }
+      ],
+      "enabled": true
+    },
+    "parallel": {
+      "name": "parallel",
+      "type": "parallel",
+      "label": "Parallel",
+      "noAuth": true,
+      "optionalKey": true,
+      "keyUrl": "https://parallel.ai",
+      "help": "匿名 MCP 免 key，自带索引+长摘录",
       "enabled": true
     },
     "searxng": {
@@ -38,6 +99,24 @@
           "help": "留空用默认双 feed 实例池"
         }
       ],
+      "enabled": true
+    },
+    "serper": {
+      "name": "serper",
+      "type": "serper",
+      "label": "Serper",
+      "keyUrl": "https://serper.dev/",
+      "help": "Google 结果 JSON，需 key，注册送 2500 次",
+      "enabled": true
+    },
+    "tavily": {
+      "name": "tavily",
+      "type": "tavily",
+      "label": "Tavily",
+      "noAuth": true,
+      "optionalKey": true,
+      "keyUrl": "https://tavily.com",
+      "help": "keyless 免 key / 有 key 1000 credits/月",
       "enabled": true
     }
   },
@@ -58,6 +137,54 @@
       "id": "searxng-1",
       "template": "searxng",
       "name": "SearXNG",
+      "enabled": true
+    },
+    {
+      "id": "firecrawl-1",
+      "template": "firecrawl",
+      "name": "Firecrawl",
+      "enabled": true
+    },
+    {
+      "id": "tavily-1",
+      "template": "tavily",
+      "name": "Tavily",
+      "enabled": true
+    },
+    {
+      "id": "exa-1",
+      "template": "exa",
+      "name": "Exa",
+      "enabled": true
+    },
+    {
+      "id": "parallel-1",
+      "template": "parallel",
+      "name": "Parallel",
+      "enabled": true
+    },
+    {
+      "id": "brave-1",
+      "template": "brave",
+      "name": "Brave Search",
+      "enabled": true
+    },
+    {
+      "id": "serper-1",
+      "template": "serper",
+      "name": "Serper",
+      "enabled": true
+    },
+    {
+      "id": "diffbot-1",
+      "template": "diffbot",
+      "name": "Diffbot",
+      "enabled": true
+    },
+    {
+      "id": "google-pse-1",
+      "template": "google-pse",
+      "name": "Google PSE",
       "enabled": true
     }
   ],
