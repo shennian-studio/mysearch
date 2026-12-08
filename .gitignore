@@ -10,3 +10,6 @@ data/
 web/node_modules/
 # 配置含密钥，不入库（config.example.json 可入库）
 config.json
+
+# 运行日志/PID
+logs/
