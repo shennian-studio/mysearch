@@ -18,22 +18,38 @@ import (
 
 // Gateway 搜索网关
 type Gateway struct {
-	cfg     *config.Config
-	store   *memory.Store
-	mu      sync.Mutex
-	health  map[string]*healthEntry
-	rr      map[string]int
+	cfg    *config.Config
+	store  *memory.Store
+	mu     sync.Mutex
+	health map[string]*healthEntry
 }
 
 type healthEntry struct {
 	CooldownUntil time.Time
-	Fails         int
+	Fails         int   // 连续失败次数（决定冷却放大）
+	Success       int64 // 累计成功
+	Failure       int64 // 累计失败
+}
+
+// Rate 健康值 0-100：按成功/失败平均算，无记录默认 100（新实例不歧视）
+func (h *healthEntry) Rate() int {
+	if h == nil || h.Success+h.Failure == 0 {
+		return 100
+	}
+	r := int(h.Success * 100 / (h.Success + h.Failure))
+	if r < 0 {
+		r = 0
+	}
+	if r > 100 {
+		r = 100
+	}
+	return r
 }
 
 func NewGateway(cfg *config.Config, store *memory.Store) *Gateway {
 	return &Gateway{
 		cfg: cfg, store: store,
-		health: map[string]*healthEntry{}, rr: map[string]int{},
+		health: map[string]*healthEntry{},
 	}
 }
 
@@ -108,23 +124,8 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	if len(insts) == 0 {
 		return search.Outcome{}, fmt.Errorf("no enabled instance for %s", name)
 	}
-	// 选一个健康实例（round-robin + 冷却过滤）
-	var inst *config.Instance
-	now := time.Now()
-	g.mu.Lock()
-	for _, i := range insts {
-		if h, ok := g.health[i.ID]; ok && h.CooldownUntil.After(now) {
-			continue
-		}
-		idx := g.rr[name] % len(insts)
-		inst = insts[idx]
-		g.rr[name]++
-		break
-	}
-	if inst == nil {
-		inst = insts[0]
-	}
-	g.mu.Unlock()
+	// 选实例：先过滤冷却中的，再按健康值（成功/失败平均）降序——健康优先，无状态无 sticky
+	inst := g.pickHealthy(insts)
 
 	p, err := provider.Build(tpl, inst)
 	if err != nil {
@@ -138,7 +139,7 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	}
 	out, err := p.Search(query, max, sctx)
 	if err != nil {
-		g.markFail(inst.ID)
+		g.markFail(inst.ID, name)
 		return search.Outcome{}, err
 	}
 	g.markOk(inst.ID)
@@ -148,7 +149,50 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	return out, nil
 }
 
-func (g *Gateway) markFail(id string) {
+// pickHealthy 选实例：过滤冷却，按健康值降序，健康值相同时按累计请求少者优先（均匀分摊）
+func (g *Gateway) pickHealthy(insts []*config.Instance) *config.Instance {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := time.Now()
+	var best *config.Instance
+	bestRate := -1
+	bestTotal := int64(1<<62)
+	for _, i := range insts {
+		h := g.health[i.ID]
+		if h != nil && h.CooldownUntil.After(now) {
+			continue // 冷却中，跳过
+		}
+		rate := 100
+		total := int64(0)
+		if h != nil {
+			rate = h.Rate()
+			total = h.Success + h.Failure
+		}
+		if rate > bestRate || (rate == bestRate && total < bestTotal) {
+			best, bestRate, bestTotal = i, rate, total
+		}
+	}
+	if best == nil {
+		// 全在冷却 → 兜底选冷却最早结束的那个，避免完全不可用
+		var soonest time.Time
+		for _, i := range insts {
+			h := g.health[i.ID]
+			if h == nil {
+				return i
+			}
+			if soonest.IsZero() || h.CooldownUntil.Before(soonest) {
+				soonest, best = h.CooldownUntil, i
+			}
+		}
+	}
+	if best == nil && len(insts) > 0 {
+		best = insts[0]
+	}
+	return best
+}
+
+// markFail 失败：累计失败 + 按该供应商专属冷却时长隔离（次数越多冷却越久）
+func (g *Gateway) markFail(id, template string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	h := g.health[id]
@@ -157,16 +201,28 @@ func (g *Gateway) markFail(id string) {
 		g.health[id] = h
 	}
 	h.Fails++
-	h.CooldownUntil = time.Now().Add(time.Duration(g.cfg.CooldownMs*(1+h.Fails)) * time.Millisecond)
+	h.Failure++
+	base := g.cfg.CooldownMs
+	if tpl := g.cfg.Template(template); tpl != nil && tpl.CooldownMs > 0 {
+		base = tpl.CooldownMs
+	}
+	if base <= 0 {
+		base = 30000
+	}
+	h.CooldownUntil = time.Now().Add(time.Duration(base*(1+h.Fails)) * time.Millisecond)
 }
 
 func (g *Gateway) markOk(id string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if h := g.health[id]; h != nil {
-		h.Fails = 0
-		h.CooldownUntil = time.Time{}
+	h := g.health[id]
+	if h == nil {
+		h = &healthEntry{}
+		g.health[id] = h
 	}
+	h.Success++
+	h.Fails = 0
+	h.CooldownUntil = time.Time{}
 }
 
 // MemoryCount 记忆条数
@@ -204,7 +260,18 @@ func (g *Gateway) Status() map[string]any {
 	defer g.mu.Unlock()
 	h := map[string]any{}
 	for id, e := range g.health {
-		h[id] = map[string]any{"fails": e.Fails, "cooldown": e.CooldownUntil.After(time.Now())}
+		h[id] = map[string]any{
+			"fails": e.Fails, "success": e.Success, "failure": e.Failure,
+			"rate": e.Rate(), "cooldown": e.CooldownUntil.After(time.Now()),
+			"cooldown_left_ms": max64(0, e.CooldownUntil.Sub(time.Now()).Milliseconds()),
+		}
 	}
 	return map[string]any{"health": h, "templates": len(g.cfg.Templates), "instances": len(g.cfg.Instances)}
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }

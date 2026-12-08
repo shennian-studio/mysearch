@@ -99,7 +99,8 @@
           "help": "留空用默认双 feed 实例池"
         }
       ],
-      "enabled": true
+      "enabled": true,
+      "cooldownMs": 3600000
     },
     "serper": {
       "name": "serper",

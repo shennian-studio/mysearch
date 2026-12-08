@@ -20,7 +20,7 @@ type Outcome = {
 }
 type Status = {
   templates?: number; instances?: number; memory_count?: number
-  health?: Record<string, { fails: number; cooldown: boolean }>
+  health?: Record<string, { fails: number; success: number; failure: number; rate: number; cooldown: boolean; cooldown_left_ms: number }>
 }
 
 // ---------- API ----------
@@ -348,12 +348,15 @@ function StatusPage({ stats, onRefresh }: { stats: Status; onRefresh: () => void
         ) : (
           <div className="divide-y divide-white/5">
             {Object.entries(health).map(([id, h]: [string, any]) => (
-              <div key={id} className="flex items-center gap-3 px-5 py-3">
+              <div key={id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                 <span className="font-mono text-sm text-gray-300">{id}</span>
-                <span className="ml-auto flex items-center gap-2">
-                  {h.cooldown ? <Badge tone="amber">冷却中</Badge> : <Badge tone="green">正常</Badge>}
-                  <Badge>失败 {h.fails}</Badge>
-                </span>
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <Badge tone={h.rate >= 90 ? 'green' : h.rate >= 60 ? 'amber' : 'red'}>健康 {h.rate}%</Badge>
+                  <Badge>成功 {h.success} / 失败 {h.failure}</Badge>
+                  {h.cooldown
+                    ? <Badge tone="amber">冷却 {Math.ceil(h.cooldown_left_ms / 1000)}s</Badge>
+                    : <Badge tone="green">就绪</Badge>}
+                </div>
               </div>
             ))}
           </div>
@@ -391,7 +394,12 @@ function ConfigPage() {
                 {t.noAuth ? <Badge tone="green">免 key</Badge> : <Badge tone="amber">需 key</Badge>}
               </div>
               <div className="mt-1 text-xs text-gray-500">{t.label || t.type} · {t.upstream || '内置'}</div>
-              <div className="mt-2 text-[11px] text-gray-600">{t.help || ''}</div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-gray-600">
+                {t.cooldownMs
+                  ? <Badge tone="amber">冷却 {t.cooldownMs >= 3600000 ? `${t.cooldownMs / 3600000}h` : `${t.cooldownMs / 1000}s`}</Badge>
+                  : <Badge>默认冷却 30s</Badge>}
+                <span className="text-gray-600">{t.help || ''}</span>
+              </div>
             </div>
           ))}
         </div>

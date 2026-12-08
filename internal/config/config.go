@@ -58,6 +58,9 @@ type Template struct {
 	Help        string  `json:"help,omitempty"`
 	Fields      []Field `json:"fields,omitempty"`
 	Enabled     bool    `json:"enabled,omitempty"`
+	// CooldownMs 该供应商专属冷却时长（失败后的隔离时间）；0 = 用全局 cfg.CooldownMs
+	// SearXNG 这类公共实例多的源设长一些（如 3600000 = 1h），普通源短一些
+	CooldownMs int `json:"cooldownMs,omitempty"`
 	// Models 保留与 myrelay 对齐的字段语义；搜索模板里代表"可用引擎/类别"
 	Models []string `json:"models,omitempty"`
 }
