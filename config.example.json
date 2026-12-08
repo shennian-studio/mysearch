@@ -13,7 +13,8 @@
       "noAuth": true,
       "keyUrl": "https://www.bing.com",
       "help": "Bing HTML 搜索，免 key",
-      "enabled": true
+      "enabled": true,
+      "kind": "scrape"
     },
     "brave": {
       "name": "brave",
@@ -21,7 +22,8 @@
       "label": "Brave Search",
       "keyUrl": "https://brave.com/search/api/",
       "help": "独立索引，需 key 2000 次/月",
-      "enabled": true
+      "enabled": true,
+      "kind": "api"
     },
     "diffbot": {
       "name": "diffbot",
@@ -29,7 +31,8 @@
       "label": "Diffbot",
       "keyUrl": "https://diffbot.com/pricing",
       "help": "独立爬取索引，需 token 10000 credits/月",
-      "enabled": true
+      "enabled": true,
+      "kind": "api"
     },
     "duckduckgo": {
       "name": "duckduckgo",
@@ -38,7 +41,8 @@
       "noAuth": true,
       "keyUrl": "https://duckduckgo.com",
       "help": "匿名 HTML 搜索，免 key",
-      "enabled": true
+      "enabled": true,
+      "kind": "scrape"
     },
     "exa": {
       "name": "exa",
@@ -48,7 +52,8 @@
       "optionalKey": true,
       "keyUrl": "https://exa.ai",
       "help": "匿名 MCP 免 key / 有 key RESTful 语义搜索",
-      "enabled": true
+      "enabled": true,
+      "kind": "api"
     },
     "firecrawl": {
       "name": "firecrawl",
@@ -58,7 +63,8 @@
       "optionalKey": true,
       "keyUrl": "https://firecrawl.dev",
       "help": "keyless 免 key（每 IP 每日限额）",
-      "enabled": true
+      "enabled": true,
+      "kind": "api"
     },
     "google-pse": {
       "name": "google-pse",
@@ -73,7 +79,8 @@
           "required": true
         }
       ],
-      "enabled": true
+      "enabled": true,
+      "kind": "api"
     },
     "parallel": {
       "name": "parallel",
@@ -83,7 +90,8 @@
       "optionalKey": true,
       "keyUrl": "https://parallel.ai",
       "help": "匿名 MCP 免 key，自带索引+长摘录",
-      "enabled": true
+      "enabled": true,
+      "kind": "api"
     },
     "searxng": {
       "name": "searxng",
@@ -100,7 +108,8 @@
         }
       ],
       "enabled": true,
-      "cooldownMs": 3600000
+      "cooldownMs": 3600000,
+      "kind": "scrape"
     },
     "serper": {
       "name": "serper",
@@ -108,7 +117,8 @@
       "label": "Serper",
       "keyUrl": "https://serper.dev/",
       "help": "Google 结果 JSON，需 key，注册送 2500 次",
-      "enabled": true
+      "enabled": true,
+      "kind": "api"
     },
     "tavily": {
       "name": "tavily",
@@ -118,7 +128,8 @@
       "optionalKey": true,
       "keyUrl": "https://tavily.com",
       "help": "keyless 免 key / 有 key 1000 credits/月",
-      "enabled": true
+      "enabled": true,
+      "kind": "api"
     }
   },
   "instances": [

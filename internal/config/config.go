@@ -58,6 +58,8 @@ type Template struct {
 	Help        string  `json:"help,omitempty"`
 	Fields      []Field `json:"fields,omitempty"`
 	Enabled     bool    `json:"enabled,omitempty"`
+	// Kind 来源类型：scrape = 自己发 HTTP 抓取搜索引擎页；api = 调搜索服务商 API/MCP
+	Kind string `json:"kind,omitempty"`
 	// CooldownMs 该供应商专属冷却时长（失败后的隔离时间）；0 = 用全局 cfg.CooldownMs
 	// SearXNG 这类公共实例多的源设长一些（如 3600000 = 1h），普通源短一些
 	CooldownMs int `json:"cooldownMs,omitempty"`

@@ -24,7 +24,10 @@
   },
   "config": {
     "templates": "模板", "instances": "实例", "pools": "代理池", "title": "搜索供应商（provider = 模板）",
-    "noKey": "免 key", "needKey": "需 key", "defaultCooldown": "默认冷却 30s", "cooldown": "冷却"
+    "noKey": "免 key", "needKey": "需 key", "defaultCooldown": "默认冷却 30s", "cooldown": "冷却",
+    "scrapeTitle": "抓取源（自己发 HTTP 请求）", "scrapeDesc": "模拟真人访问搜索引擎结果页，抓 HTML 解析；靠指纹/Cookie/代理轮换，失败多为验证码或 IP 封",
+    "apiTitle": "API 源（调搜索服务商）", "apiDesc": "调用搜索服务商的 API / MCP，有结构化返回；靠 key 或 keyless，失败多为额度耗尽或限流",
+    "noProviders": "该分类暂无供应商"
   },
   "monitor": {
     "title": "运行监控", "overview": "请求概览", "total": "总请求", "success": "成功", "error": "失败",

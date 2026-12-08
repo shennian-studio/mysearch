@@ -458,20 +458,37 @@ function ConfigPage() {
         <StatCard icon={Server} label={t('config.instances')} value={instances.length} color="#8b5cf6" />
         <StatCard icon={Filter} label={t('config.pools')} value={Object.keys(pools).length} color="#f59e0b" />
       </div>
-      <Card className="overflow-hidden">
-        <div className="border-b px-5 py-4 text-sm font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.title')}</div>
-        <div className="grid gap-px sm:grid-cols-2" style={{ background: 'var(--border)' }}>
-          {Object.entries(templates).map(([name, tp]: [string, any]) => (
-            <div key={name} className="p-4" style={{ background: 'var(--panel)' }}>
-              <div className="flex items-center gap-2"><span className="font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{name}</span>{tp.noAuth ? <Badge tone="green">{t('config.noKey')}</Badge> : <Badge tone="amber">{t('config.needKey')}</Badge>}</div>
-              <div className="mt-1 text-xs" style={{ color: 'var(--text-sub)' }}>{tp.label || tp.type} · {tp.upstream || '—'}</div>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
-                {tp.cooldownMs ? <Badge tone="amber">{t('config.cooldown')} {tp.cooldownMs >= 3600000 ? `${tp.cooldownMs / 3600000}h` : `${tp.cooldownMs / 1000}s`}</Badge> : <Badge>{t('config.defaultCooldown')}</Badge>}
+
+      {/* 两批来源分层：抓取源 vs API 源（排版相同，分组清晰） */}
+      {(['scrape', 'api'] as const).map(kind => {
+        const list = Object.entries(templates).filter(([, tp]: [string, any]) => (tp.kind || 'api') === kind)
+        const isScrape = kind === 'scrape'
+        const Icon = isScrape ? Globe : Zap
+        return (
+          <Card key={kind} className="overflow-hidden">
+            <div className="flex items-center gap-3 border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
+              <div className={`rounded-lg p-2 ${isScrape ? 'bg-blue-500/10 text-blue-400' : 'bg-emerald-500/10 text-emerald-400'}`}><Icon className="h-4 w-4" /></div>
+              <div>
+                <div className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{isScrape ? t('config.scrapeTitle') : t('config.apiTitle')}</div>
+                <div className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{isScrape ? t('config.scrapeDesc') : t('config.apiDesc')}</div>
               </div>
+              <span className="ml-auto font-mono text-sm" style={{ color: 'var(--text-sub)' }}>{list.length}</span>
             </div>
-          ))}
-        </div>
-      </Card>
+            <div className="grid gap-px sm:grid-cols-2" style={{ background: 'var(--border)' }}>
+              {list.map(([name, tp]: [string, any]) => (
+                <div key={name} className="p-4" style={{ background: 'var(--panel)' }}>
+                  <div className="flex items-center gap-2"><span className="font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{name}</span>{tp.noAuth ? <Badge tone="green">{t('config.noKey')}</Badge> : <Badge tone="amber">{t('config.needKey')}</Badge>}</div>
+                  <div className="mt-1 text-xs" style={{ color: 'var(--text-sub)' }}>{tp.label || tp.type} · {tp.upstream || '—'}</div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                    {tp.cooldownMs ? <Badge tone="amber">{t('config.cooldown')} {tp.cooldownMs >= 3600000 ? `${tp.cooldownMs / 3600000}h` : `${tp.cooldownMs / 1000}s`}</Badge> : <Badge>{t('config.defaultCooldown')}</Badge>}
+                  </div>
+                </div>
+              ))}
+              {list.length === 0 && <div className="col-span-2 p-6 text-center text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.noProviders')}</div>}
+            </div>
+          </Card>
+        )
+      })}
     </div>
   )
 }

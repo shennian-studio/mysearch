@@ -24,7 +24,10 @@
   },
   "config": {
     "templates": "Templates", "instances": "Instances", "pools": "Proxy pools", "title": "Search providers (provider = template)",
-    "noKey": "No key", "needKey": "Needs key", "defaultCooldown": "Default 30s", "cooldown": "Cooldown"
+    "noKey": "No key", "needKey": "Needs key", "defaultCooldown": "Default 30s", "cooldown": "Cooldown",
+    "scrapeTitle": "Scrape sources (our own HTTP requests)", "scrapeDesc": "Mimic real users on search result pages, parse HTML; rely on fingerprints/Cookies/proxy rotation, failures are captchas or IP bans",
+    "apiTitle": "API sources (search service providers)", "apiDesc": "Call provider APIs / MCP with structured results; key or keyless, failures are quota exhaustion or rate limits",
+    "noProviders": "No providers in this category"
   },
   "monitor": {
     "title": "Monitor", "overview": "Request overview", "total": "Total", "success": "Success", "error": "Errors",

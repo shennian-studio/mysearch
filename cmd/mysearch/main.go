@@ -73,26 +73,28 @@ type templateDef struct {
 	name, kind, label, upstream, keyURL, help string
 	noAuth, optional                          bool
 	cooldownMs                                int
+	sourceKind                                string // scrape | api
 	fields                                    []config.Field
 }
 
-// ensureDefaultTemplates 首次启动时写入默认供应商模板（通用搜索引擎 + SearXNG）
+// ensureDefaultTemplates 首次启动时写入默认供应商模板
+// 来源分两批：scrape = 自己发 HTTP 抓取搜索引擎（bing/ddg/searxng）；api = 调搜索服务商 API/MCP
 func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
+	fieldsInstances := []config.Field{{Key: "instances", Label: "实例覆盖（逗号分隔）", Help: "留空用默认双 feed 实例池"}}
+	fieldsCX := []config.Field{{Key: "cx", Label: "搜索引擎 ID (cx)", Required: true}}
 	defs := []templateDef{
-		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索，免 key", true, false, 0, nil},
-		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, nil},
+		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索，免 key", true, false, 0, "scrape", nil},
+		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		// SearXNG 公共实例 429 频繁，冷却学 SearXNG 自身的 suspended_times：1 小时
-		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索，双 feed 实例池（长冷却 1h）", true, false, 3600000,
-			[]config.Field{{Key: "instances", Label: "实例覆盖（逗号分隔）", Help: "留空用默认双 feed 实例池"}}},
-		{"firecrawl", "firecrawl", "Firecrawl", "", "https://firecrawl.dev", "keyless 免 key（每 IP 每日限额）", true, true, 0, nil},
-		{"tavily", "tavily", "Tavily", "", "https://tavily.com", "keyless 免 key / 有 key 1000 credits/月", true, true, 0, nil},
-		{"exa", "exa", "Exa", "", "https://exa.ai", "匿名 MCP 免 key / 有 key RESTful 语义搜索", true, true, 0, nil},
-		{"parallel", "parallel", "Parallel", "", "https://parallel.ai", "匿名 MCP 免 key，自带索引+长摘录", true, true, 0, nil},
-		{"brave", "brave", "Brave Search", "", "https://brave.com/search/api/", "独立索引，需 key 2000 次/月", false, false, 0, nil},
-		{"serper", "serper", "Serper", "", "https://serper.dev/", "Google 结果 JSON，需 key，注册送 2500 次", false, false, 0, nil},
-		{"diffbot", "diffbot", "Diffbot", "", "https://diffbot.com/pricing", "独立爬取索引，需 token 10000 credits/月", false, false, 0, nil},
-		{"google-pse", "google-pse", "Google PSE", "", "https://programmablesearchengine.google.com/", "Google 自定义搜索，需 key+cx", false, false, 0,
-			[]config.Field{{Key: "cx", Label: "搜索引擎 ID (cx)", Required: true}}},
+		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索，双 feed 实例池（长冷却 1h）", true, false, 3600000, "scrape", fieldsInstances},
+		{"firecrawl", "firecrawl", "Firecrawl", "", "https://firecrawl.dev", "keyless 免 key（每 IP 每日限额）", true, true, 0, "api", nil},
+		{"tavily", "tavily", "Tavily", "", "https://tavily.com", "keyless 免 key / 有 key 1000 credits/月", true, true, 0, "api", nil},
+		{"exa", "exa", "Exa", "", "https://exa.ai", "匿名 MCP 免 key / 有 key RESTful 语义搜索", true, true, 0, "api", nil},
+		{"parallel", "parallel", "Parallel", "", "https://parallel.ai", "匿名 MCP 免 key，自带索引+长摘录", true, true, 0, "api", nil},
+		{"brave", "brave", "Brave Search", "", "https://brave.com/search/api/", "独立索引，需 key 2000 次/月", false, false, 0, "api", nil},
+		{"serper", "serper", "Serper", "", "https://serper.dev/", "Google 结果 JSON，需 key，注册送 2500 次", false, false, 0, "api", nil},
+		{"diffbot", "diffbot", "Diffbot", "", "https://diffbot.com/pricing", "独立爬取索引，需 token 10000 credits/月", false, false, 0, "api", nil},
+		{"google-pse", "google-pse", "Google PSE", "", "https://programmablesearchengine.google.com/", "Google 自定义搜索，需 key+cx", false, false, 0, "api", fieldsCX},
 	}
 	changed := false
 	for _, d := range defs {
@@ -102,7 +104,7 @@ func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
 		cfg.Templates[d.name] = &config.Template{
 			Name: d.name, Type: d.kind, Label: d.label, Upstream: d.upstream,
 			NoAuth: d.noAuth, OptionalKey: d.optional, KeyURL: d.keyURL, Help: d.help,
-			CooldownMs: d.cooldownMs, Fields: d.fields, Enabled: true,
+			Kind: d.sourceKind, CooldownMs: d.cooldownMs, Fields: d.fields, Enabled: true,
 		}
 		cfg.Instances = append(cfg.Instances, &config.Instance{
 			ID: d.name + "-1", Template: d.name, Name: d.label, Enabled: true,
