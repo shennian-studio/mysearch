@@ -2,10 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
-body { margin: 0; background: #0a0e17; }
+/* 主题令牌：浅色 / 深色（照搬 myapi ThemeContext 的 system 模式） */
+:root {
+  --bg: #f3f4f6;
+  --panel: #ffffff;
+  --panel-2: #f9fafb;
+  --border: rgba(0,0,0,0.08);
+  --text: #111827;
+  --text-sub: #6b7280;
+  --text-dim: #9ca3af;
+  color-scheme: light;
+}
+.dark {
+  --bg: #0a0e17;
+  --panel: #121826;
+  --panel-2: #0d1320;
+  --border: rgba(255,255,255,0.06);
+  --text: #e5e7eb;
+  --text-sub: #9ca3af;
+  --text-dim: #6b7280;
+  color-scheme: dark;
+}
+body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
 * { box-sizing: border-box; }
+input, select, textarea, button { font-family: inherit; }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: #374151; border-radius: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }

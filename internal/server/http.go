@@ -32,6 +32,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/knowledge", s.handleKnowledge)
 	mux.HandleFunc("/api/memory/recent", s.handleRecent)
 	mux.HandleFunc("/api/status", s.handleStatus)
+	mux.HandleFunc("/api/monitor/overview", s.handleOverview)
+	mux.HandleFunc("/api/monitor/blocks", s.handleBlocks)
+	mux.HandleFunc("/api/monitor/providers", s.handleProviderStats)
+	mux.HandleFunc("/api/monitor/memory", s.handleMemory)
 	mux.HandleFunc("/api/templates", s.handleTemplates)
 	mux.HandleFunc("/mcp", s.mcpH)
 
@@ -112,6 +116,19 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		st["memory_count"] = count
 	}
 	jsonResp(w, 200, st)
+}
+
+func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
+	jsonResp(w, 200, s.gw.MonitorOverview())
+}
+func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
+	jsonResp(w, 200, map[string]any{"blocks": s.gw.MonitorBlocks()})
+}
+func (s *Server) handleProviderStats(w http.ResponseWriter, r *http.Request) {
+	jsonResp(w, 200, s.gw.MonitorProviders())
+}
+func (s *Server) handleMemory(w http.ResponseWriter, r *http.Request) {
+	jsonResp(w, 200, map[string]any{"current": s.gw.MonitorMemory(), "history": s.gw.MonitorMemHistory()})
 }
 
 func fallbackSPA(fileServer http.Handler, sub fs.FS) http.HandlerFunc {

@@ -6,7 +6,9 @@
   "dependencies": {
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "lucide-react": "^0.300.0"
+    "lucide-react": "^0.300.0",
+    "i18next": "^23.0.0",
+    "react-i18next": "^15.0.0"
   },
   "devDependencies": {
     "vite": "^6.0.0",

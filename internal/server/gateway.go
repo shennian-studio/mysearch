@@ -11,6 +11,7 @@ import (
 
 	"mysearch/internal/config"
 	"mysearch/internal/memory"
+	"mysearch/internal/monitor"
 	"mysearch/internal/provider"
 	"mysearch/internal/score"
 	"mysearch/internal/search"
@@ -18,10 +19,11 @@ import (
 
 // Gateway 搜索网关
 type Gateway struct {
-	cfg    *config.Config
-	store  *memory.Store
-	mu     sync.Mutex
-	health map[string]*healthEntry
+	cfg     *config.Config
+	store   *memory.Store
+	monitor *monitor.Monitor
+	mu      sync.Mutex
+	health  map[string]*healthEntry
 }
 
 type healthEntry struct {
@@ -46,9 +48,9 @@ func (h *healthEntry) Rate() int {
 	return r
 }
 
-func NewGateway(cfg *config.Config, store *memory.Store) *Gateway {
+func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor) *Gateway {
 	return &Gateway{
-		cfg: cfg, store: store,
+		cfg: cfg, store: store, monitor: mon,
 		health: map[string]*healthEntry{},
 	}
 }
@@ -140,9 +142,11 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	out, err := p.Search(query, max, sctx)
 	if err != nil {
 		g.markFail(inst.ID, name)
+		if g.monitor != nil { g.monitor.Record(502, name) }
 		return search.Outcome{}, err
 	}
 	g.markOk(inst.ID)
+	if g.monitor != nil { g.monitor.Record(200, name) }
 	if len(out.Results) == 0 {
 		return search.Outcome{}, fmt.Errorf("%s: empty results", name)
 	}
@@ -223,6 +227,28 @@ func (g *Gateway) markOk(id string) {
 	h.Success++
 	h.Fails = 0
 	h.CooldownUntil = time.Time{}
+}
+
+// MonitorOverview / StatusBlocks / ProviderStats / Memory —— 面板监控数据
+func (g *Gateway) MonitorOverview() monitor.Overview {
+	if g.monitor == nil { return monitor.Overview{} }
+	return g.monitor.Overview()
+}
+func (g *Gateway) MonitorBlocks() []monitor.StatusBlock {
+	if g.monitor == nil { return []monitor.StatusBlock{} }
+	return g.monitor.StatusBlocks()
+}
+func (g *Gateway) MonitorProviders() []monitor.ProviderStat {
+	if g.monitor == nil { return []monitor.ProviderStat{} }
+	return g.monitor.ProviderStats()
+}
+func (g *Gateway) MonitorMemory() monitor.MemInfo {
+	if g.monitor == nil { return monitor.MemInfo{} }
+	return g.monitor.Memory()
+}
+func (g *Gateway) MonitorMemHistory() []monitor.MemSample {
+	if g.monitor == nil { return []monitor.MemSample{} }
+	return g.monitor.MemoryHistory()
 }
 
 // MemoryCount 记忆条数

@@ -1,0 +1,39 @@
+{
+  "nav": { "search": "搜索", "knowledge": "知识库", "status": "运行状态", "config": "供应商", "monitor": "监控" },
+  "navDesc": { "search": "记忆优先的元搜索", "knowledge": "检索已沉淀的记忆", "status": "供应商与实例健康", "config": "模板 / 实例 / 代理池", "monitor": "请求 / 内存 / 趋势" },
+  "common": { "online": "在线", "refresh": "刷新", "search": "搜索", "searching": "搜索中", "clear": "清空", "all": "全部" },
+  "sidebar": { "memory": "已入库记忆", "onlyGrow": "只积累不消亡 · 时间戳制" },
+  "search": {
+    "placeholder": "搜索任何问题…（先查本地记忆，未命中再走上游）",
+    "provider": "供应商", "allProviders": "全部（智能选路）", "fresh": "强制最新（跳过记忆）",
+    "cacheHit": "本地知识库命中 · 可信度", "upstream": "上游实时", "results": "条结果", "exit": "出口",
+    "empty": "输入搜索词开始 · 同样的查询会优先命中本地记忆",
+    "emptySub": "勾选\"强制最新\"可绕过记忆直接请上游", "answer": "直接回答"
+  },
+  "knowledge": {
+    "memoryCount": "已入库记忆", "onlyGrow": "只积累不消亡", "providers": "供应商", "enabledTpl": "已启用模板",
+    "instances": "实例", "egress": "可用出口", "placeholder": "倒排检索本地知识库（中文单字切分）…",
+    "query": "查库", "total": "库内共", "hits": "条 · 命中", "noHit": "没有命中，换个词试试",
+    "empty": "知识库只进不退 · 每次搜索的结果都会沉淀到这里"
+  },
+  "status": {
+    "templates": "供应商模板", "instances": "实例出口", "memory": "记忆条数", "cooling": "冷却中",
+    "healthTitle": "实例健康明细", "noAbnormal": "暂无异常 · 所有实例健康", "healthy": "就绪",
+    "coolingLeft": "冷却", "success": "成功", "failure": "失败", "rate": "健康",
+    "autoRefresh": "每 15 秒自动刷新。冷却由网关在连续失败后自动触发，成功后恢复。"
+  },
+  "config": {
+    "templates": "模板", "instances": "实例", "pools": "代理池", "title": "搜索供应商（provider = 模板）",
+    "noKey": "免 key", "needKey": "需 key", "defaultCooldown": "默认冷却 30s", "cooldown": "冷却"
+  },
+  "monitor": {
+    "title": "运行监控", "overview": "请求概览", "total": "总请求", "success": "成功", "error": "失败",
+    "successRate": "成功率", "blocks": "请求状态（近 200 分钟）", "providers": "供应商请求分布",
+    "memory": "进程内存", "rss": "实际内存 (RSS)", "hwm": "峰值 (HWM)", "heap": "Go 堆", "sys": "系统申请",
+    "goroutines": "协程数", "gc": "GC 次数", "trend": "内存趋势", "memHistory": "RSS 历史",
+    "idle": "空闲", "mixed": "混合", "failed": "失败", "succeeded": "成功",
+    "noData": "暂无请求数据", "note": "全部为真实数据 · 不造假"
+  },
+  "theme": { "light": "浅色", "dark": "深色", "system": "跟随系统" },
+  "lang": "语言"
+}
