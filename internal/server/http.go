@@ -107,7 +107,11 @@ func (s *Server) handleRecent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
-	jsonResp(w, 200, s.gw.Status())
+	st := s.gw.Status()
+	if count, err := s.gw.MemoryCount(); err == nil {
+		st["memory_count"] = count
+	}
+	jsonResp(w, 200, st)
 }
 
 func fallbackSPA(fileServer http.Handler, sub fs.FS) http.HandlerFunc {

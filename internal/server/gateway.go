@@ -169,6 +169,14 @@ func (g *Gateway) markOk(id string) {
 	}
 }
 
+// MemoryCount 记忆条数
+func (g *Gateway) MemoryCount() (int64, error) {
+	if g.store == nil {
+		return 0, nil
+	}
+	return g.store.Stats()
+}
+
 // KnowledgeSearch 只查本地知识库（倒排检索 + 取回完整结果）
 func (g *Gateway) KnowledgeSearch(query string) (map[string]any, error) {
 	if g.store == nil {
