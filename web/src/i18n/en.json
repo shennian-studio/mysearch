@@ -2,7 +2,7 @@
   "nav": { "search": "Search", "knowledge": "Knowledge", "status": "Status", "config": "Providers", "monitor": "Monitor" },
   "navDesc": { "search": "Memory-first meta search", "knowledge": "Search accumulated memories", "status": "Provider & instance health", "config": "Templates / instances / proxy pools", "monitor": "Requests / memory / trends" },
   "common": { "online": "Online", "refresh": "Refresh", "search": "Search", "searching": "Searching", "clear": "Clear", "all": "All" },
-  "sidebar": { "memory": "Memories", "onlyGrow": "Grow-only · timestamped" },
+  "sidebar": { "memory": "Memories", "onlyGrow": "Grow-only · timestamped", "collapse": "Collapse sidebar", "expand": "Expand sidebar" },
   "search": {
     "placeholder": "Ask anything… (local memory first, upstream fallback)",
     "provider": "Provider", "allProviders": "All (smart routing)", "fresh": "Fresh (bypass memory)",

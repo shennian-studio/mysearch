@@ -2,7 +2,7 @@
   "nav": { "search": "搜索", "knowledge": "知识库", "status": "运行状态", "config": "供应商", "monitor": "监控" },
   "navDesc": { "search": "记忆优先的元搜索", "knowledge": "检索已沉淀的记忆", "status": "供应商与实例健康", "config": "模板 / 实例 / 代理池", "monitor": "请求 / 内存 / 趋势" },
   "common": { "online": "在线", "refresh": "刷新", "search": "搜索", "searching": "搜索中", "clear": "清空", "all": "全部" },
-  "sidebar": { "memory": "已入库记忆", "onlyGrow": "只积累不消亡 · 时间戳制" },
+  "sidebar": { "memory": "已入库记忆", "onlyGrow": "只积累不消亡 · 时间戳制", "collapse": "收起侧边栏", "expand": "展开侧边栏" },
   "search": {
     "placeholder": "搜索任何问题…（先查本地记忆，未命中再走上游）",
     "provider": "供应商", "allProviders": "全部（智能选路）", "fresh": "强制最新（跳过记忆）",

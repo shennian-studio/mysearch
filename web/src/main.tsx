@@ -103,8 +103,9 @@ function AppearanceSwitcher() {
 type Tab = 'search' | 'knowledge' | 'status' | 'config' | 'monitor'
 const NAV: { id: Tab; label: string; desc: string; icon: React.ElementType }[] = []
 
-function Sidebar({ tab, setTab, open, setOpen, stats }: {
+function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }: {
   tab: Tab; setTab: (t: Tab) => void; open: boolean; setOpen: (v: boolean) => void; stats: Status
+  collapsed: boolean; setCollapsed: (v: boolean) => void
 }) {
   const { t } = useTranslation()
   const nav: { id: Tab; label: string; desc: string; icon: React.ElementType }[] = [
@@ -117,53 +118,66 @@ function Sidebar({ tab, setTab, open, setOpen, stats }: {
   return (
     <>
       {open && <div className="fixed inset-0 z-20 bg-black/60 lg:hidden" onClick={() => setOpen(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+      <aside className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r transition-all duration-300 lg:translate-x-0 ${collapsed ? 'w-[72px]' : 'w-64'} ${open ? 'translate-x-0 w-64' : '-translate-x-full'}`}
         style={{ background: 'var(--panel-2)', borderColor: 'var(--border)' }}>
-        <div className="flex h-16 items-center gap-3 border-b px-5" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 shadow-lg shadow-emerald-500/20">
+        <div className={`flex h-16 items-center border-b gap-3 ${collapsed && !open ? 'justify-center px-2' : 'px-5'}`} style={{ borderColor: 'var(--border)' }}>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 shadow-lg shadow-emerald-500/20">
             <Search className="h-5 w-5 text-[#07110d]" />
           </div>
-          <div>
+          {(!collapsed || open) && <div className="min-w-0">
             <div className="text-base font-semibold" style={{ color: 'var(--text)' }}>mysearch</div>
             <div className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--text-dim)' }}>meta search</div>
-          </div>
+          </div>}
           <button className="ml-auto lg:hidden" style={{ color: 'var(--text-sub)' }} onClick={() => setOpen(false)}><X className="h-5 w-5" /></button>
         </div>
         <nav className="flex-1 space-y-1 p-3">
           {nav.map(n => (
-            <button key={n.id} onClick={() => { setTab(n.id); setOpen(false) }}
-              className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition"
+            <button key={n.id} onClick={() => { setTab(n.id); setOpen(false) }} title={collapsed ? n.label : undefined}
+              className={`group flex w-full items-center rounded-xl py-2.5 text-left transition ${collapsed && !open ? 'justify-center px-0' : 'gap-3 px-3'}`}
               style={{ background: tab === n.id ? 'rgba(16,185,129,.1)' : 'transparent', color: tab === n.id ? '#10b981' : 'var(--text-sub)' }}>
-              <n.icon className="h-[18px] w-[18px]" />
-              <div className="min-w-0">
+              <n.icon className="h-[18px] w-[18px] shrink-0" />
+              {(!collapsed || open) && <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">{n.label}</div>
                 <div className="truncate text-[10px]" style={{ color: 'var(--text-dim)' }}>{n.desc}</div>
-              </div>
-              {tab === n.id && <ChevronRight className="ml-auto h-4 w-4" />}
+              </div>}
+              {(!collapsed || open) && tab === n.id && <ChevronRight className="h-4 w-4" />}
             </button>
           ))}
         </nav>
-        <div className="border-t p-4" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-sub)' }}>
-            <span>{t('sidebar.memory')}</span><span className="font-mono text-emerald-400">{stats.memory_count ?? 0}</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--border)' }}>
-            <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400" style={{ width: `${Math.min(100, (stats.memory_count ?? 0) * 2)}%` }} />
-          </div>
-          <div className="mt-3 text-[10px]" style={{ color: 'var(--text-dim)' }}>{t('sidebar.onlyGrow')}</div>
+        <div className={`border-t ${collapsed && !open ? 'p-2 flex justify-center' : 'p-4'}`} style={{ borderColor: 'var(--border)' }}>
+          {collapsed && !open ? (
+            <button onClick={() => setCollapsed(false)} title={t('sidebar.expand')} className="rounded-lg p-2" style={{ color: 'var(--text-sub)' }}><ChevronRight className="h-5 w-5" /></button>
+          ) : <>
+            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-sub)' }}>
+              <span>{t('sidebar.memory')}</span><span className="font-mono text-emerald-400">{stats.memory_count ?? 0}</span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--border)' }}>
+              <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400" style={{ width: `${Math.min(100, (stats.memory_count ?? 0) * 2)}%` }} />
+            </div>
+            <div className="mt-2 flex items-center justify-between">
+              <span className="text-[10px]" style={{ color: 'var(--text-dim)' }}>{t('sidebar.onlyGrow')}</span>
+              <button onClick={() => setCollapsed(true)} title={t('sidebar.collapse')} className="rounded p-1 hover:opacity-70" style={{ color: 'var(--text-dim)' }}><ChevronRight className="h-4 w-4 rotate-180" /></button>
+            </div>
+          </>}
         </div>
       </aside>
     </>
   )
 }
 
-function Header({ tab, onMenu, onRefresh, refreshing }: { tab: Tab; onMenu: () => void; onRefresh: () => void; refreshing: boolean }) {
+function Header({ tab, onMenu, onRefresh, refreshing, collapsed, onCollapse }: {
+  tab: Tab; onMenu: () => void; onRefresh: () => void; refreshing: boolean
+  collapsed: boolean; onCollapse: () => void
+}) {
   const { t } = useTranslation()
   const navMap: Record<Tab, string> = { search: t('nav.search'), knowledge: t('nav.knowledge'), status: t('nav.status'), config: t('nav.config'), monitor: t('nav.monitor') }
   const descMap: Record<Tab, string> = { search: t('navDesc.search'), knowledge: t('navDesc.knowledge'), status: t('navDesc.status'), config: t('navDesc.config'), monitor: t('navDesc.monitor') }
   return (
     <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b px-4 backdrop-blur lg:px-8" style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}>
       <button className="lg:hidden" onClick={onMenu} style={{ color: 'var(--text-sub)' }}><Menu className="h-6 w-6" /></button>
+      <button className="hidden lg:block rounded-lg p-1.5 transition hover:opacity-70" onClick={onCollapse} style={{ color: 'var(--text-sub)' }} title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}>
+        <ChevronRight className={`h-5 w-5 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
+      </button>
       <div><h1 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>{navMap[tab]}</h1><p className="text-xs" style={{ color: 'var(--text-dim)' }}>{descMap[tab]}</p></div>
       <div className="ml-auto flex items-center gap-2">
         <Badge tone="green"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />{t('common.online')}</Badge>
@@ -466,15 +480,17 @@ function ConfigPage() {
 function App() {
   const [tab, setTab] = useState<Tab>('search')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar_collapsed') === '1')
   const [stats, setStats] = useState<Status>({})
   const [refreshing, setRefreshing] = useState(false)
+  const toggleCollapse = () => setCollapsed(v => { localStorage.setItem('sidebar_collapsed', v ? '0' : '1'); return !v })
   const refresh = useCallback(async () => { setRefreshing(true); try { setStats(await api.status()) } catch {} finally { setRefreshing(false) } }, [])
   useEffect(() => { refresh() }, [refresh])
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
-      <Sidebar tab={tab} setTab={setTab} open={menuOpen} setOpen={setMenuOpen} stats={stats} />
-      <div className="lg:pl-64">
-        <Header tab={tab} onMenu={() => setMenuOpen(true)} onRefresh={refresh} refreshing={refreshing} />
+      <Sidebar tab={tab} setTab={setTab} open={menuOpen} setOpen={setMenuOpen} stats={stats} collapsed={collapsed} setCollapsed={toggleCollapse} />
+      <div className={`transition-all duration-300 ${collapsed ? 'lg:pl-[72px]' : 'lg:pl-64'}`}>
+        <Header tab={tab} onMenu={() => setMenuOpen(true)} onRefresh={refresh} refreshing={refreshing} collapsed={collapsed} onCollapse={toggleCollapse} />
         <main className="p-4 lg:p-8">
           {tab === 'search' && <SearchPage onSearched={refresh} />}
           {tab === 'knowledge' && <KnowledgePage />}
