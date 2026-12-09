@@ -206,7 +206,7 @@ function SearchPage({ onSearched }: { onSearched: () => void }) {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [loading, setLoading] = useState(false)
   const [elapsed, setElapsed] = useState(0)
-  useEffect(() => { api.config().then((c: any) => setProviders(Object.keys(c.templates ?? {}))).catch(() => {}) }, [])
+  useEffect(() => { api.config.get().then((c: any) => setProviders(Object.keys(c.templates ?? {}))).catch(() => {}) }, [])
   const run = async (e?: React.FormEvent) => {
     e?.preventDefault(); if (!query.trim() || loading) return
     setLoading(true); setOutcome(null); const t0 = Date.now()
