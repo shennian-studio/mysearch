@@ -114,7 +114,7 @@ function AppearanceSwitcher() {
 }
 
 // ---------- 侧边栏 ----------
-type Tab = 'search' | 'knowledge' | 'import' | 'settings' | 'status' | 'config' | 'monitor'
+type Tab = 'search' | 'knowledge' | 'settings' | 'status' | 'config' | 'monitor'
 const NAV: { id: Tab; label: string; desc: string; icon: React.ElementType } = {} as any
 
 function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }: {
@@ -125,7 +125,6 @@ function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }:
   const nav: { id: Tab; label: string; desc: string; icon: React.ElementType }[] = [
     { id: 'search', label: t('nav.search'), desc: t('navDesc.search'), icon: Search },
     { id: 'knowledge', label: t('nav.knowledge'), desc: t('navDesc.knowledge'), icon: Database },
-    { id: 'import', label: t('nav.import'), desc: t('navDesc.import'), icon: Upload },
     { id: 'settings', label: t('nav.settings'), desc: t('navDesc.settings'), icon: Settings },
     { id: 'monitor', label: t('nav.monitor'), desc: t('navDesc.monitor'), icon: Activity },
     { id: 'status', label: t('nav.status'), desc: t('navDesc.status'), icon: Server },
@@ -184,8 +183,8 @@ function Header({ tab, onMenu, onRefresh, refreshing, collapsed, onCollapse }: {
   collapsed: boolean; onCollapse: () => void
 }) {
   const { t } = useTranslation()
-  const navMap: Record<Tab, string> = { search: t('nav.search'), knowledge: t('nav.knowledge'), import: t('nav.import'), settings: t('nav.settings'), status: t('nav.status'), config: t('nav.config'), monitor: t('nav.monitor') }
-  const descMap: Record<Tab, string> = { search: t('navDesc.search'), knowledge: t('navDesc.knowledge'), import: t('navDesc.import'), settings: t('navDesc.settings'), status: t('navDesc.status'), config: t('navDesc.config'), monitor: t('navDesc.monitor') }
+  const navMap: Record<Tab, string> = { search: t('nav.search'), knowledge: t('nav.knowledge'), settings: t('nav.settings'), status: t('nav.status'), config: t('nav.config'), monitor: t('nav.monitor') }
+  const descMap: Record<Tab, string> = { search: t('navDesc.search'), knowledge: t('navDesc.knowledge'), settings: t('navDesc.settings'), status: t('navDesc.status'), config: t('navDesc.config'), monitor: t('navDesc.monitor') }
   return (
     <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b px-4 backdrop-blur lg:px-8" style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}>
       <button className="lg:hidden" onClick={onMenu} style={{ color: 'var(--text-sub)' }}><Menu className="h-6 w-6" /></button>
@@ -294,10 +293,32 @@ function SearchPage({ onSearched }: { onSearched: () => void }) {
 // ---------- 知识库页 ----------
 function KnowledgePage() {
   const { t } = useTranslation()
+  const it = t('import')
   const [q, setQ] = useState(''); const [res, setRes] = useState<any>(null); const [loading, setLoading] = useState(false)
   const [stats, setStats] = useState<Status>({})
+  const [text, setText] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [iloading, setIloading] = useState(false)
+  const [imsg, setImsg] = useState<{ ok: boolean; text: string } | null>(null)
   useEffect(() => { api.status().then(setStats).catch(() => {}) }, [])
   const run = async (e?: React.FormEvent) => { e?.preventDefault(); setLoading(true); try { setRes(await api.knowledge(q)) } catch { setRes({ results: [] }) } finally { setLoading(false) } }
+  const importRun = async () => {
+    let items: any[] = null
+    if (file) {
+      const buf = await file.arrayBuffer()
+      try { items = JSON.parse(new TextDecoder().decode(buf)) } catch { items = null }
+    } else if (text.trim()) {
+      try { items = JSON.parse(text) } catch { items = null }
+    }
+    if (!items || !Array.isArray(items)) { setImsg({ ok: false, text: t('import.fail', { err: '不是有效的 JSON 数组' }) }); return }
+    setIloading(true); setImsg(null)
+    try {
+      const r = await api.import(items)
+      setImsg({ ok: true, text: t('import.success', { n: r.imported }) })
+      setText(''); setFile(null)
+    } catch (err: any) { setImsg({ ok: false, text: t('import.fail', { err: err.message }) }) }
+    finally { setIloading(false) }
+  }
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
@@ -333,6 +354,33 @@ function KnowledgePage() {
         {!res.results?.length && <Card className="p-10 text-center text-sm" style={{ color: 'var(--text-dim)' }}>{t('knowledge.noHit')}</Card>}
       </div>}
       {!res && <Card className="p-12 text-center"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: 'rgba(59,130,246,.1)' }}><Database className="h-7 w-7 text-blue-400" /></div><p className="mt-4 text-sm" style={{ color: 'var(--text-sub)' }}>{t('knowledge.empty')}</p></Card>}
+
+      {/* 侧导入（并入知识库） */}
+      <Card className="p-6">
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}><Upload className="h-4 w-4" />{it.title}</div>
+        <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{it.desc}</p>
+        <div className="relative flex-1">
+          <textarea value={text} onChange={e => { setText(e.target.value); setFile(null) }} placeholder={it.placeholder}
+            className="w-full rounded-xl border py-4 pl-4 pr-4 text-sm outline-none" rows={12}
+            style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+        </div>
+        <div className="mt-4 flex items-center gap-3">
+          <label className="flex items-center gap-2 cursor-pointer rounded-lg border px-3 py-2 text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-sub)', background: 'var(--panel-2)' }}>
+            <input type="file" accept=".json" hidden onChange={e => { setFile(e.target.files?.[0] ?? null); if (e.target.files?.[0]) setText('') }} />
+            <Paperclip className="h-3.5 w-3.5" />{it.fileLabel}
+          </label>
+          <button onClick={importRun} disabled={iloading || (!text.trim() && !file)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition disabled:opacity-40">
+            {iloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}{iloading ? it.importing : it.importBtn}
+          </button>
+        </div>
+        <div className="mt-3 p-3 rounded-lg text-xs" style={{ background: 'var(--border)' }}>{it.example}</div>
+        {imsg && <Card className={`p-4 border rounded-lg ${imsg.ok ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600' : 'border-red-500/30 bg-red-500/5 text-red-600'}`}>
+          <div className="flex items-center gap-2">
+            {imsg.ok ? <CheckCircle className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}{imsg.text}
+          </div>
+        </Card>}
+      </Card>
     </div>
   )
 }
@@ -459,58 +507,6 @@ function StatusPage({ stats, onRefresh }: { stats: Status; onRefresh: () => void
   )
 }
 
-// ---------- 侧导入页 ----------
-function ImportPage() {
-  const { t } = useTranslation()
-  const it = t('import')
-  const [text, setText] = useState('')
-  const [file, setFile] = useState<File | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const run = async () => {
-    let items: any[] = null
-    if (file) {
-      const buf = await file.arrayBuffer()
-      try { items = JSON.parse(new TextDecoder().decode(buf)) } catch { items = null }
-    } else if (text.trim()) {
-      try { items = JSON.parse(text) } catch { items = null }
-    }
-    if (!items || !Array.isArray(items)) { setMsg({ ok: false, text: t('import.fail', { err: '不是有效的 JSON 数组' }) }); return }
-    setLoading(true); setMsg(null)
-    try {
-      const res = await api.import(items)
-      setMsg({ ok: true, text: t('import.success', { n: res.imported }) })
-      setText(''); setFile(null)
-    } catch (err: any) { setMsg({ ok: false, text: t('import.fail', { err: err.message }) }) }
-    finally { setLoading(false) }
-  }
-  return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <Card className="p-6">
-        <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}><Paperclip className="h-4 w-4" />{it.title}</div>
-        <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{it.desc}</p>
-        <div className="relative flex-1">
-          <textarea value={text} onChange={e => { setText(e.target.value); setFile(null) }} placeholder={it.placeholder}
-            className="w-full rounded-xl border py-4 pl-4 pr-4 text-sm outline-none" rows={12}
-            style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-        </div>
-        <div className="mt-4 flex items-center gap-3">
-          <label className="flex items-center gap-2 cursor-pointer rounded-lg border px-3 py-2 text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-sub)', background: 'var(--panel-2)' }}>
-            <input type="file" accept=".json" hidden onChange={e => { setFile(e.target.files?.[0] ?? null); if (e.target.files?.[0]) setText('') }} />
-            <Upload className="h-3.5 w-3.5" />{it.fileLabel}
-          </label>
-          <button onClick={run} disabled={loading || (!text.trim() && !file)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition disabled:opacity-40">
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}{loading ? it.importing : it.importBtn}
-          </button>
-        </div>
-        <div className="mt-3 p-3 rounded-lg text-xs" style={{ background: 'var(--border)' }}>{it.example}</div>
-      </Card>
-      {msg && <Card className={`p-5 border ${msg.ok ? 'border-emerald-500/50 bg-emerald-500/5 text-emerald-400' : 'border-red-500/50 bg-red-500/5 text-red-400'}`}>{msg.text}</Card>}
-    </div>
-  )
-}
-
 // ---------- 供应商页 ----------
 function ConfigPage() {
   const { t } = useTranslation()
@@ -579,90 +575,42 @@ function SettingsPage({ s, setS }: { s: Settings | null; setS: (v: Settings) => 
     <div className="mx-auto max-w-5xl space-y-6">
       <Card className="p-6">
         <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}><Settings className="h-4 w-4" />{it.title}</div>
-        <p className="mb-6 text-sm" style={{ color: 'var(--text-sub)' }}>{it.desc}</p>
-        {/* 网络设置 */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2 px-3 py-2 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-dim)', background: 'var(--panel)', borderRadius: '8px' }}>
-            <Server className="h-3 w-3" />{t('settings.net')}
+        <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{it.desc}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.bind}</label>
+            <input value={s.bind} onChange={e => setS({ ...s, bind: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.port}</label>
+            <input type="number" value={s.port} onChange={e => setS({ ...s, port: Number(e.target.value) || s.port })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.token}</label>
+            <input value={s.token} onChange={e => setS({ ...s, token: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.bind}</label>
-              <input value={s.bind} onChange={e => setS({ ...s, bind: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>修改后需重启服务生效</p>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.port}</label>
-              <input type="number" value={s.port} onChange={e => setS({ ...s, port: Number(e.target.value) || s.port })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>修改后需重启服务生效</p>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.token}</label>
-              <input value={s.token} onChange={e => setS({ ...s, token: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>空表示不鉴权</p>
-            </div>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.default}</label>
+            <input value={s.default} onChange={e => setS({ ...s, default: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.strategy}</label>
+            <select value={s.strategy} onChange={e => setS({ ...s, strategy: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+              <option value="round-robin">{t('settings.strategyRoundRobin')}</option>
+              <option value="sticky">{t('settings.strategySticky')}</option>
+            </select>
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.cooldownMs}</label>
+            <input type="number" value={s.cooldownMs} onChange={e => setS({ ...s, cooldownMs: Number(e.target.value) || s.cooldownMs })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
           </div>
-        </div>
-        {/* 路由设置 */}
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center gap-2 px-3 py-2 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-dim)', background: 'var(--panel)', borderRadius: '8px' }}>
-            <Layers className="h-3 w-3" />{t('settings.route')}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.default}</label>
-              <input value={s.default} onChange={e => setS({ ...s, default: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>未指定供应商时的默认选择</p>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.strategy}</label>
-              <select value={s.strategy} onChange={e => setS({ ...s, strategy: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>
-                <option value="round-robin">{t('settings.strategyRoundRobin')}</option>
-                <option value="sticky">{t('settings.strategySticky')}</option>
-              </select>
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>供应商选路策略</p>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.cooldownMs}</label>
-              <input type="number" value={s.cooldownMs} onChange={e => setS({ ...s, cooldownMs: Number(e.target.value) || s.cooldownMs })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>{t('settings.cooldownDesc')}</p>
-            </div>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryDbPath}</label>
+            <input value={s.memory.dbPath} onChange={e => setS({ ...s, memory: { ...s.memory, dbPath: e.target.value } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryConfidenceMin}</label>
+            <input type="number" value={s.memory.confidenceMin} onChange={e => setS({ ...s, memory: { ...s.memory, confidenceMin: Number(e.target.value) || s.memory.confidenceMin } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryMaxResults}</label>
+            <input type="number" value={s.memory.maxResults} onChange={e => setS({ ...s, memory: { ...s.memory, maxResults: Number(e.target.value) || s.memory.maxResults } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryScoreThreshold}</label>
+            <input type="number" value={s.memory.scoreThreshold} onChange={e => setS({ ...s, memory: { ...s.memory, scoreThreshold: Number(e.target.value) || s.memory.scoreThreshold } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
           </div>
         </div>
-        {/* 记忆设置 */}
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center gap-2 px-3 py-2 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-dim)', background: 'var(--panel)', borderRadius: '8px' }}>
-            <Database className="h-3 w-3" />{t('settings.memory')}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.memoryDbPath}</label>
-              <input value={s.memory.dbPath} onChange={e => setS({ ...s, memory: { ...s.memory, dbPath: e.target.value } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>SQLite 记忆库文件路径</p>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.memoryConfidenceMin}</label>
-              <input type="number" value={s.memory.confidenceMin} onChange={e => setS({ ...s, memory: { ...s.memory, confidenceMin: Number(e.target.value) || s.memory.confidenceMin } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>高于此分直接命中缓存</p>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.memoryMaxResults}</label>
-              <input type="number" value={s.memory.maxResults} onChange={e => setS({ ...s, memory: { ...s.memory, maxResults: Number(e.target.value) || s.memory.maxResults } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>单次返回最大结果数</p>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-1 text-sm" style={{ color: 'var(--text)' }}>{it.memoryScoreThreshold}</label>
-              <input type="number" value={s.memory.scoreThreshold} onChange={e => setS({ ...s, memory: { ...s.memory, scoreThreshold: Number(e.target.value) || s.memory.scoreThreshold } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              <p className="text-[10px]" style={{ color: 'var(--text-dim)' }}>记忆层可信度阈值</p>
-            </div>
-          </div>
-        </div>
-        <div className="mt-4 p-3 rounded-lg text-xs" style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--text-sub)' }}><Info className="h-3 w-3" />{t('settings.note')}</div>
-        </div>
-        <div className="mt-6 flex items-center gap-3">
+        <div className="mt-4 text-xs" style={{ color: 'var(--text-dim)' }}>{it.note}</div>
+        <div className="mt-4 flex items-center gap-3">
           <button onClick={save} disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-8 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-500/30 transition hover:shadow-emerald-500/50 disabled:opacity-40">
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition disabled:opacity-40">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings className="h-4 w-4" />}{loading ? it.saving : it.saveBtn}
           </button>
           {msg && <span className={`text-xs font-medium ${msg.ok ? 'text-emerald-600' : 'text-red-600'}`}>{msg.text}</span>}
@@ -699,7 +647,6 @@ function App() {
         <main className="p-4 lg:p-8">
           {tab === 'search' && <SearchPage onSearched={refresh} />}
           {tab === 'knowledge' && <KnowledgePage />}
-          {tab === 'import' && <ImportPage />}
           {tab === 'monitor' && <MonitorPage />}
           {tab === 'status' && <StatusPage stats={stats} onRefresh={refresh} />}
           {tab === 'config' && <ConfigPage />}
