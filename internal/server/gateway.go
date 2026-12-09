@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -324,4 +325,39 @@ func max64(a, b int64) int64 {
 		return a
 	}
 	return b
+}
+
+// ImportItem 侧载入库的单条数据：一条查询 + 一组已归一化的结果。
+type ImportItem struct {
+	Query      string              `json:"query"`
+	Provider   string              `json:"provider"`
+	Results    []search.Result     `json:"results"`
+	Raw        map[string]any      `json:"raw,omitempty"`
+	Confidence int                 `json:"confidence,omitempty"`
+}
+
+// Import 批量侧载搜索结果到本地库（只追加不覆盖，同一查询可多次入库）。
+// 返回实际写入条数。查询为空或结果为空的项会跳过。
+func (g *Gateway) Import(items []ImportItem) (int, error) {
+	if g.store == nil {
+		return 0, fmt.Errorf("store not enabled")
+	}
+	n := 0
+	for _, it := range items {
+		if strings.TrimSpace(it.Query) == "" || len(it.Results) == 0 {
+			continue
+		}
+		key := memory.SemanticKey(it.Query, map[string]string{"t": it.Provider})
+		understanding, _ := json.Marshal(search.Outcome{Results: it.Results, Provider: it.Provider})
+		raw, _ := json.Marshal(it.Raw)
+		conf := it.Confidence
+		if conf <= 0 {
+			conf = 60
+		}
+		if err := g.store.Save(key, it.Query, it.Provider, string(understanding), string(raw), conf); err != nil {
+			continue
+		}
+		n++
+	}
+	return n, nil
 }

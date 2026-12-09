@@ -1,6 +1,6 @@
 {
-  "nav": { "search": "搜索", "knowledge": "知识库", "status": "运行状态", "config": "供应商", "monitor": "监控" },
-  "navDesc": { "search": "记忆优先的元搜索", "knowledge": "检索已沉淀的记忆", "status": "供应商与实例健康", "config": "模板 / 实例 / 代理池", "monitor": "请求 / 内存 / 趋势" },
+  "nav": { "search": "搜索", "knowledge": "知识库", "import": "侧导入", "status": "运行状态", "config": "供应商", "monitor": "监控" },
+  "navDesc": { "search": "记忆优先的元搜索", "knowledge": "检索已沉淀的记忆", "import": "把结构化搜索结果导入本地库", "status": "供应商与实例健康", "config": "模板 / 实例 / 代理池", "monitor": "请求 / 内存 / 趋势" },
   "common": { "online": "在线", "refresh": "刷新", "search": "搜索", "searching": "搜索中", "clear": "清空", "all": "全部" },
   "sidebar": { "memory": "已入库记忆", "onlyGrow": "只积累不消亡 · 时间戳制", "collapse": "收起侧边栏", "expand": "展开侧边栏" },
   "search": {
@@ -36,6 +36,17 @@
     "goroutines": "协程数", "gc": "GC 次数", "trend": "内存趋势", "memHistory": "RSS 历史",
     "idle": "空闲", "mixed": "混合", "failed": "失败", "succeeded": "成功",
     "noData": "暂无请求数据", "note": "全部为真实数据 · 不造假"
+  },
+  "import": {
+    "title": "侧导入数据",
+    "desc": "把结构化搜索结果导入本地库（只追加不覆盖）。支持 JSON 数组，每项含 query/provider/results，results 内含 title/url/snippet 等字段。",
+    "placeholder": "粘贴 JSON 数组…",
+    "fileLabel": "或选择 JSON 文件",
+    "importBtn": "开始导入",
+    "importing": "导入中…",
+    "success": "导入成功，已写入 {n} 条",
+    "fail": "导入失败：{err}",
+    "example": "示例：[{\"query\":\"golang regexp\",\"provider\":\"manual\",\"results\":[{\"title\":\"Go 正则表达式\",\"url\":\"https://example.com\",\"snippet\":\"Go regexp 语法详解\",\"position\":1}]}]"
   },
   "theme": { "light": "浅色", "dark": "深色", "system": "跟随系统" },
   "lang": "语言"

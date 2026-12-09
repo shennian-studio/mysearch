@@ -95,6 +95,7 @@ func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
 		{"serper", "serper", "Serper", "", "https://serper.dev/", "Google 结果 JSON，需 key，注册送 2500 次", false, false, 0, "api", nil},
 		{"diffbot", "diffbot", "Diffbot", "", "https://diffbot.com/pricing", "独立爬取索引，需 token 10000 credits/月", false, false, 0, "api", nil},
 		{"google-pse", "google-pse", "Google PSE", "", "https://programmablesearchengine.google.com/", "Google 自定义搜索，需 key+cx", false, false, 0, "api", fieldsCX},
+		{"local", "local", "本地搜索库", "", "", "基于 SQLite FTS5 的本地搜索历史库，只查不抓，不依赖外网", true, false, 0, "scrape", nil},
 	}
 	changed := false
 	for _, d := range defs {

@@ -31,6 +31,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/search", s.handleSearch)
 	mux.HandleFunc("/api/knowledge", s.handleKnowledge)
 	mux.HandleFunc("/api/memory/recent", s.handleRecent)
+	mux.HandleFunc("/api/memory/import", s.handleMemoryImport)
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/monitor/overview", s.handleOverview)
 	mux.HandleFunc("/api/monitor/blocks", s.handleBlocks)
@@ -108,6 +109,26 @@ func (s *Server) handleRecent(w http.ResponseWriter, r *http.Request) {
 	// 直接访问 store 的 Recent 需要 Gateway 暴露；这里通过 KnowledgeSearch("") 拿概览不行，
 	// 简化：用 knowledge 空查询返回最近。后续可专门暴露。
 	jsonResp(w, 200, map[string]any{"note": "use /api/knowledge?q= for memory browse"})
+}
+
+func (s *Server) handleMemoryImport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	var req struct {
+		Items []ImportItem `json:"items"`
+	}
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		jsonResp(w, 400, map[string]any{"error": "invalid json"})
+		return
+	}
+	n, err := s.gw.Import(req.Items)
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"imported": n})
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {

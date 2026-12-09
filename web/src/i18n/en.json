@@ -1,6 +1,6 @@
 {
-  "nav": { "search": "Search", "knowledge": "Knowledge", "status": "Status", "config": "Providers", "monitor": "Monitor" },
-  "navDesc": { "search": "Memory-first meta search", "knowledge": "Search accumulated memories", "status": "Provider & instance health", "config": "Templates / instances / proxy pools", "monitor": "Requests / memory / trends" },
+  "nav": { "search": "Search", "knowledge": "Knowledge", "import": "Import", "status": "Status", "config": "Providers", "monitor": "Monitor" },
+  "navDesc": { "search": "Memory-first meta search", "knowledge": "Search accumulated memories", "import": "Import structured search results into local library", "status": "Provider & instance health", "config": "Templates / instances / proxy pools", "monitor": "Requests / memory / trends" },
   "common": { "online": "Online", "refresh": "Refresh", "search": "Search", "searching": "Searching", "clear": "Clear", "all": "All" },
   "sidebar": { "memory": "Memories", "onlyGrow": "Grow-only · timestamped", "collapse": "Collapse sidebar", "expand": "Expand sidebar" },
   "search": {
@@ -36,6 +36,17 @@
     "goroutines": "Goroutines", "gc": "GC count", "trend": "Memory trend", "memHistory": "RSS history",
     "idle": "Idle", "mixed": "Mixed", "failed": "Failed", "succeeded": "OK",
     "noData": "No request data yet", "note": "All real data · no fabrication"
+  },
+  "import": {
+    "title": "Import data",
+    "desc": "Import structured search results into the local library (append-only, no overwrite). JSON array; each item needs query/provider/results, results contain title/url/snippet etc.",
+    "placeholder": "Paste JSON array…",
+    "fileLabel": "or select JSON file",
+    "importBtn": "Import",
+    "importing": "Importing…",
+    "success": "Imported {n} entries",
+    "fail": "Import failed: {err}",
+    "example": "Example: [{\"query\":\"golang regexp\",\"provider\":\"manual\",\"results\":[{\"title\":\"Go Regexp\",\"url\":\"https://example.com\",\"snippet\":\"Go regexp syntax\",\"position\":1}]}]"
   },
   "theme": { "light": "Light", "dark": "Dark", "system": "System" },
   "lang": "Language"
