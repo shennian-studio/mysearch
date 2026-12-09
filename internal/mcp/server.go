@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -126,9 +127,13 @@ func buildTools(gw Searcher, templates []string) []Tool {
 	// 每个供应商一个工具（渐进式：一个供应商 = 一个工具）
 	for _, name := range templates {
 		tname := name
+		desc := fmt.Sprintf("使用 %s 供应商搜索；先查本地知识库，低可信再走该供应商。", tname)
+		if tname == "local" {
+			desc = "查询本地搜索库（SQLite FTS5），不联网，只返回历史沉淀的搜索结果；适合回忆之前搜过的内容"
+		}
 		tools = append(tools, Tool{
 			Name:        "search_" + tname,
-			Description: "使用 " + tname + " 供应商搜索；先查本地知识库，低可信再走该供应商。",
+			Description: desc,
 			InputSchema: querySchema(),
 			call: func(args map[string]any) (any, error) {
 				query, _ := args["query"].(string)
