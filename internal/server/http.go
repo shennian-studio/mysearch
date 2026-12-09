@@ -32,6 +32,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/knowledge", s.handleKnowledge)
 	mux.HandleFunc("/api/memory/recent", s.handleRecent)
 	mux.HandleFunc("/api/memory/import", s.handleMemoryImport)
+	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/monitor/overview", s.handleOverview)
 	mux.HandleFunc("/api/monitor/blocks", s.handleBlocks)
@@ -129,6 +130,63 @@ func (s *Server) handleMemoryImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResp(w, 200, map[string]any{"imported": n})
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	c := s.cfg
+	switch r.Method {
+	case http.MethodGet:
+		jsonResp(w, 200, map[string]any{
+			"bind":       c.Bind,
+			"port":       c.Port,
+			"token":      c.Token,
+			"default":    c.Default,
+			"strategy":   c.Strategy,
+			"cooldownMs": c.CooldownMs,
+			"memory": map[string]any{
+				"dbPath":         c.Memory.DBPath,
+				"confidenceMin":  c.Memory.ConfidenceMin,
+				"maxResults":     c.Memory.MaxResults,
+				"scoreThreshold": c.Memory.ScoreThreshold,
+			},
+		})
+	case http.MethodPost:
+		var req struct {
+			Bind       string `json:"bind"`
+			Port       int    `json:"port"`
+			Token      string `json:"token"`
+			Default    string `json:"default"`
+			Strategy   string `json:"strategy"`
+			CooldownMs int    `json:"cooldownMs"`
+			Memory     struct {
+				DBPath         string `json:"dbPath"`
+				ConfidenceMin  int    `json:"confidenceMin"`
+				MaxResults     int    `json:"maxResults"`
+				ScoreThreshold int    `json:"scoreThreshold"`
+			} `json:"memory"`
+		}
+		if json.NewDecoder(r.Body).Decode(&req) != nil {
+			jsonResp(w, 400, map[string]any{"error": "invalid json"})
+			return
+		}
+		c.Bind = req.Bind
+		c.Port = req.Port
+		c.Token = req.Token
+		c.Default = req.Default
+		c.Strategy = req.Strategy
+		c.CooldownMs = req.CooldownMs
+		c.Memory.DBPath = req.Memory.DBPath
+		c.Memory.ConfidenceMin = req.Memory.ConfidenceMin
+		c.Memory.MaxResults = req.Memory.MaxResults
+		c.Memory.ScoreThreshold = req.Memory.ScoreThreshold
+		if err := c.Save("config.json"); err != nil {
+			jsonResp(w, 500, map[string]any{"error": err.Error()})
+			return
+		}
+		jsonResp(w, 200, map[string]any{"ok": true})
+	default:
+		jsonResp(w, 405, map[string]any{"error": "GET or POST required"})
+	}
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {

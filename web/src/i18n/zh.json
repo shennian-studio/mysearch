@@ -1,6 +1,6 @@
 {
-  "nav": { "search": "搜索", "knowledge": "知识库", "import": "侧导入", "status": "运行状态", "config": "供应商", "monitor": "监控" },
-  "navDesc": { "search": "记忆优先的元搜索", "knowledge": "检索已沉淀的记忆", "import": "把结构化搜索结果导入本地库", "status": "供应商与实例健康", "config": "模板 / 实例 / 代理池", "monitor": "请求 / 内存 / 趋势" },
+  "nav": { "search": "搜索", "knowledge": "知识库", "import": "侧导入", "settings": "设置", "status": "运行状态", "config": "供应商", "monitor": "监控" },
+  "navDesc": { "search": "记忆优先的元搜索", "knowledge": "检索已沉淀的记忆", "import": "把结构化搜索结果导入本地库", "settings": "全局设置（监听/端口/默认源/记忆阈值等）", "status": "供应商与实例健康", "config": "模板 / 实例 / 代理池", "monitor": "请求 / 内存 / 趋势" },
   "common": { "online": "在线", "refresh": "刷新", "search": "搜索", "searching": "搜索中", "clear": "清空", "all": "全部" },
   "sidebar": { "memory": "已入库记忆", "onlyGrow": "只积累不消亡 · 时间戳制", "collapse": "收起侧边栏", "expand": "展开侧边栏" },
   "search": {
@@ -47,6 +47,18 @@
     "success": "导入成功，已写入 {n} 条",
     "fail": "导入失败：{err}",
     "example": "示例：[{\"query\":\"golang regexp\",\"provider\":\"manual\",\"results\":[{\"title\":\"Go 正则表达式\",\"url\":\"https://example.com\",\"snippet\":\"Go regexp 语法详解\",\"position\":1}]}]"
+  },
+  "settings": {
+    "title": "全局设置",
+    "desc": "修改 mysearch 运行时的全局参数。供应商/实例/代理池等精细设置请到“供应商”页管理。",
+    "bind": "监听地址", "port": "端口", "token": "访问 Token（空=不鉴权）",
+    "default": "默认供应商", "strategy": "选路策略", "cooldownMs": "供应商失败冷却（毫秒）",
+    "memoryDbPath": "记忆库路径", "memoryConfidenceMin": "缓存命中最低可信度",
+    "memoryMaxResults": "单次最大结果数", "memoryScoreThreshold": "可信度阈值",
+    "saveBtn": "保存设置", "saving": "保存中…",
+    "saved": "已保存并写入 config.json",
+    "fail": "保存失败：{err}",
+    "note": "修改端口/监听地址后需重启服务才生效；其他项即时生效。"
   },
   "theme": { "light": "浅色", "dark": "深色", "system": "跟随系统" },
   "lang": "语言"

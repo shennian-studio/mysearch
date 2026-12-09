@@ -1,6 +1,6 @@
 {
-  "nav": { "search": "Search", "knowledge": "Knowledge", "import": "Import", "status": "Status", "config": "Providers", "monitor": "Monitor" },
-  "navDesc": { "search": "Memory-first meta search", "knowledge": "Search accumulated memories", "import": "Import structured search results into local library", "status": "Provider & instance health", "config": "Templates / instances / proxy pools", "monitor": "Requests / memory / trends" },
+  "nav": { "search": "Search", "knowledge": "Knowledge", "import": "Import", "settings": "Settings", "status": "Status", "config": "Providers", "monitor": "Monitor" },
+  "navDesc": { "search": "Memory-first meta search", "knowledge": "Search accumulated memories", "import": "Import structured search results into local library", "settings": "Global settings (bind/port/default provider/memory thresholds)", "status": "Provider & instance health", "config": "Templates / instances / proxy pools", "monitor": "Requests / memory / trends" },
   "common": { "online": "Online", "refresh": "Refresh", "search": "Search", "searching": "Searching", "clear": "Clear", "all": "All" },
   "sidebar": { "memory": "Memories", "onlyGrow": "Grow-only · timestamped", "collapse": "Collapse sidebar", "expand": "Expand sidebar" },
   "search": {
@@ -47,6 +47,18 @@
     "success": "Imported {n} entries",
     "fail": "Import failed: {err}",
     "example": "Example: [{\"query\":\"golang regexp\",\"provider\":\"manual\",\"results\":[{\"title\":\"Go Regexp\",\"url\":\"https://example.com\",\"snippet\":\"Go regexp syntax\",\"position\":1}]}]"
+  },
+  "settings": {
+    "title": "Global Settings",
+    "desc": "Modify mysearch runtime global parameters. Provider/instance/proxy pool fine-grained settings go to the \"Providers\" page.",
+    "bind": "Bind address", "port": "Port", "token": "Access Token (empty = no auth)",
+    "default": "Default provider", "strategy": "Routing strategy", "cooldownMs": "Provider failure cooldown (ms)",
+    "memoryDbPath": "Memory DB path", "memoryConfidenceMin": "Min confidence for cache hit",
+    "memoryMaxResults": "Max results per query", "memoryScoreThreshold": "Confidence threshold",
+    "saveBtn": "Save Settings", "saving": "Saving…",
+    "saved": "Saved and written to config.json",
+    "fail": "Save failed: {err}",
+    "note": "Changing port/bind address requires service restart to take effect; others apply immediately."
   },
   "theme": { "light": "Light", "dark": "Dark", "system": "System" },
   "lang": "Language"

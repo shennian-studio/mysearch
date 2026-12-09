@@ -20,6 +20,7 @@ type Block = { state: string; success: number; failure: number; start: number }
 type ProviderStat = { name: string; status: string; total_requests: number; error_rate: number; errors: number }
 type MemInfo = { alloc_mb: number; total_alloc: number; sys_mb: number; rss_mb: number; hwm_mb: number; num_gc: number; goroutines: number }
 type MemSample = { at: number; rss_mb: number }
+type Settings = { bind: string; port: number; token: string; default: string; strategy: string; cooldownMs: number; memory: { dbPath: string; confidenceMin: number; maxResults: number; scoreThreshold: number } }
 
 // ---------- API ----------
 const api = {
@@ -39,6 +40,14 @@ const api = {
     const r = await fetch('/api/memory/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) })
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
+  },
+  settings: {
+    get: async (): Promise<any> => (await fetch('/api/settings')).json(),
+    save: async (v: any): Promise<{ ok: boolean }> => {
+      const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return r.json()
+    },
   },
 }
 
@@ -105,7 +114,7 @@ function AppearanceSwitcher() {
 }
 
 // ---------- 侧边栏 ----------
-type Tab = 'search' | 'knowledge' | 'import' | 'status' | 'config' | 'monitor'
+type Tab = 'search' | 'knowledge' | 'import' | 'settings' | 'status' | 'config' | 'monitor'
 const NAV: { id: Tab; label: string; desc: string; icon: React.ElementType } = {} as any
 
 function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }: {
@@ -117,6 +126,7 @@ function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }:
     { id: 'search', label: t('nav.search'), desc: t('navDesc.search'), icon: Search },
     { id: 'knowledge', label: t('nav.knowledge'), desc: t('navDesc.knowledge'), icon: Database },
     { id: 'import', label: t('nav.import'), desc: t('navDesc.import'), icon: Upload },
+    { id: 'settings', label: t('nav.settings'), desc: t('navDesc.settings'), icon: Settings },
     { id: 'monitor', label: t('nav.monitor'), desc: t('navDesc.monitor'), icon: Activity },
     { id: 'status', label: t('nav.status'), desc: t('navDesc.status'), icon: Server },
     { id: 'config', label: t('nav.config'), desc: t('navDesc.config'), icon: Layers },
@@ -176,8 +186,8 @@ function Header({ tab, onMenu, onRefresh, refreshing, collapsed, onCollapse }: {
   collapsed: boolean; onCollapse: () => void
 }) {
   const { t } = useTranslation()
-  const navMap: Record<Tab, string> = { search: t('nav.search'), knowledge: t('nav.knowledge'), import: t('nav.import'), status: t('nav.status'), config: t('nav.config'), monitor: t('nav.monitor') }
-  const descMap: Record<Tab, string> = { search: t('navDesc.search'), knowledge: t('navDesc.knowledge'), import: t('navDesc.import'), status: t('navDesc.status'), config: t('navDesc.config'), monitor: t('navDesc.monitor') }
+  const navMap: Record<Tab, string> = { search: t('nav.search'), knowledge: t('nav.knowledge'), import: t('nav.import'), settings: t('nav.settings'), status: t('nav.status'), config: t('nav.config'), monitor: t('nav.monitor') }
+  const descMap: Record<Tab, string> = { search: t('navDesc.search'), knowledge: t('navDesc.knowledge'), import: t('navDesc.import'), settings: t('navDesc.settings'), status: t('navDesc.status'), config: t('navDesc.config'), monitor: t('navDesc.monitor') }
   return (
     <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b px-4 backdrop-blur lg:px-8" style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}>
       <button className="lg:hidden" onClick={onMenu} style={{ color: 'var(--text-sub)' }}><Menu className="h-6 w-6" /></button>
@@ -551,16 +561,87 @@ function ConfigPage() {
   )
 }
 
+// ---------- 设置页 ----------
+function SettingsPage({ s, setS }: { s: Settings | null; setS: (v: Settings) => void }) {
+  const { t } = useTranslation()
+  const it = t('settings')
+  const [loading, setLoading] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const save = async () => {
+    if (!s) return
+    setLoading(true); setMsg(null)
+    try {
+      await api.settings.save(s)
+      setMsg({ ok: true, text: t('settings.saved') })
+    } catch (err: any) { setMsg({ ok: false, text: t('settings.fail', { err: err.message }) }) }
+    finally { setLoading(false) }
+  }
+  if (!s) return <Card className="p-12 text-center">{t('common.refresh')}</Card>
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <Card className="p-6">
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}><Settings className="h-4 w-4" />{it.title}</div>
+        <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{it.desc}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.bind}</label>
+            <input value={s.bind} onChange={e => setS({ ...s, bind: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.port}</label>
+            <input type="number" value={s.port} onChange={e => setS({ ...s, port: Number(e.target.value) || s.port })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.token}</label>
+            <input value={s.token} onChange={e => setS({ ...s, token: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+          </div>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.default}</label>
+            <input value={s.default} onChange={e => setS({ ...s, default: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.strategy}</label>
+            <select value={s.strategy} onChange={e => setS({ ...s, strategy: e.target.value })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+              <option value="round-robin">round-robin</option>
+              <option value="sticky">sticky</option>
+            </select>
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.cooldownMs}</label>
+            <input type="number" value={s.cooldownMs} onChange={e => setS({ ...s, cooldownMs: Number(e.target.value) || s.cooldownMs })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 mt-6">
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryDbPath}</label>
+            <input value={s.memory.dbPath} onChange={e => setS({ ...s, memory: { ...s.memory, dbPath: e.target.value } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryConfidenceMin}</label>
+            <input type="number" value={s.memory.confidenceMin} onChange={e => setS({ ...s, memory: { ...s.memory, confidenceMin: Number(e.target.value) || s.memory.confidenceMin } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+          </div>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryMaxResults}</label>
+            <input type="number" value={s.memory.maxResults} onChange={e => setS({ ...s, memory: { ...s.memory, maxResults: Number(e.target.value) || s.memory.maxResults } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryScoreThreshold}</label>
+            <input type="number" value={s.memory.scoreThreshold} onChange={e => setS({ ...s, memory: { ...s.memory, scoreThreshold: Number(e.target.value) || s.memory.scoreThreshold } })} className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+          </div>
+        </div>
+        <div className="mt-4 text-xs" style={{ color: 'var(--text-dim)' }}>{it.note}</div>
+        <button onClick={save} disabled={loading}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition disabled:opacity-40">
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings className="h-4 w-4" />}{loading ? it.saving : it.saveBtn}
+        </button>
+      </Card>
+      {msg && <Card className={`p-5 border ${msg.ok ? 'border-emerald-500/50 bg-emerald-500/5 text-emerald-400' : 'border-red-500/50 bg-red-500/5 text-red-400'}`}>{msg.text}</Card>}
+    </div>
+  )
+}
+
 // ---------- 主应用 ----------
 function App() {
   const [tab, setTab] = useState<Tab>('search')
   const [menuOpen, setMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar_collapsed') === '1')
   const [stats, setStats] = useState<Status>({})
+  const [settings, setSettings] = useState<Settings | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const toggleCollapse = () => setCollapsed(v => { localStorage.setItem('sidebar_collapsed', v ? '0' : '1'); return !v })
   const refresh = useCallback(async () => { setRefreshing(true); try { setStats(await api.status()) } catch {} finally { setRefreshing(false) } }, [])
-  useEffect(() => { refresh() }, [refresh])
+  useEffect(() => {
+    refresh()
+    api.settings.get().then(setSettings).catch(() => {})
+  }, [refresh])
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
       <Sidebar tab={tab} setTab={setTab} open={menuOpen} setOpen={setMenuOpen} stats={stats} collapsed={collapsed} setCollapsed={toggleCollapse} />
@@ -573,6 +654,7 @@ function App() {
           {tab === 'monitor' && <MonitorPage />}
           {tab === 'status' && <StatusPage stats={stats} onRefresh={refresh} />}
           {tab === 'config' && <ConfigPage />}
+          {tab === 'settings' && <SettingsPage s={settings} setS={setSettings} />}
         </main>
       </div>
     </div>
