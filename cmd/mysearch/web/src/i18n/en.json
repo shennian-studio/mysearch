@@ -51,8 +51,10 @@
   "settings": {
     "title": "Global Settings",
     "desc": "Modify mysearch runtime global parameters. Provider/instance/proxy pool fine-grained settings go to the \"Providers\" page.",
+    "net": "Network", "route": "Routing", "memory": "Memory",
     "bind": "Bind address", "port": "Port", "token": "Access Token (empty = no auth)",
-    "default": "Default provider", "strategy": "Routing strategy", "cooldownMs": "Provider failure cooldown (ms)",
+    "default": "Default provider", "strategy": "Routing strategy", "strategyRoundRobin": "Round-robin", "strategySticky": "Sticky",
+    "cooldownMs": "Provider failure cooldown (ms)", "cooldownDesc": "Isolation time after repeated failures, escalates with count",
     "memoryDbPath": "Memory DB path", "memoryConfidenceMin": "Min confidence for cache hit",
     "memoryMaxResults": "Max results per query", "memoryScoreThreshold": "Confidence threshold",
     "saveBtn": "Save Settings", "saving": "Saving…",

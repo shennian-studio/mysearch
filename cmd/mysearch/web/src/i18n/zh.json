@@ -51,8 +51,10 @@
   "settings": {
     "title": "全局设置",
     "desc": "修改 mysearch 运行时的全局参数。供应商/实例/代理池等精细设置请到“供应商”页管理。",
+    "net": "网络", "route": "路由", "memory": "记忆",
     "bind": "监听地址", "port": "端口", "token": "访问 Token（空=不鉴权）",
-    "default": "默认供应商", "strategy": "选路策略", "cooldownMs": "供应商失败冷却（毫秒）",
+    "default": "默认供应商", "strategy": "选路策略", "strategyRoundRobin": "轮询", "strategySticky": "粘性",
+    "cooldownMs": "供应商失败冷却（毫秒）", "cooldownDesc": "连续失败后的隔离时间，次数越多冷却越久",
     "memoryDbPath": "记忆库路径", "memoryConfidenceMin": "缓存命中最低可信度",
     "memoryMaxResults": "单次最大结果数", "memoryScoreThreshold": "可信度阈值",
     "saveBtn": "保存设置", "saving": "保存中…",
