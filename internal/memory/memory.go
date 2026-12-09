@@ -63,7 +63,7 @@ func ensureDir(dir string) error {
 func (s *Store) init() error {
 	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS memory(
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		semantic_key TEXT NOT NULL UNIQUE,
+		semantic_key TEXT NOT NULL,
 		query TEXT NOT NULL,
 		query_cjk TEXT NOT NULL,
 		provider TEXT NOT NULL,
@@ -141,17 +141,18 @@ func isCJK(r rune) bool {
 		unicode.Is(unicode.Katakana, r) || unicode.Is(unicode.Hangul, r)
 }
 
-// Lookup 精确命中：返回缓存 Outcome 并更新统计。
+// Lookup 精确命中：返回该语义 key 下最新的一条缓存 Outcome 并更新统计。
 func (s *Store) Lookup(key string) (*search.Outcome, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var understanding string
 	var confidence int
-	err := s.db.QueryRow(`SELECT understanding, confidence FROM memory WHERE semantic_key=?`, key).
+	err := s.db.QueryRow(`SELECT understanding, confidence FROM memory WHERE semantic_key=? ORDER BY id DESC LIMIT 1`, key).
 		Scan(&understanding, &confidence)
 	if err != nil {
 		return nil, false
 	}
+	// 批量更新该 key 下所有记录的 hit_count 和 last_hit_at
 	_, _ = s.db.Exec(`UPDATE memory SET hit_count=hit_count+1, last_hit_at=? WHERE semantic_key=?`, now(), key)
 	var out search.Outcome
 	if err := json.Unmarshal([]byte(understanding), &out); err != nil {
@@ -162,40 +163,26 @@ func (s *Store) Lookup(key string) (*search.Outcome, bool) {
 	return &out, true
 }
 
-// Save 写入/替换记忆并同步 FTS。
+// Save 写入记忆（只追加不覆盖）：同一查询多次搜索，每次都存一条新记录，越积越多。
 func (s *Store) Save(key, query, provider, understanding, rawPayload string, confidence int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var oldID int64
-	_ = tx.QueryRow(`SELECT id FROM memory WHERE semantic_key=?`, key).Scan(&oldID)
-	if oldID > 0 && s.hasFTS5 {
-		_, _ = tx.Exec(`DELETE FROM memory_fts WHERE rowid=?`, oldID)
-	}
 	ts := now()
-	res, err := tx.Exec(`INSERT INTO memory
+	res, err := s.db.Exec(`INSERT INTO memory
 		(semantic_key, query, query_cjk, provider, understanding, raw_payload, confidence, created_at, last_hit_at, hit_count)
-		VALUES(?,?,?,?,?,?,?,?,?,0)
-		ON CONFLICT(semantic_key) DO UPDATE SET
-		query=excluded.query, query_cjk=excluded.query_cjk, provider=excluded.provider,
-		understanding=excluded.understanding, raw_payload=excluded.raw_payload,
-		confidence=excluded.confidence, last_hit_at=excluded.last_hit_at`,
+		VALUES(?,?,?,?,?,?,?,?,?,0)`,
 		key, query, tokenizeCJK(query), provider, understanding, rawPayload, confidence, ts, ts)
 	if err != nil {
 		return err
 	}
 	id, _ := res.LastInsertId()
 	if s.hasFTS5 {
-		if _, err := tx.Exec(`INSERT INTO memory_fts(rowid, query_cjk, understanding) VALUES(?,?,?)`,
+		if _, err := s.db.Exec(`INSERT INTO memory_fts(rowid, query_cjk, understanding) VALUES(?,?,?)`,
 			id, tokenizeCJK(query), understanding); err != nil {
 			s.hasFTS5 = false // 降级：FTS 出错不阻断保存
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // SearchFTS 倒排检索：按可信度与命中次数排序的候选。

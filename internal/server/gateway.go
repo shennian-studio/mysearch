@@ -55,25 +55,13 @@ func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor) *
 	}
 }
 
-// Search 核心搜索：记忆层先行 → 未命中走 provider → 综合 → 沉淀
+// Search 核心搜索：外网源轮询 → 结果沉淀到本地库；本地库作为独立供应商可单独调用
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	ctx := context.Background()
 	if max <= 0 {
 		max = g.cfg.Memory.MaxResults
 	}
 	key := memory.SemanticKey(query, map[string]string{"t": tmpl})
-	extra := map[string]string{}
-	if tmpl != "" {
-		extra["template"] = tmpl
-	}
-
-	// 记忆层先行（fresh=true 绕过）
-	if !fresh {
-		decision := score.Evaluate(g.store, key, query, g.cfg.Memory.ConfidenceMin, g.cfg.Memory.ScoreThreshold)
-		if decision.UseCache && decision.Outcome != nil {
-			return *decision.Outcome, nil
-		}
-	}
 
 	// 选模板：指定 > 默认；找不到则遍历所有启用模板
 	templates := g.selectTemplates(tmpl)
@@ -83,13 +71,13 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 
 	var lastErr error
 	for _, name := range templates {
-		out, err := g.searchTemplate(ctx, name, query, max, extra)
+		out, err := g.searchTemplate(ctx, name, query, max, nil)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		// 沉淀记忆（只增不减）
-		if g.store != nil {
+		// 沉淀记忆（只增不减）；本地库结果不再回写入库
+		if g.store != nil && out.Provider != "local" {
 			understanding, _ := json.Marshal(out)
 			raw, _ := json.Marshal(out.Raw)
 			conf := score.Rate(out)
@@ -129,6 +117,11 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	// 选实例：先过滤冷却中的，再按健康值（成功/失败平均）降序——健康优先，无状态无 sticky
 	inst := g.pickHealthy(insts)
 
+	// 本地搜索库：直接查 FTS5，不走网络，不做冷却/健康分
+	if tpl.Type == "local" {
+		return g.searchLocal(query, max)
+	}
+
 	p, err := provider.Build(tpl, inst)
 	if err != nil {
 		return search.Outcome{}, err
@@ -151,6 +144,37 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		return search.Outcome{}, fmt.Errorf("%s: empty results", name)
 	}
 	return out, nil
+}
+
+// searchLocal 查询本地搜索库（FTS5 倒排），返回历史搜索结果。
+func (g *Gateway) searchLocal(query string, max int) (search.Outcome, error) {
+	if g.store == nil {
+		return search.Outcome{}, fmt.Errorf("local: memory store not enabled")
+	}
+	hits := g.store.SearchFTS(query, max)
+	if len(hits) == 0 {
+		return search.Outcome{}, fmt.Errorf("local: no results")
+	}
+	results := []search.Result{}
+	for _, h := range hits {
+		out, _, _ := g.store.ByID(h.ID)
+		if out == nil {
+			continue
+		}
+		for _, r := range out.Results {
+			results = append(results, r)
+		}
+		if len(results) >= max {
+			break
+		}
+	}
+	if len(results) == 0 {
+		return search.Outcome{}, fmt.Errorf("local: no results")
+	}
+	if len(results) > max {
+		results = results[:max]
+	}
+	return search.Outcome{Results: results, Provider: "local"}, nil
 }
 
 // pickHealthy 选实例：过滤冷却，按健康值降序，健康值相同时按累计请求少者优先（均匀分摊）
