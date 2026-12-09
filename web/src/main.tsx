@@ -134,7 +134,7 @@ function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }:
   return (
     <>
       {open && <div className="fixed inset-0 z-20 bg-black/60 lg:hidden" onClick={() => setOpen(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r transition-all duration-300 lg:translate-x-0 ${collapsed ? 'w-[72px]' : 'w-64'} ${open ? 'translate-x-0 w-64' : '-translate-x-full'}`}
+      <aside className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r transition-all duration-300 lg:translate-x-0 overflow-y-auto sidebar-scroll ${collapsed ? 'w-[72px]' : 'w-64'} ${open ? 'translate-x-0 w-64' : '-translate-x-full'}`}
         style={{ background: 'var(--panel-2)', borderColor: 'var(--border)' }}>
         <div className={`flex h-16 items-center border-b gap-3 ${collapsed && !open ? 'justify-center px-2' : 'px-5'}`} style={{ borderColor: 'var(--border)' }}>
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 shadow-lg shadow-emerald-500/20">
@@ -161,9 +161,7 @@ function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }:
           ))}
         </nav>
         <div className={`border-t ${collapsed && !open ? 'p-2 flex justify-center' : 'p-4'}`} style={{ borderColor: 'var(--border)' }}>
-          {collapsed && !open ? (
-            <button onClick={() => setCollapsed(false)} title={t('sidebar.expand')} className="rounded-lg p-2" style={{ color: 'var(--text-sub)' }}><ChevronRight className="h-5 w-5" /></button>
-          ) : <>
+          {collapsed && !open ? null : <>
             <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-sub)' }}>
               <span>{t('sidebar.memory')}</span><span className="font-mono text-emerald-400">{stats.memory_count ?? 0}</span>
             </div>

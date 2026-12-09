@@ -1,0 +1,65 @@
+{
+  "nav": { "search": "Search", "knowledge": "Knowledge", "import": "Import", "settings": "Settings", "status": "Status", "config": "Providers", "monitor": "Monitor" },
+  "navDesc": { "search": "Memory-first meta search", "knowledge": "Search accumulated memories", "import": "Import structured search results into local library", "settings": "Global settings (bind/port/default provider/memory thresholds)", "status": "Provider & instance health", "config": "Templates / instances / proxy pools", "monitor": "Requests / memory / trends" },
+  "common": { "online": "Online", "refresh": "Refresh", "search": "Search", "searching": "Searching", "clear": "Clear", "all": "All" },
+  "sidebar": { "memory": "Memories", "onlyGrow": "Grow-only · timestamped", "collapse": "Collapse sidebar", "expand": "Expand sidebar" },
+  "search": {
+    "placeholder": "Ask anything… (local memory first, upstream fallback)",
+    "provider": "Provider", "allProviders": "All (smart routing)", "fresh": "Fresh (bypass memory)",
+    "cacheHit": "Local memory hit · confidence", "upstream": "Live upstream", "results": "results", "exit": "exit",
+    "empty": "Type a query to start · identical queries hit local memory first",
+    "emptySub": "Check \"Fresh\" to bypass memory and go upstream", "answer": "Direct answer"
+  },
+  "knowledge": {
+    "memoryCount": "Memories", "onlyGrow": "Grow-only", "providers": "Providers", "enabledTpl": "enabled templates",
+    "instances": "Instances", "egress": "egresses", "placeholder": "Inverted-index search (CJK char tokenized)…",
+    "query": "Query", "total": "Total", "hits": "entries · hits", "noHit": "No hits, try another term",
+    "empty": "Knowledge grows only · every search is recorded here"
+  },
+  "status": {
+    "templates": "Templates", "instances": "Instances", "memory": "Memories", "cooling": "Cooling",
+    "healthTitle": "Instance health", "noAbnormal": "No issues · all instances healthy", "healthy": "Ready",
+    "coolingLeft": "Cooldown", "success": "OK", "failure": "Fail", "rate": "Health",
+    "autoRefresh": "Auto-refresh every 15s. Cooldown triggers on repeated failures, clears on success."
+  },
+  "config": {
+    "templates": "Templates", "instances": "Instances", "pools": "Proxy pools", "title": "Search providers (provider = template)",
+    "noKey": "No key", "needKey": "Needs key", "defaultCooldown": "Default 30s", "cooldown": "Cooldown",
+    "scrapeTitle": "Scrape sources (our own HTTP requests)", "scrapeDesc": "Mimic real users on search result pages, parse HTML; rely on fingerprints/Cookies/proxy rotation, failures are captchas or IP bans",
+    "apiTitle": "API sources (search service providers)", "apiDesc": "Call provider APIs / MCP with structured results; key or keyless, failures are quota exhaustion or rate limits",
+    "noProviders": "No providers in this category"
+  },
+  "monitor": {
+    "title": "Monitor", "overview": "Request overview", "total": "Total", "success": "Success", "error": "Errors",
+    "successRate": "Success rate", "blocks": "Request status (last 200 min)", "providers": "Requests by provider",
+    "memory": "Process memory", "rss": "RSS", "hwm": "Peak (HWM)", "heap": "Go heap", "sys": "Sys",
+    "goroutines": "Goroutines", "gc": "GC count", "trend": "Memory trend", "memHistory": "RSS history",
+    "idle": "Idle", "mixed": "Mixed", "failed": "Failed", "succeeded": "OK",
+    "noData": "No request data yet", "note": "All real data · no fabrication"
+  },
+  "import": {
+    "title": "Import data",
+    "desc": "Import structured search results into the local library (append-only, no overwrite). JSON array; each item needs query/provider/results, results contain title/url/snippet etc.",
+    "placeholder": "Paste JSON array…",
+    "fileLabel": "or select JSON file",
+    "importBtn": "Import",
+    "importing": "Importing…",
+    "success": "Imported {n} entries",
+    "fail": "Import failed: {err}",
+    "example": "Example: [{\"query\":\"golang regexp\",\"provider\":\"manual\",\"results\":[{\"title\":\"Go Regexp\",\"url\":\"https://example.com\",\"snippet\":\"Go regexp syntax\",\"position\":1}]}]"
+  },
+  "settings": {
+    "title": "Global Settings",
+    "desc": "Modify mysearch runtime global parameters. Provider/instance/proxy pool fine-grained settings go to the \"Providers\" page.",
+    "bind": "Bind address", "port": "Port", "token": "Access Token (empty = no auth)",
+    "default": "Default provider", "strategy": "Routing strategy", "cooldownMs": "Provider failure cooldown (ms)",
+    "memoryDbPath": "Memory DB path", "memoryConfidenceMin": "Min confidence for cache hit",
+    "memoryMaxResults": "Max results per query", "memoryScoreThreshold": "Confidence threshold",
+    "saveBtn": "Save Settings", "saving": "Saving…",
+    "saved": "Saved and written to config.json",
+    "fail": "Save failed: {err}",
+    "note": "Changing port/bind address requires service restart to take effect; others apply immediately."
+  },
+  "theme": { "light": "Light", "dark": "Dark", "system": "System" },
+  "lang": "Language"
+}
