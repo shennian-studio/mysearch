@@ -146,7 +146,7 @@ function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }:
           </div>}
           <button className="ml-auto lg:hidden" style={{ color: 'var(--text-sub)' }} onClick={() => setOpen(false)}><X className="h-5 w-5" /></button>
         </div>
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="flex-1 space-y-1 p-3 overflow-y-auto sidebar-scroll">
           {nav.map(n => (
             <button key={n.id} onClick={() => { setTab(n.id); setOpen(false) }} title={collapsed ? n.label : undefined}
               className={`group flex w-full items-center rounded-xl py-2.5 text-left transition ${collapsed && !open ? 'justify-center px-0' : 'gap-3 px-3'}`}
@@ -161,9 +161,7 @@ function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }:
           ))}
         </nav>
         <div className={`border-t ${collapsed && !open ? 'p-2 flex justify-center' : 'p-4'}`} style={{ borderColor: 'var(--border)' }}>
-          {collapsed && !open ? (
-            <button onClick={() => setCollapsed(false)} title={t('sidebar.expand')} className="rounded-lg p-2" style={{ color: 'var(--text-sub)' }}><ChevronRight className="h-5 w-5" /></button>
-          ) : <>
+          {collapsed && !open ? null : <>
             <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-sub)' }}>
               <span>{t('sidebar.memory')}</span><span className="font-mono text-emerald-400">{stats.memory_count ?? 0}</span>
             </div>

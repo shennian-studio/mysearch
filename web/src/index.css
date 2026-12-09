@@ -38,8 +38,9 @@ input, select, textarea, button { font-family: inherit; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-sub); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
-/* 侧边栏高级滚动条 */
+/* 侧边栏导航列表高级滚动条 */
 .sidebar-scroll::-webkit-scrollbar { width: 5px; }
+.sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
 .sidebar-scroll::-webkit-scrollbar-thumb { 
   background: rgba(128, 128, 128, 0.25); 
   border-radius: 10px; 
