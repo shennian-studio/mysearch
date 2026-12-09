@@ -27,7 +27,18 @@
     "noKey": "No key", "needKey": "Needs key", "defaultCooldown": "Default 30s", "cooldown": "Cooldown",
     "scrapeTitle": "Scrape sources (our own HTTP requests)", "scrapeDesc": "Mimic real users on search result pages, parse HTML; rely on fingerprints/Cookies/proxy rotation, failures are captchas or IP bans",
     "apiTitle": "API sources (search service providers)", "apiDesc": "Call provider APIs / MCP with structured results; key or keyless, failures are quota exhaustion or rate limits",
-    "noProviders": "No providers in this category"
+    "noProviders": "No providers in this category",
+    "saved": "Saved to config.json", "saveFail": "Save failed: {err}", "confirmDelete": "Confirm delete?",
+    "poolsTitle": "Proxy pool management", "addPool": "Add proxy pool", "editPool": "Edit proxy pool",
+    "instancesTitle": "Instance management", "addInstance": "Add instance", "editInstance": "Edit instance",
+    "templatesTitle": "Provider templates",
+    "poolId": "Pool ID", "proxyUrl": "Proxy URL", "proxyType": "Type", "noProxy": "No proxy", "isActive": "Active",
+    "instanceId": "Instance ID", "template": "Template", "instanceName": "Name", "apiKey": "API Key",
+    "ipFamily": "IP family", "weight": "Weight", "enabled": "Enabled",
+    "pool": "Pool", "direct": "Direct", "active": "Active", "inactive": "Inactive",
+    "edit": "Edit", "delete": "Delete", "cancel": "Cancel", "save": "Save",
+    "yes": "Yes", "no": "No",
+    "noPools": "No proxy pools", "noInstances": "No instances"
   },
   "monitor": {
     "title": "Monitor", "overview": "Request overview", "total": "Total", "success": "Success", "error": "Errors",

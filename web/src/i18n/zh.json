@@ -27,7 +27,18 @@
     "noKey": "免 key", "needKey": "需 key", "defaultCooldown": "默认冷却 30s", "cooldown": "冷却",
     "scrapeTitle": "抓取源（自己发 HTTP 请求）", "scrapeDesc": "模拟真人访问搜索引擎结果页，抓 HTML 解析；靠指纹/Cookie/代理轮换，失败多为验证码或 IP 封",
     "apiTitle": "API 源（调搜索服务商）", "apiDesc": "调用搜索服务商的 API / MCP，有结构化返回；靠 key 或 keyless，失败多为额度耗尽或限流",
-    "noProviders": "该分类暂无供应商"
+    "noProviders": "该分类暂无供应商",
+    "saved": "已保存到 config.json", "saveFail": "保存失败：{err}", "confirmDelete": "确定删除吗？",
+    "poolsTitle": "代理池管理", "addPool": "新增代理池", "editPool": "编辑代理池",
+    "instancesTitle": "实例管理", "addInstance": "新增实例", "editInstance": "编辑实例",
+    "templatesTitle": "供应商模板",
+    "poolId": "池 ID", "proxyUrl": "代理地址", "proxyType": "类型", "noProxy": "直连例外", "isActive": "启用",
+    "instanceId": "实例 ID", "template": "模板", "instanceName": "名称", "apiKey": "API Key",
+    "ipFamily": "IP 协议族", "weight": "权重", "enabled": "启用",
+    "pool": "代理池", "direct": "直连", "active": "启用", "inactive": "停用",
+    "edit": "编辑", "delete": "删除", "cancel": "取消", "save": "保存",
+    "yes": "是", "no": "否",
+    "noPools": "暂无代理池", "noInstances": "暂无实例"
   },
   "monitor": {
     "title": "运行监控", "overview": "请求概览", "total": "总请求", "success": "成功", "error": "失败",

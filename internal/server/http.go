@@ -56,12 +56,29 @@ func jsonResp(w http.ResponseWriter, status int, v any) {
 }
 
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
-	jsonResp(w, 200, map[string]any{
-		"bind": s.cfg.Bind, "port": s.cfg.Port, "default": s.cfg.Default,
-		"strategy": s.cfg.Strategy, "templates": s.cfg.Templates,
-		"instances": s.cfg.Instances, "proxyPools": s.cfg.ProxyPools,
-		"memory": s.cfg.Memory,
-	})
+	switch r.Method {
+	case http.MethodGet:
+		jsonResp(w, 200, map[string]any{
+			"bind": s.cfg.Bind, "port": s.cfg.Port, "token": s.cfg.Token,
+			"default": s.cfg.Default, "strategy": s.cfg.Strategy, "templates": s.cfg.Templates,
+			"instances": s.cfg.Instances, "proxyPools": s.cfg.ProxyPools,
+			"memory": s.cfg.Memory,
+		})
+	case http.MethodPost:
+		var cfg config.Config
+		if json.NewDecoder(r.Body).Decode(&cfg) != nil {
+			jsonResp(w, 400, map[string]any{"error": "invalid json"})
+			return
+		}
+		s.cfg = &cfg
+		if err := s.cfg.Save("config.json"); err != nil {
+			jsonResp(w, 500, map[string]any{"error": err.Error()})
+			return
+		}
+		jsonResp(w, 200, map[string]any{"ok": true})
+	default:
+		jsonResp(w, 405, map[string]any{"error": "GET or POST required"})
+	}
 }
 
 func (s *Server) handleTemplates(w http.ResponseWriter, r *http.Request) {

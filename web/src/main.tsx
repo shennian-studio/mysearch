@@ -31,7 +31,14 @@ const api = {
   },
   knowledge: async (q: string) => (await fetch('/api/knowledge?q=' + encodeURIComponent(q))).json(),
   status: async (): Promise<Status> => (await fetch('/api/status')).json(),
-  config: async () => (await fetch('/api/config')).json(),
+  config: {
+    get: async (): Promise<any> => (await fetch('/api/config')).json(),
+    save: async (v: any): Promise<{ ok: boolean }> => {
+      const r = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return r.json()
+    },
+  },
   overview: async (): Promise<Overview> => (await fetch('/api/monitor/overview')).json(),
   blocks: async (): Promise<{ blocks: Block[] }> => (await fetch('/api/monitor/blocks')).json(),
   providers: async (): Promise<ProviderStat[]> => (await fetch('/api/monitor/providers')).json(),
@@ -159,20 +166,6 @@ function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }:
             </button>
           ))}
         </nav>
-        <div className={`border-t ${collapsed && !open ? 'p-2 flex justify-center' : 'p-4'}`} style={{ borderColor: 'var(--border)' }}>
-          {collapsed && !open ? null : <>
-            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-sub)' }}>
-              <span>{t('sidebar.memory')}</span><span className="font-mono text-emerald-400">{stats.memory_count ?? 0}</span>
-            </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--border)' }}>
-              <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400" style={{ width: `${Math.min(100, (stats.memory_count ?? 0) * 2)}%` }} />
-            </div>
-            <div className="mt-2 flex items-center justify-between">
-              <span className="text-[10px]" style={{ color: 'var(--text-dim)' }}>{t('sidebar.onlyGrow')}</span>
-              <button onClick={() => setCollapsed(true)} title={t('sidebar.collapse')} className="rounded p-1 hover:opacity-70" style={{ color: 'var(--text-dim)' }}><ChevronRight className="h-4 w-4 rotate-180" /></button>
-            </div>
-          </>}
-        </div>
       </aside>
     </>
   )
@@ -511,46 +504,263 @@ function StatusPage({ stats, onRefresh }: { stats: Status; onRefresh: () => void
 function ConfigPage() {
   const { t } = useTranslation()
   const [cfg, setCfg] = useState<any>(null)
-  useEffect(() => { api.config().then(setCfg).catch(() => {}) }, [])
-  const templates = cfg?.templates ?? {}; const instances: any[] = cfg?.instances ?? []; const pools = cfg?.proxyPools ?? {}
+  const [saving, setSaving] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // 代理池表单状态
+  const [showPoolForm, setShowPoolForm] = useState(false)
+  const [editingPool, setEditingPool] = useState<string | null>(null)
+  const [poolForm, setPoolForm] = useState({ id: '', proxyUrl: '', type: 'http', isActive: true, noProxy: '' })
+  // 实例表单状态
+  const [showInstanceForm, setShowInstanceForm] = useState(false)
+  const [editingInstance, setEditingInstance] = useState<string | null>(null)
+  const [instForm, setInstForm] = useState({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', noProxy: '', weight: '' })
+
+  useEffect(() => { api.config.get().then(setCfg).catch(() => {}) }, [])
+  if (!cfg) return <div className="mx-auto max-w-5xl space-y-6"><Card className="p-12 text-center">{t('common.refresh')}</Card></div>
+
+  const templates = cfg.templates ?? {}
+  const instances: any[] = cfg.instances ?? []
+  const pools: any = cfg.proxyPools ?? {}
+
+  const save = async () => {
+    setSaving(true); setMsg(null)
+    try {
+      const next = { ...cfg, templates, instances, proxyPools: pools }
+      await api.config.save(next)
+      setMsg({ ok: true, text: t('config.saved') })
+    } catch (err: any) { setMsg({ ok: false, text: t('config.saveFail', { err: err.message }) }) }
+    finally { setSaving(false) }
+  }
+
+  // 代理池操作
+  const addPool = () => { setEditingPool(null); setPoolForm({ id: '', proxyUrl: '', type: 'http', isActive: true, noProxy: '' }); setShowPoolForm(true) }
+  const editPool = (id: string) => { const p = pools[id]; if (p) { setEditingPool(id); setPoolForm({ id, proxyUrl: p.ProxyUrl || '', type: p.Type || 'http', isActive: p.IsActive !== false, noProxy: p.NoProxy || '' }); setShowPoolForm(true) } }
+  const deletePool = (id: string) => { if (!window.confirm(t('config.confirmDelete'))) return; const next = { ...pools }; delete next[id]; setPools(next) }
+  const setPools = (p: any) => { setPoolsState(p) }
+  // 使用状态更新辅助
+  const [poolsState, setPoolsState] = useState(pools)
+
+  const savePool = () => {
+    const next = { ...poolsState }
+    if (editingPool) { next[editingPool] = { ProxyUrl: poolForm.proxyUrl, Type: poolForm.type, IsActive: poolForm.isActive, NoProxy: poolForm.noProxy } }
+    else { next[poolForm.id || `pool-${Date.now()}`] = { ProxyUrl: poolForm.proxyUrl, Type: poolForm.type, IsActive: poolForm.isActive, NoProxy: poolForm.noProxy } }
+    setPoolsState(next); setShowPoolForm(false)
+  }
+
+  // 实例操作
+  const addInstance = () => { setEditingInstance(null); setInstForm({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', noProxy: '', weight: '' }); setShowInstanceForm(true) }
+  const editInstance = (id: string) => { const inst = instances.find((i: any) => i.ID === id); if (inst) { setEditingInstance(id); setInstForm({ id: inst.ID, template: inst.Template, name: inst.Name, enabled: inst.Enabled !== false, apiKey: inst.APIKey || '', proxyPool: inst.ProxyPool || '', proxy: inst.Proxy || '', ipFamily: inst.IPFamily || '', noProxy: inst.NoProxy || '', weight: inst.Weight || '' }); setShowInstanceForm(true) } }
+  const deleteInstance = (id: string) => { if (!window.confirm(t('config.confirmDelete'))) return; setInstancesState(instances.filter((i: any) => i.ID !== id)) }
+  const [instancesState, setInstancesState] = useState(instances)
+
+  const saveInstance = () => {
+    const next = [...instancesState]
+    if (editingInstance) {
+      const idx = next.findIndex((i: any) => i.ID === editingInstance)
+      if (idx >= 0) next[idx] = { ID: editingInstance, Template: instForm.template, Name: instForm.name, Enabled: instForm.enabled, APIKey: instForm.apiKey, ProxyPool: instForm.proxyPool, Proxy: instForm.proxy, IPFamily: instForm.ipFamily, NoProxy: instForm.noProxy, Weight: instForm.weight }
+    } else {
+      next.push({ ID: instForm.id || `inst-${Date.now()}`, Template: instForm.template, Name: instForm.name, Enabled: instForm.enabled, APIKey: instForm.apiKey, ProxyPool: instForm.proxyPool, Proxy: instForm.proxy, IPFamily: instForm.ipFamily, NoProxy: instForm.noProxy, Weight: instForm.weight })
+    }
+    setInstancesState(next); setShowInstanceForm(false)
+  }
+
+  const templateList = Object.entries(templates).map(([name, tp]: [string, any]) => ({ name, ...tp }))
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard icon={Layers} label={t('config.templates')} value={Object.keys(templates).length} color="#3b82f6" />
-        <StatCard icon={Server} label={t('config.instances')} value={instances.length} color="#8b5cf6" />
-        <StatCard icon={Filter} label={t('config.pools')} value={Object.keys(pools).length} color="#f59e0b" />
+        <StatCard icon={Server} label={t('config.instances')} value={instancesState.length} color="#8b5cf6" />
+        <StatCard icon={Filter} label={t('config.pools')} value={Object.keys(poolsState).length} color="#f59e0b" />
       </div>
 
-      {/* 两批来源分层：抓取源 vs API 源（排版相同，分组清晰） */}
-      {(['scrape', 'api'] as const).map(kind => {
-        const list = Object.entries(templates).filter(([, tp]: [string, any]) => (tp.kind || 'api') === kind)
-        const isScrape = kind === 'scrape'
-        const Icon = isScrape ? Globe : Zap
-        return (
-          <Card key={kind} className="overflow-hidden">
-            <div className="flex items-center gap-3 border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
-              <div className={`rounded-lg p-2 ${isScrape ? 'bg-blue-500/10 text-blue-400' : 'bg-emerald-500/10 text-emerald-400'}`}><Icon className="h-4 w-4" /></div>
-              <div>
-                <div className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{isScrape ? t('config.scrapeTitle') : t('config.apiTitle')}</div>
-                <div className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{isScrape ? t('config.scrapeDesc') : t('config.apiDesc')}</div>
+      {/* 代理池管理 */}
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex items-center gap-2">
+            <Filter className="h-4 w-4 text-amber-400" />{t('config.poolsTitle')}
+          </div>
+          <button onClick={addPool} className="rounded-lg border px-3 py-1.5 text-xs outline-none transition" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.addPool')}</button>
+        </div>
+        <div className="grid gap-px sm:grid-cols-2 lg:grid-cols-3" style={{ background: 'var(--border)' }}>
+          {Object.entries(poolsState).map(([id, p]: [string, any]) => (
+            <div key={id} className="p-4" style={{ background: 'var(--panel)' }}>
+              <div className="flex items-center gap-2"><span className="font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{id}</span>{p.IsActive !== false ? <Badge tone="green">{t('config.active')}</Badge> : <Badge tone="red">{t('config.inactive')}</Badge>}</div>
+              <div className="mt-1 text-xs font-mono" style={{ color: 'var(--text-sub)' }}>{p.ProxyUrl || '—'}</div>
+              <div className="mt-1 text-xs" style={{ color: 'var(--text-dim)' }}>{p.Type || 'http'} · {p.NoProxy || '—'}</div>
+              <div className="mt-3 flex gap-2">
+                <button onClick={() => editPool(id)} className="flex-1 rounded border px-2 py-1 text-[11px] outline-none transition" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text-sub)' }}>{t('config.edit')}</button>
+                <button onClick={() => deletePool(id)} className="flex-1 rounded border px-2 py-1 text-[11px] outline-none text-red-500 transition" style={{ borderColor: 'var(--border)' }}>{t('config.delete')}</button>
               </div>
-              <span className="ml-auto font-mono text-sm" style={{ color: 'var(--text-sub)' }}>{list.length}</span>
             </div>
-            <div className="grid gap-px sm:grid-cols-2" style={{ background: 'var(--border)' }}>
-              {list.map(([name, tp]: [string, any]) => (
-                <div key={name} className="p-4" style={{ background: 'var(--panel)' }}>
-                  <div className="flex items-center gap-2"><span className="font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{name}</span>{tp.noAuth ? <Badge tone="green">{t('config.noKey')}</Badge> : <Badge tone="amber">{t('config.needKey')}</Badge>}</div>
-                  <div className="mt-1 text-xs" style={{ color: 'var(--text-sub)' }}>{tp.label || tp.type} · {tp.upstream || '—'}</div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
-                    {tp.cooldownMs ? <Badge tone="amber">{t('config.cooldown')} {tp.cooldownMs >= 3600000 ? `${tp.cooldownMs / 3600000}h` : `${tp.cooldownMs / 1000}s`}</Badge> : <Badge>{t('config.defaultCooldown')}</Badge>}
+          ))}
+          {Object.keys(poolsState).length === 0 && <div className="col-span-full p-6 text-center text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.noPools')}</div>}
+        </div>
+        {showPoolForm && (
+          <div className="mt-4 p-4 rounded-xl border" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)' }}>
+            <div className="mb-2 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-dim)' }}>{editingPool ? t('config.editPool') : t('config.addPool')}</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.poolId')}</label>
+                <input value={poolForm.id} onChange={e => setPoolForm({ ...poolForm, id: e.target.value })} disabled={!!editingPool} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.proxyUrl')}</label>
+                <input value={poolForm.proxyUrl} onChange={e => setPoolForm({ ...poolForm, proxyUrl: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.proxyType')}</label>
+                <select value={poolForm.type} onChange={e => setPoolForm({ ...poolForm, type: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                  <option value="http">HTTP</option>
+                  <option value="socks5">SOCKS5</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.noProxy')}</label>
+                <input value={poolForm.noProxy} onChange={e => setPoolForm({ ...poolForm, noProxy: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.isActive')}</label>
+                <select value={poolForm.isActive ? 'true' : 'false'} onChange={e => setPoolForm({ ...poolForm, isActive: e.target.value === 'true' })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                  <option value="true">{t('config.yes')}</option>
+                  <option value="false">{t('config.no')}</option>
+                </select>
+              </div>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <button onClick={savePool} className="flex-1 rounded-xl border px-4 py-2 text-sm font-medium outline-none transition" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.cancel')}</button>
+              <button onClick={() => { savePool(); setSaving(true); api.config.save({ ...cfg, templates, instances: instancesState, proxyPools: poolsState }).then(() => { setSaving(false); setMsg({ ok: true, text: t('config.saved') }) }).catch((e: any) => { setSaving(false); setMsg({ ok: false, text: t('config.saveFail', { err: e.message }) }) }) }} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2 text-sm font-medium text-white transition disabled:opacity-40">{t('config.save')}</button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* 实例管理 */}
+      <Card className="overflow-hidden mt-6">
+        <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex items-center gap-2">
+            <Server className="h-4 w-4 text-blue-400" />{t('config.instancesTitle')}
+          </div>
+          <button onClick={addInstance} className="rounded-lg border px-3 py-1.5 text-xs outline-none transition" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.addInstance')}</button>
+        </div>
+        <div className="divide-y" style={{ background: 'var(--border)' }}>
+          {instancesState.map((inst: any) => (
+            <div key={inst.ID} className="p-4" style={{ background: 'var(--panel)' }}>
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="flex items-center gap-2"><span className="font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{inst.ID}</span>{inst.Enabled !== false ? <Badge tone="green">{t('config.active')}</Badge> : <Badge tone="red">{t('config.inactive')}</Badge>}</div>
+                  <div className="mt-1 text-xs" style={{ color: 'var(--text-sub)' }}>{inst.Template} · {inst.Name || '—'}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                    {inst.ProxyPool ? <Badge tone="blue">{t('config.pool')} {inst.ProxyPool}</Badge> : <Badge tone="gray">{t('config.direct')}</Badge>}
+                    {inst.Proxy ? <Badge tone="amber">{t('config.proxy')} {inst.Proxy}</Badge> : null}
                   </div>
                 </div>
-              ))}
-              {list.length === 0 && <div className="col-span-2 p-6 text-center text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.noProviders')}</div>}
+                <div className="flex gap-2">
+                  <button onClick={() => editInstance(inst.ID)} className="rounded border px-2 py-1 text-[11px] outline-none transition" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text-sub)' }}>{t('config.edit')}</button>
+                  <button onClick={() => deleteInstance(inst.ID)} className="rounded border px-2 py-1 text-[11px] outline-none text-red-500 transition" style={{ borderColor: 'var(--border)' }}>{t('config.delete')}</button>
+                </div>
+              </div>
             </div>
-          </Card>
-        )
-      })}
+          ))}
+          {instancesState.length === 0 && <div className="p-6 text-center text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.noInstances')}</div>}
+        </div>
+        {showInstanceForm && (
+          <div className="mt-4 p-4 rounded-xl border" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)' }}>
+            <div className="mb-2 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-dim)' }}>{editingInstance ? t('config.editInstance') : t('config.addInstance')}</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.instanceId')}</label>
+                <input value={instForm.id} onChange={e => setInstForm({ ...instForm, id: e.target.value })} disabled={!!editingInstance} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.template')}</label>
+                <select value={instForm.template} onChange={e => setInstForm({ ...instForm, template: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                  {templateList.map((tp: any) => <option key={tp.name} value={tp.name}>{tp.name} ({tp.label || tp.type})</option>)}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.instanceName')}</label>
+                <input value={instForm.name} onChange={e => setInstForm({ ...instForm, name: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.apiKey')}</label>
+                <input value={instForm.apiKey} onChange={e => setInstForm({ ...instForm, apiKey: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.pool')}</label>
+                <select value={instForm.proxyPool} onChange={e => setInstForm({ ...instForm, proxyPool: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                  <option value="">{t('config.direct')}</option>
+                  {Object.keys(poolsState).map((pid: string) => <option key={pid} value={pid}>{pid}</option>)}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.proxy')}</label>
+                <input value={instForm.proxy} onChange={e => setInstForm({ ...instForm, proxy: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.ipFamily')}</label>
+                <input value={instForm.ipFamily} onChange={e => setInstForm({ ...instForm, ipFamily: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.weight')}</label>
+                <input type="number" value={instForm.weight} onChange={e => setInstForm({ ...instForm, weight: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.enabled')}</label>
+                <select value={instForm.enabled ? 'true' : 'false'} onChange={e => setInstForm({ ...instForm, enabled: e.target.value === 'true' })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                  <option value="true">{t('config.yes')}</option>
+                  <option value="false">{t('config.no')}</option>
+                </select>
+              </div>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <button onClick={() => { saveInstance(); setShowInstanceForm(false) }} className="flex-1 rounded-xl border px-4 py-2 text-sm font-medium outline-none transition" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.cancel')}</button>
+              <button onClick={() => { saveInstance(); setShowInstanceForm(false); setSaving(true); api.config.save({ ...cfg, templates, instances: instancesState, proxyPools: poolsState }).then(() => { setSaving(false); setMsg({ ok: true, text: t('config.saved') }) }).catch((e: any) => { setSaving(false); setMsg({ ok: false, text: t('config.saveFail', { err: e.message }) }) }) }} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2 text-sm font-medium text-white transition disabled:opacity-40">{t('config.save')}</button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* 模板列表（参考 myrelay：抓取源 vs API 源分层展示） */}
+      <Card className="overflow-hidden mt-6">
+        <div className="flex items-center gap-2 border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
+          <Layers className="h-4 w-4 text-blue-400" />{t('config.templatesTitle')}
+        </div>
+        <div className="grid gap-4">
+          {(['scrape', 'api'] as const).map(kind => {
+            const list = templateList.filter(([, tp]: [string, any]) => (tp.kind || 'api') === kind)
+            const isScrape = kind === 'scrape'
+            const Icon = isScrape ? Globe : Zap
+            if (list.length === 0) return null
+            return (
+              <div key={kind} className="mt-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className={`rounded-lg p-2 ${isScrape ? 'bg-blue-500/10 text-blue-400' : 'bg-emerald-500/10 text-emerald-400'}`}><Icon className="h-4 w-4" /></div>
+                  <div className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{isScrape ? t('config.scrapeTitle') : t('config.apiTitle')}</div>
+                  <span className="ml-auto text-xs font-mono" style={{ color: 'var(--text-sub)' }}>{list.length}</span>
+                </div>
+                <div className="grid gap-px sm:grid-cols-2" style={{ background: 'var(--border)' }}>
+                  {list.map(([name, tp]: [string, any]) => (
+                    <div key={name} className="p-4" style={{ background: 'var(--panel)' }}>
+                      <div className="flex items-center gap-2"><span className="font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{name}</span>{tp.noAuth ? <Badge tone="green">{t('config.noKey')}</Badge> : <Badge tone="amber">{t('config.needKey')}</Badge>}</div>
+                      <div className="mt-1 text-xs" style={{ color: 'var(--text-sub)' }}>{tp.label || tp.type} · {tp.upstream || '—'}</div>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                        {tp.cooldownMs ? <Badge tone="amber">{t('config.cooldown')} {tp.cooldownMs >= 3600000 ? `${tp.cooldownMs / 3600000}h` : `${tp.cooldownMs / 1000}s`}</Badge> : <Badge>{t('config.defaultCooldown')}</Badge>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+
+      {msg && <Card className={`p-4 border rounded-xl ${msg.ok ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600' : 'border-red-500/30 bg-red-500/5 text-red-600'}`}>
+        <div className="flex items-center gap-2">
+          {msg.ok ? <CheckCircle className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}{msg.text}
+        </div>
+      </Card>}
     </div>
   )
 }
