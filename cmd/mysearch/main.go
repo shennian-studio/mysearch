@@ -22,6 +22,9 @@ import (
 //go:embed web
 var webFS embed.FS
 
+// version 构建版本，发行时 go build -ldflags "-X main.version=vX.Y.Z" 注入
+var version = "dev"
+
 func main() {
 	cfgPath := flag.String("config", "config.json", "config file path")
 	port := flag.Int("port", 0, "override port")
@@ -67,6 +70,7 @@ func main() {
 	}
 	logger := logx.New(logDir)
 	logger.SetLevel(logx.ParseLevel(cfg.Log.Level))
+	server.BuildVersion = version
 
 	srv := server.New(cfg, gw, web, logger)
 	srv.SetConfigPath(*cfgPath)

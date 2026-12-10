@@ -71,7 +71,16 @@
     "failure": "失败",
     "rate": "健康",
     "autoRefresh": "每 15 秒自动刷新。冷却由网关在连续失败后自动触发，成功后恢复。",
-    "overview": "概览"
+    "overview": "概览",
+    "deploy": "部署状态",
+    "uptime": "运行时长",
+    "version": "版本",
+    "pid": "PID",
+    "listen": "监听地址",
+    "cfgPath": "配置文件",
+    "logDir": "日志目录",
+    "logLevel": "日志级别",
+    "go": "Go 版本"
   },
   "config": {
     "templates": "模板",

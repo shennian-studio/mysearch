@@ -2,10 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -15,20 +17,23 @@ import (
 	"mysearch/internal/logx"
 	msmcp "mysearch/internal/mcp"
 )
-
 // Server HTTP 服务器
 type Server struct {
-	gw      *Gateway
-	cfg     *config.Config
-	cfgPath string // 实际配置文件路径，保存时用它而不是硬编码 "config.json"
-	log     *logx.Logger
-	mcpH    http.HandlerFunc
-	web     fs.FS
+	gw       *Gateway
+	cfg      *config.Config
+	cfgPath  string // 实际配置文件路径，保存时用它而不是硬编码 "config.json"
+	log      *logx.Logger
+	started  time.Time
+	mcpH     http.HandlerFunc
+	web      fs.FS
 }
+
+// BuildVersion 构建版本，由 main 注入（发行时 -ldflags）。
+var BuildVersion = "dev"
 
 func New(cfg *config.Config, gw *Gateway, web fs.FS, logger *logx.Logger) *Server {
 	tmpls := cfg.TemplateNames()
-	return &Server{gw: gw, cfg: cfg, cfgPath: "config.json", log: logger, mcpH: msmcp.Handler(gw, tmpls), web: web}
+	return &Server{gw: gw, cfg: cfg, cfgPath: "config.json", log: logger, started: time.Now(), mcpH: msmcp.Handler(gw, tmpls), web: web}
 }
 
 // SetConfigPath 设置配置文件真实路径（由 main 传入 --config 的值）
@@ -56,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/templates", s.handleTemplates)
 	mux.HandleFunc("/api/proxy/", s.handleProxy)
 	mux.HandleFunc("/api/logs", s.handleLogs)
+	mux.HandleFunc("/api/service/status", s.handleServiceStatus)
 	mux.HandleFunc("/api/service/reload", s.handleServiceReload)
 	mux.HandleFunc("/api/service/restart", s.handleServiceRestart)
 	mux.HandleFunc("/mcp", s.mcpH)
@@ -345,6 +351,29 @@ func (s *Server) handleServiceRestart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = syscall.Exec(exe, os.Args, os.Environ())
+}
+
+// handleServiceStatus 部署状态：这个进程现在跑得怎么样（运行时长/PID/版本/监听/路径）
+func (s *Server) handleServiceStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
+	jsonResp(w, 200, map[string]any{
+		"pid":         os.Getpid(),
+		"started_at":  s.started.Format(time.RFC3339),
+		"uptime_sec":  int64(time.Since(s.started).Seconds()),
+		"version":     BuildVersion,
+		"go_version":  runtime.Version(),
+		"listen":      fmt.Sprintf("%s:%d", s.cfg.Bind, s.cfg.Port),
+		"cfg_path":    s.cfgPath,
+		"log_dir":     s.logDir(),
+		"db_path":     s.cfg.Memory.DBPath,
+		"log_level":   s.log.Level().String(),
+		"templates":   len(s.cfg.Templates),
+		"instances":   len(s.cfg.Instances),
+		"pools":       len(s.cfg.ProxyPools),
+	})
 }
 
 func fallbackSPA(fileServer http.Handler, sub fs.FS) http.HandlerFunc {

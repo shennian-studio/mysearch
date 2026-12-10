@@ -71,7 +71,16 @@
     "failure": "Fail",
     "rate": "Health",
     "autoRefresh": "Auto-refresh every 15s. Cooldown triggers on repeated failures, clears on success.",
-    "overview": "Overview"
+    "overview": "Overview",
+    "deploy": "Deployment",
+    "uptime": "Uptime",
+    "version": "Version",
+    "pid": "PID",
+    "listen": "Listen",
+    "cfgPath": "Config file",
+    "logDir": "Log dir",
+    "logLevel": "Log level",
+    "go": "Go version"
   },
   "config": {
     "templates": "Templates",
