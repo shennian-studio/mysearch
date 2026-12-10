@@ -109,7 +109,7 @@ function Modal({ open, title, subtitle, onClose, children, footer, width = 'max-
           {subtitle && <span className="truncate font-mono text-xs" style={{ color: 'var(--text-sub)' }}>{subtitle}</span>}
           <button onClick={onClose} className="ml-auto rounded p-1 transition hover:opacity-70" style={{ color: 'var(--text-dim)' }}><X className="h-4 w-4" /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-scroll px-5 py-4">{children}</div>
         {footer && <div className="shrink-0 border-t px-5 py-3" style={{ borderColor: 'var(--border)' }}>{footer}</div>}
       </div>
     </div>
@@ -196,7 +196,7 @@ function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }:
           </div>}
           <button className="ml-auto lg:hidden" style={{ color: 'var(--text-sub)' }} onClick={() => setOpen(false)}><X className="h-5 w-5" /></button>
         </div>
-        <nav className="flex-1 space-y-1 p-3 overflow-y-auto sidebar-scroll">
+        <nav className="flex-1 space-y-1 p-3 overflow-y-scroll sidebar-scroll">
           {nav.map(n => (
             <button key={n.id} onClick={() => {
               setTab(n.id)
@@ -607,7 +607,7 @@ function ProviderPrefsPanel({ prefs, setPrefs, onClose }: {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/50" onClick={onClose} />
-      <div className="fixed inset-y-0 right-0 z-50 w-full max-w-sm overflow-y-auto border-l shadow-2xl"
+      <div className="fixed inset-y-0 right-0 z-50 w-full max-w-sm overflow-y-scroll border-l shadow-2xl"
         style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}>
         <div className="sticky top-0 flex items-center gap-2 border-b px-5 py-4" style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}>
           <SlidersHorizontal className="h-4 w-4" style={{ color: 'var(--text-sub)' }} />

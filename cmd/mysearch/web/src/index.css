@@ -23,7 +23,7 @@
   --text-dim: #6b7280;
   color-scheme: dark;
 }
-body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; overflow-y: scroll; }
 * { box-sizing: border-box; }
 input, select, textarea, button { font-family: inherit; }
 
