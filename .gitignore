@@ -14,3 +14,6 @@ config.json
 
 # 运行日志/PID
 logs/
+
+# 单文件运行日志
+mysearch-run.log

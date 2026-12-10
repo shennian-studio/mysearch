@@ -49,6 +49,20 @@ const api = {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
   },
+  proxy: {
+    preview: async (body: any): Promise<any> => {
+      const r = await fetch('/api/proxy/mihomo/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      return r.json()
+    },
+    import: async (body: any): Promise<any> => {
+      const r = await fetch('/api/proxy/mihomo/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      return r.json()
+    },
+    test: async (proxyUrl: string, timeoutMs = 8000): Promise<any> => {
+      const r = await fetch('/api/proxy/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proxyUrl, timeoutMs }) })
+      return r.json()
+    },
+  },
   settings: {
     get: async (): Promise<any> => (await fetch('/api/settings')).json(),
     save: async (v: any): Promise<{ ok: boolean }> => {
@@ -1099,6 +1113,15 @@ function ProxyPoolPage() {
   const [poolFilter, setPoolFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [copyTooltip, setCopyTooltip] = useState<string | null>(null)
+  const [testing, setTesting] = useState<string | null>(null)
+  const [testRes, setTestRes] = useState<Record<string, { ok?: boolean; status?: number; latencyMs?: number; error?: string }>>({})
+  // mihomo 配置导入
+  const [showImport, setShowImport] = useState(false)
+  const [impBusy, setImpBusy] = useState(false)
+  const [impErr, setImpErr] = useState<string | null>(null)
+  const [impPreview, setImpPreview] = useState<any>(null)
+  const [impMode, setImpMode] = useState<'local' | 'file'>('local')
+  const [impForm, setImpForm] = useState({ path: '/etc/mihomo/config.yaml', content: '', host: '127.0.0.1', prefix: '' })
 
   useEffect(() => { api.config.get().then(setCfg).catch(() => {}) }, [])
   const pools: any = cfg?.proxyPools ?? {}
@@ -1128,16 +1151,70 @@ function ProxyPoolPage() {
     persist(next); setShowPoolForm(false)
   }
 
-  const copyUrl = (url: string, id: string) => {
-    navigator.clipboard.writeText(url)
+  const copyUrl = async (url: string, id: string) => {
+    try { await navigator.clipboard.writeText(url) } catch {
+      try {
+        const ta = document.createElement('textarea'); ta.value = url
+        ta.style.position = 'fixed'; ta.style.opacity = '0'
+        document.body.appendChild(ta); ta.select()
+        document.execCommand('copy'); document.body.removeChild(ta)
+      } catch { /* 忽略 */ }
+    }
     setCopyTooltip(id)
     setTimeout(() => setCopyTooltip(null), 1200)
   }
 
-  const testConnection = (id: string) => {
-    // 前端演示：实际需要后端 /api/proxy/test 接口配合
-    setMsg({ ok: true, text: t('config.testSuccess') + ` (${id})` })
-    setTimeout(() => setMsg(null), 1500)
+  const testConnection = async (id: string) => {
+    const url = poolsState[id]?.proxyUrl || ''
+    setTesting(id)
+    setTestRes(r => ({ ...r, [id]: {} }))
+    try {
+      const d = await api.proxy.test(url)
+      setTestRes(r => ({ ...r, [id]: d }))
+    } catch (e: any) {
+      setTestRes(r => ({ ...r, [id]: { ok: false, error: e.message } }))
+    } finally { setTesting(null) }
+  }
+
+  const bodyOf = () => ({
+    path: impForm.path.trim(), content: impMode === 'file' ? impForm.content : '',
+    host: impForm.host.trim() || '127.0.0.1', prefix: impForm.prefix.trim(),
+  })
+
+  const doPreview = async () => {
+    setImpBusy(true); setImpErr(null); setImpPreview(null)
+    try {
+      const d = await api.proxy.preview(bodyOf())
+      if (!d.ok) { setImpErr(d.error || '解析失败'); return }
+      setImpPreview(d)
+    } catch (e: any) { setImpErr(e.message) }
+    finally { setImpBusy(false) }
+  }
+
+  const doImport = async () => {
+    setImpBusy(true); setImpErr(null)
+    try {
+      const d = await api.proxy.import({ ...bodyOf(), replace: true })
+      if (!d.ok) { setImpErr(d.error || '导入失败'); return }
+      setMsg({ ok: true, text: `${t('config.importDone')}: +${d.created}${d.updated ? ` / ↻${d.updated}` : ''}${d.skipped ? ` / =${d.skipped}` : ''}` })
+      setImpPreview(null)
+      await api.config.get().then(setCfg).catch(() => {})
+    } catch (e: any) { setImpErr(e.message) }
+    finally { setImpBusy(false) }
+  }
+
+  const copyYaml = async (text: string) => {
+    let ok = false
+    try { await navigator.clipboard.writeText(text); ok = true } catch {
+      try {
+        const ta = document.createElement('textarea'); ta.value = text
+        ta.style.position = 'fixed'; ta.style.opacity = '0'
+        document.body.appendChild(ta); ta.select()
+        ok = document.execCommand('copy'); document.body.removeChild(ta)
+      } catch { ok = false }
+    }
+    setMsg(ok ? { ok: true, text: t('config.copySuccess') } : { ok: false, text: t('config.copyFail') })
+    setTimeout(() => setMsg(null), 1800)
   }
 
   if (!cfg) return <div className="mx-auto max-w-5xl space-y-6"><Card className="p-12 text-center">{t('common.refresh')}</Card></div>
@@ -1177,6 +1254,11 @@ function ProxyPoolPage() {
           <option value="active">{t('config.statusActive')}</option>
           <option value="inactive">{t('config.statusInactive')}</option>
         </select>
+        <button onClick={() => { setImpPreview(null); setImpErr(null); setShowImport(true) }}
+          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition"
+          style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+          <Upload className="h-3.5 w-3.5" />{t('config.importTitle')}
+        </button>
         <button onClick={addPool}
           className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white transition"
           style={{ background: 'var(--accent)' }}>
@@ -1199,7 +1281,7 @@ function ProxyPoolPage() {
                   </div>
                   <div className="flex items-center gap-1">
                     {copied ? <span className="text-xs text-emerald-600">{t('config.copySuccess')}</span> : <button onClick={() => copyUrl(p.proxyUrl || '', id)} className="rounded p-1.5 hover:bg-emerald-500/5 transition" style={{ color: 'var(--text-sub)' }}><Copy className="h-3.5 w-3.5" /></button>}
-                    <button onClick={() => testConnection(id)} className="rounded p-1.5 hover:bg-blue-500/5 transition" style={{ color: 'var(--text-sub)' }}><Zap className="h-3.5 w-3.5" /></button>
+                    <button onClick={() => testConnection(id)} disabled={testing === id} title={t('config.testConnection')} className="rounded p-1.5 hover:bg-blue-500/5 transition disabled:opacity-40" style={{ color: 'var(--text-sub)' }}>{testing === id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}</button>
                     <button onClick={() => editPool(id)} className="rounded p-1.5 hover:bg-blue-500/5 transition" style={{ color: 'var(--text-sub)' }}><Edit2 className="h-3.5 w-3.5" /></button>
                     <button onClick={() => deletePool(id)} className="rounded p-1.5 hover:bg-red-500/5 transition" style={{ color: 'var(--text-sub)' }}><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
@@ -1209,6 +1291,9 @@ function ProxyPoolPage() {
                   <Badge tone={active ? 'green' : 'gray'}>{p.type || 'http'}</Badge>
                   <Badge tone="gray">{p.noProxy || '—'}</Badge>
                   <span className="font-mono">{used} {t('config.instances')}</span>
+                  {testRes[id] && (testRes[id].ok
+                    ? <span className="font-mono" style={{ color: 'var(--success, #10b981)' }}>{testRes[id].status} · {testRes[id].latencyMs}ms</span>
+                    : <span className="truncate max-w-[280px] font-mono" style={{ color: 'var(--danger, #ef4444)' }} title={testRes[id].error}>{testRes[id].error}</span>)}
                 </div>
               </div>
             )
@@ -1222,6 +1307,70 @@ function ProxyPoolPage() {
           </div>}
         </div>
       </Card>
+
+      {showImport && (
+        <Modal open title={t('config.importTitle')} subtitle={t('config.importSubtitle')} onClose={() => setShowImport(false)} width="max-w-2xl" footer={
+          <div className="flex gap-2">
+            <button onClick={() => setShowImport(false)} className="flex-1 rounded-xl border px-4 py-2 text-sm font-medium outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.cancel')}</button>
+            <button onClick={doPreview} disabled={impBusy} className="flex-1 rounded-xl border px-4 py-2 text-sm font-medium outline-none disabled:opacity-40" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>{impBusy ? '…' : t('config.importPreview')}</button>
+            <button onClick={doImport} disabled={impBusy || !impPreview} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40">{t('config.importCreate')}</button>
+          </div>
+        }>
+          <div className="space-y-3">
+            <p className="whitespace-pre-line text-xs leading-5" style={{ color: 'var(--text-sub)' }}>{t('config.importHint')}</p>
+            <div className="flex gap-2">
+              <button onClick={() => { setImpMode('local'); setImpPreview(null) }}
+                className="flex-1 rounded-lg border px-3 py-2 text-xs font-medium"
+                style={{ background: impMode === 'local' ? 'var(--accent)' : 'var(--panel-2)', borderColor: 'var(--border)', color: impMode === 'local' ? '#fff' : 'var(--text)' }}>{t('config.importLocal')}</button>
+              <button onClick={() => { setImpMode('file'); setImpPreview(null) }}
+                className="flex-1 rounded-lg border px-3 py-2 text-xs font-medium"
+                style={{ background: impMode === 'file' ? 'var(--accent)' : 'var(--panel-2)', borderColor: 'var(--border)', color: impMode === 'file' ? '#fff' : 'var(--text)' }}>{t('config.importFile')}</button>
+            </div>
+            {impMode === 'local' ? (
+              <div className="space-y-1">
+                <label className="text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.importPath')}</label>
+                <input value={impForm.path} onChange={e => setImpForm({ ...impForm, path: e.target.value })} placeholder="/etc/mihomo/config.yaml" className="w-full rounded border px-3 py-2 font-mono text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <label className="text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.importContent')}</label>
+                <textarea value={impForm.content} onChange={e => setImpForm({ ...impForm, content: e.target.value })} rows={8} placeholder="listeners:\n  - name: ...\n    port: 10000" className="w-full rounded border px-3 py-2 font-mono text-xs outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.importHost')}</label>
+                <input value={impForm.host} onChange={e => setImpForm({ ...impForm, host: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.importPrefix')}</label>
+                <input value={impForm.prefix} onChange={e => setImpForm({ ...impForm, prefix: e.target.value })} placeholder="mihomo-" className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+            </div>
+            {impErr && <div className="rounded border px-3 py-2 text-xs" style={{ borderColor: 'rgba(239,68,68,.4)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>{impErr}</div>}
+            {impPreview && (
+              <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: 'var(--border)', background: 'var(--panel-2)' }}>
+                <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-sub)' }}>
+                  <span>{t('config.importMatched', { n: impPreview.total })}</span>
+                  <span className="truncate font-mono">{impPreview.source}</span>
+                </div>
+                <div className="max-h-56 overflow-y-auto rounded border" style={{ borderColor: 'var(--border)' }}>
+                  <table className="w-full text-xs">
+                    <thead style={{ color: 'var(--text-dim)' }}><tr><th className="px-2 py-1 text-left">{t('config.importNode')}</th><th className="px-2 py-1 text-right">Port</th><th className="px-2 py-1 text-right">{t('config.importState')}</th></tr></thead>
+                    <tbody>{(impPreview.listeners || []).map((l: any, i: number) => (
+                      <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
+                        <td className="px-2 py-1" style={{ color: 'var(--text)' }}>{l.name}</td>
+                        <td className="px-2 py-1 text-right font-mono" style={{ color: 'var(--text-sub)' }}>{l.port}</td>
+                        <td className="px-2 py-1 text-right font-mono" style={{ color: impMode === 'local' ? (l.listening ? '#10b981' : '#ef4444') : 'var(--text-dim)' }}>{impMode === 'local' ? (l.listening ? t('config.importListening') : t('config.importClosed')) : '—'}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
 
       {showPoolForm && (
         <Modal open title={editingPool ? t('config.editPool') : t('config.addPool')} subtitle={editingPool || ''} onClose={() => setShowPoolForm(false)} width="max-w-lg" footer={

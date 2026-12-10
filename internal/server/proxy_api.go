@@ -1,0 +1,205 @@
+package server
+
+// 代理池 + mihomo 配置导入相关 HTTP 接口。
+//
+// 只认 mihomo 配置里真实存在的 listeners，不从订阅猜端口：
+//   POST /api/proxy/mihomo/preview  预览（不写任何东西）
+//   POST /api/proxy/mihomo/import   把 listeners 创建成代理池（只改 mysearch 自己的配置）
+//   POST /api/proxy/test            走指定代理做连通性测试
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"mysearch/internal/config"
+)
+
+func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
+	action := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/proxy/"), "/")
+	switch {
+	case action == "mihomo/preview" && r.Method == http.MethodPost:
+		s.mihomoPreview(w, r)
+	case action == "mihomo/import" && r.Method == http.MethodPost:
+		s.mihomoImport(w, r)
+	case action == "test" && r.Method == http.MethodPost:
+		s.proxyTest(w, r)
+	default:
+		jsonResp(w, 404, map[string]any{"error": "unknown proxy api: " + action})
+	}
+}
+
+type mihomoBody struct {
+	Path    string `json:"path"`    // 本机模式：mihomo 配置路径
+	Content string `json:"content"` // 文件模式：粘贴/上传的 config.yaml 内容
+	Host    string `json:"host"`    // 代理池指向的主机，默认 127.0.0.1
+	Prefix  string `json:"prefix"`   // 池名前缀
+	Replace bool   `json:"replace"`  // 同名池是否覆盖
+}
+
+// loadListeners 按来源解析 listeners；local=true 时顺便探测本机端口
+func (s *Server) loadListeners(body *mihomoBody) (listeners []Listener, source string, err error) {
+	if strings.TrimSpace(body.Content) != "" {
+		ls := ParseListeners(body.Content)
+		for i := range ls {
+			ls[i].Listening = false // 外部机器，本机无法判断
+		}
+		return ls, "content", nil
+	}
+	path := strings.TrimSpace(body.Path)
+	if path == "" {
+		path = "/etc/mihomo/config.yaml"
+	}
+	b, e := readMihomoConfig(path)
+	if e != nil {
+		return nil, "", fmt.Errorf("读取 %s 失败：%v", path, e)
+	}
+	ls := ParseListeners(string(b))
+	for i := range ls {
+		ls[i].Listening = localListening(ls[i].Port)
+	}
+	return ls, path, nil
+}
+
+func (s *Server) mihomoPreview(w http.ResponseWriter, r *http.Request) {
+	var body mihomoBody
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
+		jsonResp(w, 400, map[string]any{"error": "invalid json"})
+		return
+	}
+	ls, source, err := s.loadListeners(&body)
+	if err != nil {
+		jsonResp(w, 200, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if len(ls) == 0 {
+		jsonResp(w, 200, map[string]any{"ok": false, "error": "该配置里没有 listeners 段"})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true, "source": source, "listeners": ls, "total": len(ls)})
+}
+
+func (s *Server) mihomoImport(w http.ResponseWriter, r *http.Request) {
+	var body mihomoBody
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
+		jsonResp(w, 400, map[string]any{"error": "invalid json"})
+		return
+	}
+	ls, source, err := s.loadListeners(&body)
+	if err != nil {
+		jsonResp(w, 200, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if len(ls) == 0 {
+		jsonResp(w, 200, map[string]any{"ok": false, "error": "该配置里没有 listeners 段"})
+		return
+	}
+	host := strings.TrimSpace(body.Host)
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	if h, _, herr := net.SplitHostPort(host); herr == nil {
+		host = h
+	}
+	if strings.ContainsAny(host, "/ \t") {
+		jsonResp(w, 200, map[string]any{"ok": false, "error": "host 只能是 IP 或主机名"})
+		return
+	}
+	prefix := strings.TrimSpace(body.Prefix)
+
+	pools := s.cfg.ProxyPools
+	if pools == nil {
+		pools = map[string]*config.ProxyPool{}
+	}
+	created, updated, skipped := 0, 0, 0
+	made := make([]map[string]any, 0, len(ls))
+	for _, l := range ls {
+		name := sanitizePoolName(prefix + l.Name)
+		if name == "" {
+			name = fmt.Sprintf("listener-%d", l.Port)
+		}
+		entry := &config.ProxyPool{
+			ProxyURL: fmt.Sprintf("http://%s:%d", host, l.Port),
+			Type:     "http",
+			IsActive: true,
+		}
+		if _, ok := pools[name]; ok {
+			if !body.Replace {
+				skipped++
+				continue
+			}
+			pools[name] = entry
+			updated++
+		} else {
+			pools[name] = entry
+			created++
+		}
+		made = append(made, map[string]any{"name": name, "proxyUrl": entry.ProxyURL, "node": l.Node})
+	}
+	s.cfg.ProxyPools = pools
+	if err := s.cfg.Save(s.cfgPath); err != nil {
+		jsonResp(w, 200, map[string]any{"ok": false, "error": "保存配置失败：" + err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{
+		"ok": true, "source": source, "host": host,
+		"created": created, "updated": updated, "skipped": skipped, "total": len(ls),
+		"pools": made,
+	})
+}
+
+// proxyTest 走指定代理请求 generate_204，返回延迟与状态码
+func (s *Server) proxyTest(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ProxyURL string `json:"proxyUrl"`
+		Timeout  int    `json:"timeoutMs"`
+	}
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
+		jsonResp(w, 400, map[string]any{"error": "invalid json"})
+		return
+	}
+	raw := strings.TrimSpace(body.ProxyURL)
+	timeout := time.Duration(body.Timeout) * time.Millisecond
+	if timeout <= 0 || timeout > 20*time.Second {
+		timeout = 8 * time.Second
+	}
+	tr := &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
+		DialContext:         (&net.Dialer{Timeout: timeout, KeepAlive: 5 * time.Second}).DialContext,
+		TLSHandshakeTimeout: timeout,
+		DisableKeepAlives:   true,
+	}
+	if raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil {
+			jsonResp(w, 200, map[string]any{"ok": false, "error": "代理地址无效：" + err.Error()})
+			return
+		}
+		switch strings.ToLower(u.Scheme) {
+		case "http", "https", "socks5", "socks5h":
+		default:
+			jsonResp(w, 200, map[string]any{"ok": false, "error": "不支持的代理协议：" + u.Scheme})
+			return
+		}
+		tr.Proxy = http.ProxyURL(u)
+	}
+	client := &http.Client{Transport: tr, Timeout: timeout}
+	start := time.Now()
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, "https://www.gstatic.com/generate_204", nil)
+	resp, err := client.Do(req)
+	latency := time.Since(start).Milliseconds()
+	if err != nil {
+		jsonResp(w, 200, map[string]any{"ok": false, "error": err.Error(), "latencyMs": latency})
+		return
+	}
+	defer resp.Body.Close()
+	jsonResp(w, 200, map[string]any{"ok": resp.StatusCode > 0 && resp.StatusCode < 500, "status": resp.StatusCode, "latencyMs": latency})
+}
+
+// context import 占位，避免未使用告警（proxyTest 用到了 context）
+var _ = context.Background

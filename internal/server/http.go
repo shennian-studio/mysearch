@@ -47,6 +47,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/monitor/providers", s.handleProviderStats)
 	mux.HandleFunc("/api/monitor/memory", s.handleMemory)
 	mux.HandleFunc("/api/templates", s.handleTemplates)
+	mux.HandleFunc("/api/proxy/", s.handleProxy)
 	mux.HandleFunc("/mcp", s.mcpH)
 
 	// 前端静态（embed，由 main 传入）
