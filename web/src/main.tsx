@@ -648,6 +648,9 @@ function ConfigPage() {
   const [tplOpen, setTplOpen] = useState<Record<string, boolean>>({})
   const [grpOpen, setGrpOpen] = useState<Record<string, boolean>>({})
   const [rowOpen, setRowOpen] = useState<Record<string, boolean>>({})
+  // 模板（供应商）编辑：每个供应商自己的冷却时长等
+  const [editingTpl, setEditingTpl] = useState<string | null>(null)
+  const [tplForm, setTplForm] = useState({ label: '', upstream: '', kind: 'api', cooldownSec: '0', enabled: true, noAuth: false, help: '' })
 
   useEffect(() => { localStorage.setItem('provider_page_prefs', JSON.stringify(prefs)) }, [prefs])
   useEffect(() => { setTplOpen(prev => ({ ...prev, scrape: prefs.expandTemplates, api: prefs.expandTemplates })) }, [prefs.expandTemplates])
@@ -675,6 +678,53 @@ function ConfigPage() {
       setMsg({ ok: true, text: t('config.saved') })
     } catch (err: any) { setMsg({ ok: false, text: t('config.saveFail', { err: err.message }) }) }
     finally { setSaving(false) }
+  }
+
+  // 模板（供应商）变更落盘：每个供应商可单独设冷却时长
+  const persistTemplates = async (next: any) => {
+    setSaving(true); setMsg(null)
+    try {
+      const payload = { ...cfg, templates: next, instances: instancesState, proxyPools: pools }
+      await api.config.save(payload)
+      setCfg(payload)
+      setMsg({ ok: true, text: t('config.saved') })
+    } catch (err: any) { setMsg({ ok: false, text: t('config.saveFail', { err: err.message }) }) }
+    finally { setSaving(false) }
+  }
+
+  const openTplEditor = (name: string) => {
+    const tp = templates[name]
+    if (!tp) return
+    setEditingTpl(name)
+    setTplForm({
+      label: tp.label || '',
+      upstream: tp.upstream || '',
+      kind: tp.kind || 'api',
+      cooldownSec: String(Math.round((tp.cooldownMs || 0) / 1000)),
+      enabled: tp.enabled !== false,
+      noAuth: !!tp.noAuth,
+      help: tp.help || '',
+    })
+  }
+
+  const saveTpl = () => {
+    if (!editingTpl) return
+    const sec = Math.max(0, Number(tplForm.cooldownSec) || 0)
+    const next = {
+      ...templates,
+      [editingTpl]: {
+        ...templates[editingTpl],
+        label: tplForm.label,
+        upstream: tplForm.upstream,
+        kind: tplForm.kind,
+        cooldownMs: sec * 1000,
+        enabled: tplForm.enabled,
+        noAuth: tplForm.noAuth,
+        help: tplForm.help,
+      },
+    }
+    setEditingTpl(null)
+    persistTemplates(next)
   }
 
   const saveInstance = () => {
@@ -860,6 +910,11 @@ function ConfigPage() {
                         <div className="flex items-center gap-1.5">
                           <span className="truncate font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{name}</span>
                           {tp.noAuth ? <Badge tone="green">{t('config.noKey')}</Badge> : <Badge tone="amber">{t('config.needKey')}</Badge>}
+                          {tp.enabled === false && <Badge tone="red">{t('config.inactive')}</Badge>}
+                          <button onClick={() => openTplEditor(name)} title={t('config.tplEdit')}
+                            className="ml-auto rounded p-1 transition hover:opacity-70" style={{ color: 'var(--text-dim)' }}>
+                            <Settings className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                         <div className="mt-0.5 truncate text-xs" style={{ color: 'var(--text-sub)' }}>{tp.label || tp.type}</div>
                         {(prefs.showUpstream || prefs.showCooldown) && (
@@ -882,6 +937,95 @@ function ConfigPage() {
           {templateList.length === 0 && <div className="p-6 text-center text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.noMatch')}</div>}
         </div>
       </Section>
+
+      {/* 供应商编辑面板：每个供应商自己的冷却时长 */}
+      {editingTpl && (
+        <div className="rounded-xl border" style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}>
+          <div className="flex items-center gap-2 border-b px-4 py-3" style={{ borderColor: 'var(--border)' }}>
+            <Settings className="h-4 w-4 text-emerald-400" />
+            <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{t('config.tplEdit')}</span>
+            <span className="font-mono text-sm" style={{ color: 'var(--text-sub)' }}>{editingTpl}</span>
+            <button onClick={() => setEditingTpl(null)} className="ml-auto rounded p-1 hover:opacity-70" style={{ color: 'var(--text-dim)' }}><X className="h-4 w-4" /></button>
+          </div>
+
+          <div className="space-y-4 p-4">
+            {/* 冷却时长 —— 本供应商专属 */}
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border)', background: 'var(--panel-2)' }}>
+              <div className="mb-1 flex items-center gap-2">
+                <Clock className="h-3.5 w-3.5 text-amber-400" />
+                <span className="text-xs font-semibold" style={{ color: 'var(--text)' }}>{t('config.tplCooldown')}</span>
+                <span className="ml-auto text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                  {t('config.globalNow')} {(cfg?.cooldownMs ?? 0) / 1000}s
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input type="number" min={0} value={tplForm.cooldownSec}
+                  onChange={e => setTplForm({ ...tplForm, cooldownSec: e.target.value })}
+                  className="w-24 rounded border px-3 py-2 text-sm outline-none"
+                  style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+                <span className="text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.cooldownSec')}</span>
+                {[[0, t('config.followGlobal')], [30, '30s'], [60, '1m'], [300, '5m'], [1800, '30m'], [3600, '1h']].map(([v, label]: any) => (
+                  <button key={v} onClick={() => setTplForm({ ...tplForm, cooldownSec: String(v) })}
+                    className="rounded border px-2 py-1 text-[11px] outline-none transition"
+                    style={{
+                      background: Number(tplForm.cooldownSec) === v ? 'var(--panel)' : 'transparent',
+                      borderColor: 'var(--border)',
+                      color: Number(tplForm.cooldownSec) === v ? 'var(--text)' : 'var(--text-dim)',
+                    }}>{label}</button>
+                ))}
+              </div>
+              <div className="mt-1.5 text-[11px]" style={{ color: 'var(--text-dim)' }}>{t('config.escalationHint')}</div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.tplLabel')}</label>
+                <input value={tplForm.label} onChange={e => setTplForm({ ...tplForm, label: e.target.value })}
+                  className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.tplUpstream')}</label>
+                <input value={tplForm.upstream} onChange={e => setTplForm({ ...tplForm, upstream: e.target.value })}
+                  className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.tplKind')}</label>
+                <select value={tplForm.kind} onChange={e => setTplForm({ ...tplForm, kind: e.target.value })}
+                  className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                  <option value="scrape">{t('config.kindScrape')}</option>
+                  <option value="api">{t('config.kindApi')}</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.tplHelp')}</label>
+                <input value={tplForm.help} onChange={e => setTplForm({ ...tplForm, help: e.target.value })}
+                  className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex cursor-pointer items-center gap-2 text-xs" style={{ color: 'var(--text-sub)' }}>
+                <input type="checkbox" checked={tplForm.enabled} onChange={e => setTplForm({ ...tplForm, enabled: e.target.checked })}
+                  className="h-3.5 w-3.5 cursor-pointer accent-emerald-500" />
+                {t('config.tplEnabled')}
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs" style={{ color: 'var(--text-sub)' }}>
+                <input type="checkbox" checked={tplForm.noAuth} onChange={e => setTplForm({ ...tplForm, noAuth: e.target.checked })}
+                  className="h-3.5 w-3.5 cursor-pointer accent-emerald-500" />
+                {t('config.tplNoAuth')}
+              </label>
+            </div>
+
+            <div className="flex gap-2">
+              <button onClick={() => setEditingTpl(null)} className="flex-1 rounded-lg border px-4 py-2 text-sm outline-none transition"
+                style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.cancel')}</button>
+              <button onClick={saveTpl} disabled={saving} className="flex-1 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2 text-sm font-medium text-white transition disabled:opacity-40">
+                {t('config.saveTpl')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 实例 */}
       <Section title={t('config.instancesTitle')} icon={<Server className="h-4 w-4 text-violet-400" />}

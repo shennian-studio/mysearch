@@ -138,7 +138,22 @@
     "prefReset": "Reset to defaults",
     "noMatch": "No matching items",
     "proxy": "Proxy",
-    "proxyPool": "Proxy pool"
+    "proxyPool": "Proxy pool",
+    "tplEdit": "Edit provider",
+    "tplCooldown": "Provider failure cooldown",
+    "cooldownSec": "seconds",
+    "followGlobal": "Follow global",
+    "globalNow": "Global default",
+    "escalationHint": "Effective cooldown = value × (1 + consecutive failures); resets on success",
+    "tplLabel": "Display name",
+    "tplUpstream": "Upstream URL",
+    "tplKind": "Source kind",
+    "kindScrape": "Scrape (own HTTP)",
+    "kindApi": "API (provider call)",
+    "tplHelp": "Description",
+    "tplEnabled": "Enable this provider",
+    "tplNoAuth": "Keyless",
+    "saveTpl": "Save provider settings"
   },
   "monitor": {
     "title": "Monitor",

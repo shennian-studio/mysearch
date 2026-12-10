@@ -138,7 +138,22 @@
     "prefReset": "恢复默认",
     "noMatch": "没有匹配的项",
     "proxy": "代理",
-    "proxyPool": "代理池"
+    "proxyPool": "代理池",
+    "tplEdit": "编辑供应商",
+    "tplCooldown": "该供应商失败冷却时长",
+    "cooldownSec": "秒",
+    "followGlobal": "跟随全局",
+    "globalNow": "全局默认",
+    "escalationHint": "实际冷却 = 该值 × (1 + 连续失败次数)；失败成功后自动恢复",
+    "tplLabel": "显示名称",
+    "tplUpstream": "上游地址",
+    "tplKind": "来源类型",
+    "kindScrape": "抓取源（自己发 HTTP）",
+    "kindApi": "API 源（调服务商）",
+    "tplHelp": "说明",
+    "tplEnabled": "启用该供应商",
+    "tplNoAuth": "免 key",
+    "saveTpl": "保存供应商设置"
   },
   "monitor": {
     "title": "运行监控",

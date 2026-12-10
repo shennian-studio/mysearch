@@ -154,6 +154,36 @@ func (c *Config) Save(path string) error {
 	return os.WriteFile(path, append(b, '\n'), 0o600)
 }
 
+// Apply 就地把一份新配置的运行时字段合并进当前配置。
+// 必须就地改而不是替换指针：Gateway 持有同一个 *Config，
+// 换指针会让网关继续读旧配置，改了冷却/实例也不生效。
+func (c *Config) Apply(next *Config) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Bind = next.Bind
+	c.Port = next.Port
+	c.Token = next.Token
+	c.Default = next.Default
+	c.Strategy = next.Strategy
+	c.CooldownMs = next.CooldownMs
+	c.Templates = next.Templates
+	c.Instances = next.Instances
+	c.ProxyPools = next.ProxyPools
+	c.Memory = next.Memory
+}
+
+// SetTemplateCooldownMs 改某个模板的专属冷却时长（0 = 跟随全局）。
+func (c *Config) SetTemplateCooldownMs(name string, ms int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	tpl, ok := c.Templates[name]
+	if !ok {
+		return false
+	}
+	tpl.CooldownMs = ms
+	return true
+}
+
 func (c *Config) Template(name string) *Template {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

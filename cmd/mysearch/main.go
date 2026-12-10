@@ -60,6 +60,7 @@ func main() {
 		web = sub
 	}
 	srv := server.New(cfg, gw, web)
+	srv.SetConfigPath(*cfgPath)
 
 	addr := fmt.Sprintf("%s:%d", cfg.Bind, cfg.Port)
 	log.Printf("mysearch listening on %s (memory=%s)", addr, dbPath)

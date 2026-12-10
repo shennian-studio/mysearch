@@ -12,15 +12,23 @@ import (
 
 // Server HTTP 服务器
 type Server struct {
-	gw   *Gateway
-	cfg  *config.Config
-	mcpH http.HandlerFunc
-	web  fs.FS
+	gw      *Gateway
+	cfg     *config.Config
+	cfgPath string // 实际配置文件路径，保存时用它而不是硬编码 "config.json"
+	mcpH    http.HandlerFunc
+	web     fs.FS
 }
 
 func New(cfg *config.Config, gw *Gateway, web fs.FS) *Server {
 	tmpls := cfg.TemplateNames()
-	return &Server{gw: gw, cfg: cfg, mcpH: msmcp.Handler(gw, tmpls), web: web}
+	return &Server{gw: gw, cfg: cfg, cfgPath: "config.json", mcpH: msmcp.Handler(gw, tmpls), web: web}
+}
+
+// SetConfigPath 设置配置文件真实路径（由 main 传入 --config 的值）
+func (s *Server) SetConfigPath(p string) {
+	if p != "" {
+		s.cfgPath = p
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -60,18 +68,23 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		jsonResp(w, 200, map[string]any{
 			"bind": s.cfg.Bind, "port": s.cfg.Port, "token": s.cfg.Token,
-			"default": s.cfg.Default, "strategy": s.cfg.Strategy, "templates": s.cfg.Templates,
-			"instances": s.cfg.Instances, "proxyPools": s.cfg.ProxyPools,
+			"default": s.cfg.Default, "strategy": s.cfg.Strategy,
+			// cooldownMs 必须返回：前端保存配置时会把整个对象回传，
+			// 漏掉它会把全局冷却时长冲成 0
+			"cooldownMs": s.cfg.CooldownMs,
+			"templates":  s.cfg.Templates,
+			"instances":  s.cfg.Instances, "proxyPools": s.cfg.ProxyPools,
 			"memory": s.cfg.Memory,
 		})
 	case http.MethodPost:
-		var cfg config.Config
-		if json.NewDecoder(r.Body).Decode(&cfg) != nil {
+		var next config.Config
+		if json.NewDecoder(r.Body).Decode(&next) != nil {
 			jsonResp(w, 400, map[string]any{"error": "invalid json"})
 			return
 		}
-		s.cfg = &cfg
-		if err := s.cfg.Save("config.json"); err != nil {
+		// 就地合并，保留同一指针，Gateway 才能立刻读到新配置
+		s.cfg.Apply(&next)
+		if err := s.cfg.Save(s.cfgPath); err != nil {
 			jsonResp(w, 500, map[string]any{"error": err.Error()})
 			return
 		}
@@ -196,7 +209,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		c.Memory.ConfidenceMin = req.Memory.ConfidenceMin
 		c.Memory.MaxResults = req.Memory.MaxResults
 		c.Memory.ScoreThreshold = req.Memory.ScoreThreshold
-		if err := c.Save("config.json"); err != nil {
+		if err := c.Save(s.cfgPath); err != nil {
 			jsonResp(w, 500, map[string]any{"error": err.Error()})
 			return
 		}
