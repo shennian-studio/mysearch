@@ -100,11 +100,10 @@ func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
 	fieldsMoli := []config.Field{
 		{Key: "moli_bin", Label: "moli 路径", Help: "如 /usr/local/bin/moli；留空用 PATH 里的 moli"},
 		{Key: "moli_wait_ms", Label: "等待毫秒", Help: "页面加载等待，默认 15000"},
-		{Key: "moli_url", Label: "CDP 地址（cdp 模式）", Help: "如 http://127.0.0.1:9222"},
 	}
 	defs := []templateDef{
 		{"baidu-moli", "baidu-moli", "百度 (Moli)", "", "https://www.baidu.com", "无头浏览器抓百度（百度 SERP 是 JS 渲染页，纯 HTTP 拿不到结果；需本机装 moli）", true, false, 0, "scrape", fieldsMoli},
-		{"bing-moli", "bing-moli", "Bing (Moli)", "", "https://www.bing.com", "无头浏览器抓 Bing（走 CDP serve，需本机跑 moli serve）", true, false, 0, "scrape", fieldsMoli},
+		{"bing-moli", "bing-moli", "Bing (Moli)", "", "https://www.bing.com", "无头浏览器抓 Bing（CLI 一次性 fetch，需本机装 moli；适合 plain HTTP 被挑战时）", true, false, 0, "scrape", fieldsMoli},
 		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		// SearXNG 公共实例 429 频繁，冷却学 SearXNG 自身的 suspended_times：1 小时
