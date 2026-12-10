@@ -70,6 +70,9 @@ const api = {
       return r.json()
     },
   },
+  moli: {
+    status: async (bin?: string): Promise<any> => (await fetch(`/api/moli/status${bin ? `?bin=${encodeURIComponent(bin)}` : ''}`)).json(),
+  },
   service: {
     status: async (): Promise<any> => (await fetch('/api/service/status')).json(),
     reload: async (): Promise<any> => (await fetch('/api/service/reload', { method: 'POST' })).json(),
@@ -568,7 +571,11 @@ function DeployItem({ label, value, mono = true }: { label: string; value: React
 function StatusPage({ stats, onRefresh }: { stats: Status; onRefresh: () => void }) {
   const { t } = useTranslation()
   const [svc, setSvc] = useState<any>(null)
-  const loadSvc = useCallback(() => api.service.status().then(setSvc).catch(() => {}), [])
+  const [moliSt, setMoliSt] = useState<any>(null)
+  const loadSvc = useCallback(() => {
+    api.service.status().then(setSvc).catch(() => {})
+    api.moli.status().then(setMoliSt).catch(() => {})
+  }, [])
   useEffect(() => { loadSvc(); const x = setInterval(() => { onRefresh(); loadSvc() }, 15000); return () => clearInterval(x) }, [onRefresh, loadSvc])
   const health = stats.health ?? {}
   const cooling = Object.values(health).filter((h: any) => h.cooldown).length
@@ -593,6 +600,8 @@ function StatusPage({ stats, onRefresh }: { stats: Status; onRefresh: () => void
           <DeployItem label={t('status.logDir')} value={svc?.log_dir || '—'} />
           <DeployItem label={t('status.logLevel')} value={svc?.log_level || '—'} />
           <DeployItem label={t('status.go')} value={svc?.go_version || '—'} />
+          <DeployItem label={t('status.moli')} value={moliSt?.ok ? (moliSt.version || '—') : (moliSt?.error ? t('status.moliMissing') : '—')} />
+          <DeployItem label={t('status.moliMem')} value={moliSt?.rss_mb != null ? Math.round(moliSt.rss_mb) + 'MB' : (moliSt?.ok ? (moliSt.running ? '…' : t('status.moliIdle')) : '—')} />
         </div>
       </Card>
       <Card className="p-4 text-sm leading-relaxed" style={{ color: 'var(--text-dim)' }}>
@@ -721,7 +730,22 @@ function ConfigPage() {
   // 实例表单状态
   const [showInstanceForm, setShowInstanceForm] = useState(false)
   const [editingInstance, setEditingInstance] = useState<string | null>(null)
-  const [instForm, setInstForm] = useState({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', noProxy: '', weight: '' })
+  const [instForm, setInstForm] = useState<any>({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', noProxy: '', weight: '', extra: {} })
+  // Moli（无头浏览器，CLI 一次性 fetch）检测
+  const [moliBusy, setMoliBusy] = useState(false)
+  const [moliRes, setMoliRes] = useState<any>(null)
+  const isMoliTpl = instForm.template === 'baidu-moli' || instForm.template === 'bing-moli'
+  const testMoli = async () => {
+    setMoliBusy(true); setMoliRes(null)
+    try {
+      setMoliRes(await api.moli.status(instForm.extra?.moli_bin || undefined))
+    } catch (e: any) {
+      setMoliRes({ ok: false, error: String(e) })
+    } finally {
+      setMoliBusy(false)
+    }
+  }
+  const tplFields: any[] = (templateList.find(([tn]) => tn === instForm.template)?.[1] as any)?.fields || []
   // 视图状态
   const [filter, setFilter] = useState('')
   const [sortBy, setSortBy] = useState<'name' | 'kind' | 'status'>('name')
@@ -750,8 +774,8 @@ function ConfigPage() {
   useEffect(() => { if (cfg) setInstancesState(cfg.instances ?? []) }, [cfg])
 
   // 实例操作
-  const addInstance = () => { setEditingInstance(null); setInstForm({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', noProxy: '', weight: '' }); setShowInstanceForm(true) }
-  const editInstance = (id: string) => { const inst = instancesState.find((i: any) => i.id === id); if (inst) { setEditingInstance(id); setInstForm({ id: inst.id, template: inst.template, name: inst.name, enabled: inst.enabled !== false, apiKey: inst.apiKey || '', proxyPool: inst.proxyPool || '', proxy: inst.proxy || '', ipFamily: inst.ipFamily || '', noProxy: inst.noProxy || '', weight: String(inst.weight || '') }); setShowInstanceForm(true) } }
+  const addInstance = () => { setEditingInstance(null); setInstForm({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', noProxy: '', weight: '', extra: {} }); setShowInstanceForm(true) }
+  const editInstance = (id: string) => { const inst = instancesState.find((i: any) => i.id === id); if (inst) { setEditingInstance(id); setInstForm({ id: inst.id, template: inst.template, name: inst.name, enabled: inst.enabled !== false, apiKey: inst.apiKey || '', proxyPool: inst.proxyPool || '', proxy: inst.proxy || '', ipFamily: inst.ipFamily || '', noProxy: inst.noProxy || '', weight: String(inst.weight || ''), extra: inst.extra || {} }); setShowInstanceForm(true) } }
   const deleteInstance = (id: string) => { if (!window.confirm(t('config.confirmDelete'))) return; persistInstances(instancesState.filter((i: any) => i.id !== id)) }
 
   // 所有实例变更立即落盘：先算好 next，再带着 next 调 API（不能用 setState 的旧值）
@@ -818,9 +842,9 @@ function ConfigPage() {
     const next = [...instancesState]
     if (editingInstance) {
       const idx = next.findIndex((i: any) => i.id === editingInstance)
-      if (idx >= 0) next[idx] = { id: editingInstance, template: instForm.template, name: instForm.name, enabled: instForm.enabled, apiKey: instForm.apiKey, proxyPool: instForm.proxyPool, proxy: instForm.proxy, ipFamily: instForm.ipFamily, noProxy: instForm.noProxy, weight: Number(instForm.weight) || 0 }
+      if (idx >= 0) next[idx] = { id: editingInstance, template: instForm.template, name: instForm.name, enabled: instForm.enabled, apiKey: instForm.apiKey, proxyPool: instForm.proxyPool, proxy: instForm.proxy, ipFamily: instForm.ipFamily, noProxy: instForm.noProxy, weight: Number(instForm.weight) || 0, extra: instForm.extra || {} }
     } else {
-      next.push({ id: instForm.id || `inst-${Date.now()}`, template: instForm.template, name: instForm.name, enabled: instForm.enabled, apiKey: instForm.apiKey, proxyPool: instForm.proxyPool, proxy: instForm.proxy, ipFamily: instForm.ipFamily, noProxy: instForm.noProxy, weight: Number(instForm.weight) || 0 })
+      next.push({ id: instForm.id || `inst-${Date.now()}`, template: instForm.template, name: instForm.name, enabled: instForm.enabled, apiKey: instForm.apiKey, proxyPool: instForm.proxyPool, proxy: instForm.proxy, ipFamily: instForm.ipFamily, noProxy: instForm.noProxy, weight: Number(instForm.weight) || 0, extra: instForm.extra || {} })
     }
     setShowInstanceForm(false)
     persistInstances(next)
@@ -1110,6 +1134,38 @@ function ConfigPage() {
                   <option value="false">{t('config.no')}</option>
                 </select>
               </div>
+              {tplFields.length > 0 && (
+                <div className="space-y-2 sm:col-span-2">
+                  <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.moli.extra')}</label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {tplFields.map(f => (
+                      <div key={f.key} className="space-y-1">
+                        <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{f.label}{f.required ? ' *' : ''}</label>
+                        <input value={instForm.extra?.[f.key] || ''} onChange={e => setInstForm({ ...instForm, extra: { ...(instForm.extra || {}), [f.key]: e.target.value } })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+                        {f.help && <p className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{f.help}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {isMoliTpl && (
+                <div className="space-y-2 rounded-xl border p-3 sm:col-span-2" style={{ borderColor: 'var(--border)', background: 'var(--panel)' }}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button onClick={testMoli} disabled={moliBusy} className="rounded-lg bg-gradient-to-r from-cyan-500 to-sky-600 px-3 py-1.5 text-xs font-medium text-white transition disabled:opacity-40">
+                      {moliBusy ? t('config.moli.checking') : t('config.moli.check')}
+                    </button>
+                    {moliRes && (
+                      <span className="text-xs font-mono" style={{ color: moliRes.ok ? 'var(--text)' : 'var(--danger, #ef4444)' }}>
+                        {moliRes.ok
+                          ? `${t('config.moli.ok')} ${moliRes.version || ''}${moliRes.running ? ` · ${t('config.moli.running')}${moliRes.rss_mb != null ? ' ' + Math.round(moliRes.rss_mb) + 'MB' : ''}` : ` · ${t('config.moli.idle')}`}`
+                          : (moliRes.error || '…')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-dim)' }}>{t('config.moli.tutorial')}</p>
+                  <pre className="overflow-x-auto rounded-lg p-2 font-mono text-[11px] leading-relaxed" style={{ background: 'var(--bg)', color: 'var(--text-sub)' }}>{t('config.moli.tutorialCmd')}</pre>
+                </div>
+              )}
             </div>
           </Modal>
         )}

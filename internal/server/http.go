@@ -61,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/templates", s.handleTemplates)
 	mux.HandleFunc("/api/proxy/", s.handleProxy)
 	mux.HandleFunc("/api/logs", s.handleLogs)
+	mux.HandleFunc("/api/moli/status", s.handleMoliStatus)
 	mux.HandleFunc("/api/service/status", s.handleServiceStatus)
 	mux.HandleFunc("/api/service/reload", s.handleServiceReload)
 	mux.HandleFunc("/api/service/restart", s.handleServiceRestart)

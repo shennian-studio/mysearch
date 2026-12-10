@@ -80,7 +80,11 @@
     "cfgPath": "配置文件",
     "logDir": "日志目录",
     "logLevel": "日志级别",
-    "go": "Go 版本"
+    "go": "Go 版本",
+    "moli": "Moli",
+    "moliMem": "Moli 内存",
+    "moliMissing": "未安装",
+    "moliIdle": "空闲"
   },
   "config": {
     "templates": "模板",
@@ -202,7 +206,17 @@
     "noSavedSource": "还没有保存过的同步来源，请先导入一次",
     "importOverwrite": "覆盖已存在的同名池",
     "savedSource": "上次同步来源",
-    "resyncLocalOnly": "重新同步仅对本机配置目录生效；跨机配置请用「导入」手动粘贴 config.yaml"
+    "resyncLocalOnly": "重新同步仅对本机配置目录生效；跨机配置请用「导入」手动粘贴 config.yaml",
+    "moli": {
+      "extra": "Moli 参数",
+      "check": "检测 Moli",
+      "checking": "检测中…",
+      "ok": "Moli 可用",
+      "running": "运行中",
+      "idle": "空闲（一次性进程）",
+      "tutorial": "Moli 是无头浏览器（CLI 一次性 fetch，进程跑完即退，无常驻服务）。本机安装：下载 prebuilt release 到 /usr/local/bin/moli。抓取命令：",
+      "tutorialCmd": "moli fetch --dump html --wait domcontentloaded <url>"
+    }
   },
   "monitor": {
     "title": "运行监控",

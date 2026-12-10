@@ -1,13 +1,14 @@
-// Package bingmoli 实现通过 Moli 无头浏览器（CDP）抓取 Bing 搜索。
+// Package bingmoli 实现通过 Moli 无头浏览器（CLI 一次性 fetch）抓取 Bing 搜索。
 // 与 internal/search/bing 的 plain HTTP 路径并行：同一个 Bing 源，
 // 走浏览器渲染而非原始 HTML，适合 plain HTTP 被挑战的场景。
-// 自用定位：不做指纹伪装，不绕风控，挂了就降权兜底。
+// 不依赖 CDP serve：moli fetch 进程跑完即退（单进程 ~81MB，用完即还）。
 package bingmoli
 
 import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,14 +17,16 @@ import (
 )
 
 type Provider struct {
-	moliURL string
+	bin     string
 	wait    time.Duration
+	timeout time.Duration
 }
 
 func New() *Provider {
 	return &Provider{
-		moliURL: "http://127.0.0.1:9222",
-		wait:    15 * time.Second,
+		bin:     "moli",
+		wait:    10 * time.Second,
+		timeout: 30 * time.Second,
 	}
 }
 
@@ -41,13 +44,13 @@ var (
 )
 
 func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome, error) {
-	moliURL := p.moliURL
-	if v := ctx.Extra["moli_url"]; v != "" {
-		moliURL = v
+	bin := p.bin
+	if v := ctx.Extra["moli_bin"]; v != "" {
+		bin = v
 	}
 	wait := p.wait
 	if v := ctx.Extra["moli_wait_ms"]; v != "" {
-		if ms, err := parseMs(v); err == nil && ms > 0 {
+		if ms, err := strconv.Atoi(v); err == nil && ms > 0 {
 			wait = time.Duration(ms) * time.Millisecond
 		}
 	}
@@ -59,8 +62,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	params := url.Values{"q": {query}, "ensearch": {"0"}}
 	rawURL := base + "?" + params.Encode()
 
-	client := moli.New(moliURL)
-	html, err := client.SearchBing(rawURL, wait)
+	html, err := moli.FetchHTML(bin, rawURL, wait, p.timeout)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("bing-moli: %w", err)
 	}
@@ -116,21 +118,3 @@ func decodeURLBase64(s string) (string, error) {
 	b, err := search.Base64Decode(s)
 	return string(b), err
 }
-
-func parseMs(s string) (int64, error) {
-	s = strings.TrimSpace(s)
-	if strings.HasSuffix(s, "s") {
-		s = strings.TrimSuffix(s, "s")
-		var sec float64
-		_, err := fmt.Sscanf(s, "%f", &sec)
-		if err != nil {
-			return 0, err
-		}
-		return int64(sec * 1000), nil
-	}
-	var ms int64
-	_, err := fmt.Sscanf(s, "%d", &ms)
-	return ms, err
-}
-
-var _ = time.Second

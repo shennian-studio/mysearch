@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -129,9 +130,26 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	}
 	proxy, noProxy, ipFamily := g.cfg.EgressOf(inst)
 	timeoutMs := 20000
+	// 无头浏览器（Moli CDP）参数：实例 extra + 请求 extra 合并，未配则回落全局 moli 配置
+	sctxExtra := map[string]string{}
+	for k, v := range inst.Extra {
+		sctxExtra[k] = v
+	}
+	for k, v := range extra {
+		sctxExtra[k] = v
+	}
+	if sctxExtra["moli_bin"] == "" && g.cfg.Moli.Bin != "" {
+		sctxExtra["moli_bin"] = g.cfg.Moli.Bin
+	}
+	if sctxExtra["moli_url"] == "" && g.cfg.Moli.URL != "" {
+		sctxExtra["moli_url"] = g.cfg.Moli.URL
+	}
+	if sctxExtra["moli_wait_ms"] == "" && g.cfg.Moli.WaitMs > 0 {
+		sctxExtra["moli_wait_ms"] = strconv.Itoa(g.cfg.Moli.WaitMs)
+	}
 	sctx := search.Ctx{
 		Ctx: ctx, Egress: search.Egress{Proxy: proxy, NoProxy: noProxy, IPFamily: ipFamily},
-		APIKey: inst.APIKey, Extra: inst.Extra, TimeoutMs: timeoutMs,
+		APIKey: inst.APIKey, Extra: sctxExtra, TimeoutMs: timeoutMs,
 	}
 	out, err := p.Search(query, max, sctx)
 	if err != nil {

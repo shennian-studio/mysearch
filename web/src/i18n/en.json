@@ -80,7 +80,11 @@
     "cfgPath": "Config file",
     "logDir": "Log dir",
     "logLevel": "Log level",
-    "go": "Go version"
+    "go": "Go version",
+    "moli": "Moli",
+    "moliMem": "Moli memory",
+    "moliMissing": "not installed",
+    "moliIdle": "idle"
   },
   "config": {
     "templates": "Templates",
@@ -202,7 +206,17 @@
     "noSavedSource": "No saved sync source; import once first",
     "importOverwrite": "Overwrite same-name pools",
     "savedSource": "Last sync source",
-    "resyncLocalOnly": "Resync works with a local config directory only; for configs on another host, paste config.yaml in Import"
+    "resyncLocalOnly": "Resync works with a local config directory only; for configs on another host, paste config.yaml in Import",
+    "moli": {
+      "extra": "Moli options",
+      "check": "Check Moli",
+      "checking": "Checking…",
+      "ok": "Moli available",
+      "running": "running",
+      "idle": "idle (one-shot)",
+      "tutorial": "Moli is a headless browser (one-shot CLI fetch; process exits after run, no resident service). Install: download prebuilt release to /usr/local/bin/moli. Fetch command:",
+      "tutorialCmd": "moli fetch --dump html --wait domcontentloaded <url>"
+    }
   },
   "monitor": {
     "title": "Monitor",

@@ -90,6 +90,14 @@ type MihomoSyncConfig struct {
 	Overwrite bool   `json:"overwrite"` // 覆盖已存在的池
 }
 
+// MoliConfig 无头浏览器（Moli）配置。
+type MoliConfig struct {
+	Mode   string `json:"mode"`             // cli（默认，一次性 moli fetch）| cdp（常驻 serve）
+	Bin    string `json:"bin,omitempty"`    // cli: moli 可执行文件路径，默认 "moli"（走 PATH）
+	URL    string `json:"url,omitempty"`    // cdp: CDP 地址，如 http://127.0.0.1:9222
+	WaitMs int    `json:"waitMs,omitempty"` // 页面加载等待毫秒
+}
+
 // Config 顶层配置
 type Config struct {
 	Bind       string                `json:"bind"`
@@ -104,6 +112,7 @@ type Config struct {
 	Memory     MemoryConfig          `json:"memory"`
 	Log        LogConfig             `json:"log"`
 	MihomoSync MihomoSyncConfig      `json:"mihomoSync"`
+	Moli       MoliConfig            `json:"moli"`
 	mu         sync.RWMutex
 }
 
@@ -124,6 +133,9 @@ func DefaultConfig() *Config {
 		MihomoSync: MihomoSyncConfig{
 			Mode: "local", Path: "/etc/mihomo/config.yaml",
 			Host: "127.0.0.1", Prefix: "", Overwrite: false,
+		},
+		Moli: MoliConfig{
+			Mode: "cli", Bin: "moli", URL: "http://127.0.0.1:9222", WaitMs: 15000,
 		},
 	}
 }
@@ -174,6 +186,18 @@ func Load(path string) (*Config, error) {
 	if cfg.MihomoSync.Host == "" {
 		cfg.MihomoSync.Host = "127.0.0.1"
 	}
+	if cfg.Moli.Mode == "" {
+		cfg.Moli.Mode = "cli"
+	}
+	if cfg.Moli.Bin == "" {
+		cfg.Moli.Bin = "moli"
+	}
+	if cfg.Moli.URL == "" {
+		cfg.Moli.URL = "http://127.0.0.1:9222"
+	}
+	if cfg.Moli.WaitMs == 0 {
+		cfg.Moli.WaitMs = 15000
+	}
 	if cfg.Memory.ConfidenceMin == 0 {
 		cfg.Memory.ConfidenceMin = 80
 	}
@@ -211,6 +235,7 @@ func (c *Config) Apply(next *Config) {
 	c.Memory = next.Memory
 	c.Log = next.Log
 	c.MihomoSync = next.MihomoSync
+	c.Moli = next.Moli
 }
 
 // SetTemplateCooldownMs 改某个模板的专属冷却时长（0 = 跟随全局）。
