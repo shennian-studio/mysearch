@@ -189,11 +189,11 @@
     "importState": "State",
     "importListening": "listening",
     "importClosed": "closed",
-    "resync": "Resync",
+    "resync": "Resync (local config)",
     "noSavedSource": "No saved sync source; import once first",
-    "resyncNeedContent": "File mode needs the config.yaml content pasted again",
     "importOverwrite": "Overwrite same-name pools",
-    "savedSource": "Last sync source"
+    "savedSource": "Last sync source",
+    "resyncLocalOnly": "Resync works with a local config directory only; for configs on another host, paste config.yaml in Import"
   },
   "monitor": {
     "title": "Monitor",

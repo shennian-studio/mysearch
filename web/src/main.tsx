@@ -1346,18 +1346,17 @@ function ProxyPoolPage() {
     finally { setImpBusy(false) }
   }
 
-  // 重新同步：用上次保存的来源（mihomoSync）一键更新池
+  // 重新同步：仅对本机配置目录生效（local）。跨机配置走网络，请手动粘贴导入，不做 url 模式。
   const doResync = async () => {
     const src = cfg?.mihomoSync
     if (!src) { setImpErr(t('config.noSavedSource')); return }
-    const content = impMode === 'file' ? impForm.content : ''
-    if ((src.mode === 'file') && !content.trim()) { setImpErr(t('config.resyncNeedContent')); return }
+    if ((src.mode || 'local') === 'file') { setImpErr(t('config.resyncLocalOnly')); return }
     setImpBusy(true); setImpErr(null)
     try {
       const d = await api.proxy.import({
-        path: src.path || '', content,
+        path: src.path || '', content: '',
         host: src.host || '127.0.0.1', prefix: src.prefix || '',
-        replace: src.overwrite !== false, mode: src.mode || 'local',
+        replace: src.overwrite !== false, mode: 'local',
       })
       if (!d.ok) { setImpErr(d.error || '同步失败'); return }
       setMsg({ ok: true, text: `${t('config.importDone')}: +${d.created}${d.updated ? ` / ↻${d.updated}` : ''}${d.skipped ? ` / =${d.skipped}` : ''}` })
@@ -1422,11 +1421,13 @@ function ProxyPoolPage() {
           style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>
           <Upload className="h-3.5 w-3.5" />{t('config.importTitle')}
         </button>
-        <button onClick={doResync} disabled={impBusy}
-          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition disabled:opacity-50"
-          style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>
-          <RefreshCw className={`h-3.5 w-3.5 ${impBusy ? 'animate-spin' : ''}`} />{t('config.resync')}
-        </button>
+        {(cfg?.mihomoSync?.mode ?? 'local') !== 'file' && (
+          <button onClick={doResync} disabled={impBusy}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition disabled:opacity-50"
+            style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+            <RefreshCw className={`h-3.5 w-3.5 ${impBusy ? 'animate-spin' : ''}`} />{t('config.resync')}
+          </button>
+        )}
         <button onClick={addPool}
           className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white transition"
           style={{ background: 'var(--accent)' }}>

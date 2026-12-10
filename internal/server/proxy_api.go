@@ -40,7 +40,7 @@ type mihomoBody struct {
 	Host    string `json:"host"`    // 代理池指向的主机，默认 127.0.0.1
 	Prefix  string `json:"prefix"`   // 池名前缀
 	Replace bool   `json:"replace"`  // 同名池是否覆盖
-	Mode    string `json:"mode"`     // local|file，仅用于持久化来源
+	Mode    string `json:"mode"`     // local|file，仅用于持久化来源；「重新同步」仅 local 生效（本机目录），跨机走网络由用户手动粘贴导入
 }
 
 // loadListeners 按来源解析 listeners；local=true 时顺便探测本机端口

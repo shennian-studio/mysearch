@@ -189,11 +189,11 @@
     "importState": "状态",
     "importListening": "监听中",
     "importClosed": "未监听",
-    "resync": "重新同步",
+    "resync": "重新同步（本机配置）",
     "noSavedSource": "还没有保存过的同步来源，请先导入一次",
-    "resyncNeedContent": "文件模式需要重新粘贴 config.yaml 内容再同步",
     "importOverwrite": "覆盖已存在的同名池",
-    "savedSource": "上次同步来源"
+    "savedSource": "上次同步来源",
+    "resyncLocalOnly": "重新同步仅对本机配置目录生效；跨机配置请用「导入」手动粘贴 config.yaml"
   },
   "monitor": {
     "title": "运行监控",
