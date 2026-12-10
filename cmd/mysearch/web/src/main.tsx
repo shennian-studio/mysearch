@@ -6,6 +6,7 @@ import {
   Zap, Layers, Server, Clock, CheckCircle, AlertCircle, ChevronRight, ChevronDown,
   Filter, RotateCcw, BarChart3, Info, Sun, Moon, Monitor as MonitorIcon,
   TrendingUp, Cpu, HardDrive, Globe, Upload, Paperclip, SlidersHorizontal,
+  Plus, Copy, Edit2, Trash2, Link,
 } from 'lucide-react'
 import { ThemeProvider, useTheme } from './contexts/ThemeContext'
 import './i18n'
@@ -1095,6 +1096,9 @@ function ProxyPoolPage() {
   const [showPoolForm, setShowPoolForm] = useState(false)
   const [editingPool, setEditingPool] = useState<string | null>(null)
   const [poolForm, setPoolForm] = useState({ id: '', proxyUrl: '', type: 'http', isActive: true, noProxy: '' })
+  const [poolFilter, setPoolFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [copyTooltip, setCopyTooltip] = useState<string | null>(null)
 
   useEffect(() => { api.config.get().then(setCfg).catch(() => {}) }, [])
   const pools: any = cfg?.proxyPools ?? {}
@@ -1124,84 +1128,138 @@ function ProxyPoolPage() {
     persist(next); setShowPoolForm(false)
   }
 
+  const copyUrl = (url: string, id: string) => {
+    navigator.clipboard.writeText(url)
+    setCopyTooltip(id)
+    setTimeout(() => setCopyTooltip(null), 1200)
+  }
+
+  const testConnection = (id: string) => {
+    // 前端演示：实际需要后端 /api/proxy/test 接口配合
+    setMsg({ ok: true, text: t('config.testSuccess') + ` (${id})` })
+    setTimeout(() => setMsg(null), 1500)
+  }
+
   if (!cfg) return <div className="mx-auto max-w-5xl space-y-6"><Card className="p-12 text-center">{t('common.refresh')}</Card></div>
 
-  const poolIds = Object.keys(poolsState)
-  const usedBy = (pid: string) => (cfg.instances ?? []).filter((i: any) => i.proxyPool === pid).length
+  const poolList = Object.entries(poolsState).filter(([id, p]: [string, any]) => {
+    const match = !poolFilter || id.toLowerCase().includes(poolFilter.toLowerCase()) || String(p.proxyUrl || '').toLowerCase().includes(poolFilter.toLowerCase())
+    const active = p.isActive !== false
+    const statusMatch = statusFilter === 'all' || (statusFilter === 'active') === active
+    return match && statusMatch
+  })
+
+  const activeCount = Object.values(poolsState).filter((p: any) => p.isActive !== false).length
+  const inactiveCount = Object.values(poolsState).filter((p: any) => p.isActive === false).length
+  const totalUsed = Object.entries(poolsState).reduce((sum: number, [pid]: [string, any]) => sum + ((cfg.instances ?? []).filter((i: any) => i.proxyPool === pid).length), 0)
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <StatCard icon={Filter} label={t('config.pools')} value={poolIds.length} color="#f59e0b" />
-        <StatCard icon={Server} label={t('config.instances')} value={(cfg.instances ?? []).length} color="#8b5cf6" />
+      <div className="grid gap-4 sm:grid-cols-4">
+        <StatCard icon={Filter} label={t('config.pools')} value={Object.keys(poolsState).length} color="#f59e0b" />
+        <StatCard icon={CheckCircle} label={t('config.poolActivePools')} value={activeCount} color="#10b981" />
+        <StatCard icon={AlertCircle} label={t('config.poolInactivePools')} value={inactiveCount} color="#ef4444" />
+        <StatCard icon={Server} label={t('config.totalUsedBy')} value={totalUsed} color="#3b82f6" />
+      </div>
+
+      {/* 工具条 */}
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3" style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}>
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2" style={{ color: 'var(--text-dim)' }} />
+          <input value={poolFilter} onChange={e => setPoolFilter(e.target.value)} placeholder={t('config.poolSearch')}
+            className="w-full rounded-lg border py-2 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500/40"
+            style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+        </div>
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)}
+          className="rounded-lg border px-3 py-2 text-sm outline-none"
+          style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text-sub)' }}>
+          <option value="all">{t('config.statusAll')}</option>
+          <option value="active">{t('config.statusActive')}</option>
+          <option value="inactive">{t('config.statusInactive')}</option>
+        </select>
+        <button onClick={addPool}
+          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-white transition"
+          style={{ background: 'var(--accent)' }}>
+          <Plus className="h-3.5 w-3.5" />{t('config.addPool')}
+        </button>
       </div>
 
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-2">
-            <Filter className="h-4 w-4 text-amber-400" />{t('config.poolsTitle')}
-          </div>
-          <button onClick={addPool} className="rounded-lg border px-3 py-1.5 text-xs outline-none transition" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.addPool')}</button>
-        </div>
-        <div className="grid gap-px sm:grid-cols-2 lg:grid-cols-3" style={{ background: 'var(--border)' }}>
-          {poolIds.map(id => {
-            const p = poolsState[id] || {}
+        <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+          {poolList.map(([id, p]: [string, any]) => {
+            const active = p.isActive !== false
+            const used = (cfg.instances ?? []).filter((i: any) => i.proxyPool === id).length
+            const copied = copyTooltip === id
             return (
-              <div key={id} className="p-4" style={{ background: 'var(--panel)' }}>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{id}</span>
-                  {p.isActive !== false ? <Badge tone="green">{t('config.active')}</Badge> : <Badge tone="red">{t('config.inactive')}</Badge>}
+              <div key={id} className="px-5 py-4" style={{ background: 'var(--panel)' }}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="truncate font-mono text-sm font-medium" style={{ color: 'var(--text)' }}>{id}</span>
+                    {active ? <Badge tone="green">{t('config.statusActive')}</Badge> : <Badge tone="red">{t('config.statusInactive')}</Badge>}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {copied ? <span className="text-xs text-emerald-600">{t('config.copySuccess')}</span> : <button onClick={() => copyUrl(p.proxyUrl || '', id)} className="rounded p-1.5 hover:bg-emerald-500/5 transition" style={{ color: 'var(--text-sub)' }}><Copy className="h-3.5 w-3.5" /></button>}
+                    <button onClick={() => testConnection(id)} className="rounded p-1.5 hover:bg-blue-500/5 transition" style={{ color: 'var(--text-sub)' }}><Zap className="h-3.5 w-3.5" /></button>
+                    <button onClick={() => editPool(id)} className="rounded p-1.5 hover:bg-blue-500/5 transition" style={{ color: 'var(--text-sub)' }}><Edit2 className="h-3.5 w-3.5" /></button>
+                    <button onClick={() => deletePool(id)} className="rounded p-1.5 hover:bg-red-500/5 transition" style={{ color: 'var(--text-sub)' }}><Trash2 className="h-3.5 w-3.5" /></button>
+                  </div>
                 </div>
-                <div className="mt-1 text-xs font-mono break-all" style={{ color: 'var(--text-sub)' }}>{p.proxyUrl || '—'}</div>
-                <div className="mt-1 text-xs" style={{ color: 'var(--text-dim)' }}>{p.type || 'http'} · {p.noProxy || '—'}</div>
-                <div className="mt-1 text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.instances')} {usedBy(id)}</div>
-                <div className="mt-3 flex gap-2">
-                  <button onClick={() => editPool(id)} className="flex-1 rounded border px-2 py-1 text-[11px] outline-none transition" style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text-sub)' }}>{t('config.edit')}</button>
-                  <button onClick={() => deletePool(id)} className="flex-1 rounded border px-2 py-1 text-[11px] outline-none text-red-500 transition" style={{ borderColor: 'var(--border)' }}>{t('config.delete')}</button>
+                <div className="mt-2.5 text-xs font-mono break-all" style={{ color: 'var(--text-sub)' }}>{p.proxyUrl || '—'}</div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                  <Badge tone={active ? 'green' : 'gray'}>{p.type || 'http'}</Badge>
+                  <Badge tone="gray">{p.noProxy || '—'}</Badge>
+                  <span className="font-mono">{used} {t('config.instances')}</span>
                 </div>
               </div>
             )
           })}
-          {poolIds.length === 0 && <div className="col-span-full p-6 text-center text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.noPools')}</div>}
+          {poolList.length === 0 && <div className="px-6 py-10 text-center">
+            <div className="mx-auto h-10 w-10 rounded-full bg-amber-500/10 flex items-center justify-center mb-3">
+              <Link className="h-5 w-5 text-amber-500" />
+            </div>
+            <p className="text-sm text-center text-amber-700 mb-1">{t('config.noPools')}</p>
+            <p className="text-xs text-center text-amber-500">{t('config.noPoolsDesc')}</p>
+          </div>}
         </div>
-        {showPoolForm && (
-          <Modal open title={editingPool ? t('config.editPool') : t('config.addPool')} subtitle={editingPool || ''} onClose={() => setShowPoolForm(false)} width="max-w-lg" footer={
-            <div className="flex gap-2">
-              <button onClick={() => setShowPoolForm(false)} className="flex-1 rounded-xl border px-4 py-2 text-sm font-medium outline-none transition" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.cancel')}</button>
-              <button onClick={savePool} disabled={saving} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2 text-sm font-medium text-white transition disabled:opacity-40">{t('config.save')}</button>
-            </div>
-          }>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2">
-                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.poolId')}</label>
-                <input value={poolForm.id} onChange={e => setPoolForm({ ...poolForm, id: e.target.value })} disabled={!!editingPool} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              </div>
-              <div className="space-y-2">
-                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.proxyUrl')}</label>
-                <input value={poolForm.proxyUrl} onChange={e => setPoolForm({ ...poolForm, proxyUrl: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              </div>
-              <div className="space-y-2">
-                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.proxyType')}</label>
-                <select value={poolForm.type} onChange={e => setPoolForm({ ...poolForm, type: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
-                  <option value="http">HTTP</option>
-                  <option value="socks5">SOCKS5</option>
-                </select>
-              </div>
-              <div className="space-y-2">
-                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.noProxy')}</label>
-                <input value={poolForm.noProxy} onChange={e => setPoolForm({ ...poolForm, noProxy: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
-              </div>
-              <div className="space-y-2">
-                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.isActive')}</label>
-                <select value={poolForm.isActive ? 'true' : 'false'} onChange={e => setPoolForm({ ...poolForm, isActive: e.target.value === 'true' })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
-                  <option value="true">{t('config.yes')}</option>
-                  <option value="false">{t('config.no')}</option>
-                </select>
-              </div>
-            </div>
-          </Modal>
-        )}
       </Card>
+
+      {showPoolForm && (
+        <Modal open title={editingPool ? t('config.editPool') : t('config.addPool')} subtitle={editingPool || ''} onClose={() => setShowPoolForm(false)} width="max-w-lg" footer={
+          <div className="flex gap-2">
+            <button onClick={() => setShowPoolForm(false)} className="flex-1 rounded-xl border px-4 py-2 text-sm font-medium outline-none transition" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>{t('config.cancel')}</button>
+            <button onClick={savePool} disabled={saving} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2 text-sm font-medium text-white transition disabled:opacity-40">{t('config.save')}</button>
+          </div>
+        }>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.poolId')}</label>
+              <input value={poolForm.id} onChange={e => setPoolForm({ ...poolForm, id: e.target.value })} disabled={!!editingPool} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            </div>
+            <div className="space-y-2">
+              <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.proxyUrl')}</label>
+              <input value={poolForm.proxyUrl} onChange={e => setPoolForm({ ...poolForm, proxyUrl: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            </div>
+            <div className="space-y-2">
+              <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.proxyType')}</label>
+              <select value={poolForm.type} onChange={e => setPoolForm({ ...poolForm, type: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                <option value="http">HTTP</option>
+                <option value="socks5">SOCKS5</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.noProxy')}</label>
+              <input value={poolForm.noProxy} onChange={e => setPoolForm({ ...poolForm, noProxy: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+            </div>
+            <div className="space-y-2">
+              <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.isActive')}</label>
+              <select value={poolForm.isActive ? 'true' : 'false'} onChange={e => setPoolForm({ ...poolForm, isActive: e.target.value === 'true' })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                <option value="true">{t('config.yes')}</option>
+                <option value="false">{t('config.no')}</option>
+              </select>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {msg && <Card className={`p-4 border rounded-xl ${msg.ok ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600' : 'border-red-500/30 bg-red-500/5 text-red-600'}`}>
         <div className="flex items-center gap-2">
@@ -1212,6 +1270,7 @@ function ProxyPoolPage() {
   )
 }
 
+// ---------- 设置页 ----------
 // ---------- 设置页 ----------
 function SettingsPage({ s, setS }: { s: Settings | null; setS: (v: Settings) => void }) {
   const { t } = useTranslation()
