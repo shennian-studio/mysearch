@@ -40,6 +40,7 @@ type mihomoBody struct {
 	Host    string `json:"host"`    // 代理池指向的主机，默认 127.0.0.1
 	Prefix  string `json:"prefix"`   // 池名前缀
 	Replace bool   `json:"replace"`  // 同名池是否覆盖
+	Mode    string `json:"mode"`     // local|file，仅用于持久化来源
 }
 
 // loadListeners 按来源解析 listeners；local=true 时顺便探测本机端口
@@ -112,6 +113,23 @@ func (s *Server) mihomoImport(w http.ResponseWriter, r *http.Request) {
 	}
 	prefix := strings.TrimSpace(body.Prefix)
 
+	// 记住同步来源：只存 mode/path/host/prefix/overwrite，不存 content（可能含密钥），
+	// 供「重新同步」一键复用。
+	syncSrc := s.cfg.MihomoSync
+	mode := strings.TrimSpace(body.Mode)
+	if mode == "" {
+		if strings.TrimSpace(body.Content) != "" {
+			mode = "file"
+		} else {
+			mode = "local"
+		}
+	}
+	syncSrc.Mode = mode
+	syncSrc.Path = strings.TrimSpace(body.Path)
+	syncSrc.Host = host
+	syncSrc.Prefix = prefix
+	syncSrc.Overwrite = body.Replace
+
 	pools := s.cfg.ProxyPools
 	if pools == nil {
 		pools = map[string]*config.ProxyPool{}
@@ -142,6 +160,7 @@ func (s *Server) mihomoImport(w http.ResponseWriter, r *http.Request) {
 		made = append(made, map[string]any{"name": name, "proxyUrl": entry.ProxyURL, "node": l.Node})
 	}
 	s.cfg.ProxyPools = pools
+	s.cfg.MihomoSync = syncSrc
 	if err := s.cfg.Save(s.cfgPath); err != nil {
 		jsonResp(w, 200, map[string]any{"ok": false, "error": "保存配置失败：" + err.Error()})
 		return

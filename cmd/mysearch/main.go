@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 
 	"mysearch/internal/config"
+	"mysearch/internal/logx"
 	"mysearch/internal/memory"
 	"mysearch/internal/monitor"
 	"mysearch/internal/server"
@@ -59,8 +60,17 @@ func main() {
 	if sub, err := fs.Sub(webFS, "web/dist"); err == nil {
 		web = sub
 	}
-	srv := server.New(cfg, gw, web)
+	// 日志器：相对目录相对 config 文件所在目录解析
+	logDir := cfg.Log.Dir
+	if !filepath.IsAbs(logDir) {
+		logDir = filepath.Join(filepath.Dir(*cfgPath), logDir)
+	}
+	logger := logx.New(logDir)
+	logger.SetLevel(logx.ParseLevel(cfg.Log.Level))
+
+	srv := server.New(cfg, gw, web, logger)
 	srv.SetConfigPath(*cfgPath)
+	logger.System(logx.Info, "mysearch started", map[string]any{"bind": cfg.Bind, "port": cfg.Port, "pid": os.Getpid()})
 
 	addr := fmt.Sprintf("%s:%d", cfg.Bind, cfg.Port)
 	log.Printf("mysearch listening on %s (memory=%s)", addr, dbPath)

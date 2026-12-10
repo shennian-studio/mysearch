@@ -5,7 +5,8 @@
     "knowledge": "知识库",
     "config": "供应商",
     "proxyPool": "代理池",
-    "settings": "设置"
+    "settings": "设置",
+    "logs": "日志"
   },
   "navDesc": {
     "search": "记忆优先的元搜索",
@@ -13,7 +14,8 @@
     "knowledge": "检索已沉淀的记忆",
     "config": "模板 / 实例",
     "proxyPool": "代理池管理",
-    "settings": "全局设置（监听/端口/默认源/记忆阈值等）"
+    "settings": "全局设置（监听/端口/默认源/记忆阈值等）",
+    "logs": "请求日志 / 系统日志 / 服务操作"
   },
   "common": {
     "online": "在线",
@@ -186,7 +188,12 @@
     "importPath": "本机 mihomo 配置路径",
     "importState": "状态",
     "importListening": "监听中",
-    "importClosed": "未监听"
+    "importClosed": "未监听",
+    "resync": "重新同步",
+    "noSavedSource": "还没有保存过的同步来源，请先导入一次",
+    "resyncNeedContent": "文件模式需要重新粘贴 config.yaml 内容再同步",
+    "importOverwrite": "覆盖已存在的同名池",
+    "savedSource": "上次同步来源"
   },
   "monitor": {
     "title": "运行监控",
@@ -254,5 +261,21 @@
     "dark": "深色",
     "system": "跟随系统"
   },
-  "lang": "语言"
+  "lang": "语言",
+  "logs": {
+    "service": "服务操作",
+    "reload": "重载配置",
+    "restart": "重启服务",
+    "reloadHint": "重载=从磁盘重新读 config.json（丢弃未保存修改）",
+    "refresh": "刷新",
+    "clear": "清空",
+    "confirmClear": "确定清空当前日志？",
+    "confirmRestart": "确定重启服务？会短暂中断所有请求",
+    "reloaded": "配置已重载",
+    "restarting": "已发出重启指令，稍等几秒刷新",
+    "cleared": "日志已清空",
+    "empty": "暂无日志",
+    "searchStream": "请求日志",
+    "systemStream": "系统日志"
+  }
 }

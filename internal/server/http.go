@@ -4,9 +4,15 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"mysearch/internal/config"
+	"mysearch/internal/logx"
 	msmcp "mysearch/internal/mcp"
 )
 
@@ -15,13 +21,14 @@ type Server struct {
 	gw      *Gateway
 	cfg     *config.Config
 	cfgPath string // 实际配置文件路径，保存时用它而不是硬编码 "config.json"
+	log     *logx.Logger
 	mcpH    http.HandlerFunc
 	web     fs.FS
 }
 
-func New(cfg *config.Config, gw *Gateway, web fs.FS) *Server {
+func New(cfg *config.Config, gw *Gateway, web fs.FS, logger *logx.Logger) *Server {
 	tmpls := cfg.TemplateNames()
-	return &Server{gw: gw, cfg: cfg, cfgPath: "config.json", mcpH: msmcp.Handler(gw, tmpls), web: web}
+	return &Server{gw: gw, cfg: cfg, cfgPath: "config.json", log: logger, mcpH: msmcp.Handler(gw, tmpls), web: web}
 }
 
 // SetConfigPath 设置配置文件真实路径（由 main 传入 --config 的值）
@@ -48,6 +55,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/monitor/memory", s.handleMemory)
 	mux.HandleFunc("/api/templates", s.handleTemplates)
 	mux.HandleFunc("/api/proxy/", s.handleProxy)
+	mux.HandleFunc("/api/logs", s.handleLogs)
+	mux.HandleFunc("/api/service/reload", s.handleServiceReload)
+	mux.HandleFunc("/api/service/restart", s.handleServiceRestart)
 	mux.HandleFunc("/mcp", s.mcpH)
 
 	// 前端静态（embed，由 main 传入）
@@ -75,7 +85,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			"cooldownMs": s.cfg.CooldownMs,
 			"templates":  s.cfg.Templates,
 			"instances":  s.cfg.Instances, "proxyPools": s.cfg.ProxyPools,
-			"memory": s.cfg.Memory,
+			"memory": s.cfg.Memory, "log": s.cfg.Log, "mihomoSync": s.cfg.MihomoSync,
 		})
 	case http.MethodPost:
 		var next config.Config
@@ -114,11 +124,15 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, 400, map[string]any{"error": "invalid json"})
 		return
 	}
+	start := time.Now()
 	out, err := s.gw.Search(req.Query, req.Provider, req.MaxResults, req.Fresh)
+	ms := time.Since(start).Milliseconds()
 	if err != nil {
+		s.log.Search(req.Query, req.Provider, 500, ms, err.Error())
 		jsonResp(w, 200, map[string]any{"error": err.Error(), "results": []any{}})
 		return
 	}
+	s.log.Search(req.Query, out.Provider, 200, ms, "")
 	jsonResp(w, 200, out)
 }
 
@@ -239,6 +253,98 @@ func (s *Server) handleProviderStats(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) handleMemory(w http.ResponseWriter, r *http.Request) {
 	jsonResp(w, 200, map[string]any{"current": s.gw.MonitorMemory(), "history": s.gw.MonitorMemHistory()})
+}
+
+// handleLogs 日志页：GET 读日志（?file=search|system&lines=N），POST 管理（clear / level / setLevel）
+func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		var req struct {
+			Action string `json:"action"` // clear | level
+			File   string `json:"file"`
+			Level  string `json:"level"`
+		}
+		if json.NewDecoder(r.Body).Decode(&req) != nil {
+			jsonResp(w, 400, map[string]any{"error": "invalid json"})
+			return
+		}
+		switch req.Action {
+		case "clear":
+			if err := s.log.Clear(req.File); err != nil {
+				jsonResp(w, 500, map[string]any{"error": err.Error()})
+				return
+			}
+			s.log.System(logx.Info, "logs cleared", map[string]any{"file": req.File})
+			jsonResp(w, 200, map[string]any{"ok": true})
+		case "level":
+			s.log.SetLevel(logx.ParseLevel(req.Level))
+			// 持久化到配置，重启后仍生效
+			s.cfg.Log.Level = req.Level
+			if err := s.cfg.Save(s.cfgPath); err == nil {
+				s.log.System(logx.Info, "log level set", map[string]any{"level": req.Level})
+			}
+			jsonResp(w, 200, map[string]any{"ok": true, "level": s.log.Level().String()})
+		default:
+			jsonResp(w, 400, map[string]any{"error": "unknown action"})
+		}
+		return
+	}
+	file := r.URL.Query().Get("file")
+	if file == "" {
+		file = "search"
+	}
+	lines, _ := strconv.Atoi(r.URL.Query().Get("lines"))
+	ents, ok := s.log.Tail(file, lines)
+	jsonResp(w, 200, map[string]any{
+		"ok":      ok,
+		"file":    file,
+		"lines":   ents,
+		"level":   s.log.Level().String(),
+		"files":   s.log.Files(),
+		"logPath": filepath.Join(s.logDir(), file+".log"),
+	})
+}
+
+func (s *Server) logDir() string {
+	d := s.cfg.Log.Dir
+	if d == "" {
+		return "data/logs"
+	}
+	if !filepath.IsAbs(d) {
+		d = filepath.Join(filepath.Dir(s.cfgPath), d)
+	}
+	return d
+}
+
+// handleServiceReload 重新读磁盘配置并应用（丢弃未保存的修改）
+func (s *Server) handleServiceReload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	next, err := config.Load(s.cfgPath)
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	s.cfg.Apply(next)
+	s.log.SetLevel(logx.ParseLevel(s.cfg.Log.Level))
+	s.log.System(logx.Info, "config reloaded", map[string]any{"path": s.cfgPath})
+	jsonResp(w, 200, map[string]any{"ok": true})
+}
+
+// handleServiceRestart 自我重启（保留 pid，进程替换）
+func (s *Server) handleServiceRestart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	s.log.System(logx.Warn, "restarting", map[string]any{"pid": os.Getpid()})
+	jsonResp(w, 200, map[string]any{"ok": true, "note": "restarting"})
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	_ = syscall.Exec(exe, os.Args, os.Environ())
 }
 
 func fallbackSPA(fileServer http.Handler, sub fs.FS) http.HandlerFunc {

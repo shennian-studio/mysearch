@@ -75,6 +75,21 @@ type MemoryConfig struct {
 	ScoreThreshold int    `json:"scoreThreshold"`
 }
 
+// LogConfig 日志配置
+type LogConfig struct {
+	Dir   string `json:"dir"`   // 日志目录（相对 config 所在目录，或绝对）
+	Level string `json:"level"` // silent|error|warn|info|debug
+}
+
+// MihomoSyncConfig 代理池同步来源（持久化，供「重新同步」一键复用）
+type MihomoSyncConfig struct {
+	Mode      string `json:"mode"`      // local | file
+	Path      string `json:"path"`      // file 模式：config.yaml 路径
+	Host      string `json:"host"`      // mihomo 所在主机（导出池 URL 用）
+	Prefix    string `json:"prefix"`    // 池名前缀
+	Overwrite bool   `json:"overwrite"` // 覆盖已存在的池
+}
+
 // Config 顶层配置
 type Config struct {
 	Bind       string                `json:"bind"`
@@ -87,6 +102,8 @@ type Config struct {
 	Instances  []*Instance           `json:"instances"`
 	ProxyPools map[string]*ProxyPool `json:"proxyPools"`
 	Memory     MemoryConfig          `json:"memory"`
+	Log        LogConfig             `json:"log"`
+	MihomoSync MihomoSyncConfig      `json:"mihomoSync"`
 	mu         sync.RWMutex
 }
 
@@ -100,6 +117,13 @@ func DefaultConfig() *Config {
 		Memory: MemoryConfig{
 			DBPath: "data/mysearch.db", ConfidenceMin: 80,
 			MaxResults: 10, ScoreThreshold: 60,
+		},
+		Log: LogConfig{
+			Dir: "data/logs", Level: "info",
+		},
+		MihomoSync: MihomoSyncConfig{
+			Mode: "local", Path: "/etc/mihomo/config.yaml",
+			Host: "127.0.0.1", Prefix: "", Overwrite: false,
 		},
 	}
 }
@@ -134,6 +158,21 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Memory.DBPath == "" {
 		cfg.Memory.DBPath = "data/mysearch.db"
+	}
+	if cfg.Log.Dir == "" {
+		cfg.Log.Dir = "data/logs"
+	}
+	if cfg.Log.Level == "" {
+		cfg.Log.Level = "info"
+	}
+	if cfg.MihomoSync.Mode == "" {
+		cfg.MihomoSync.Mode = "local"
+	}
+	if cfg.MihomoSync.Path == "" {
+		cfg.MihomoSync.Path = "/etc/mihomo/config.yaml"
+	}
+	if cfg.MihomoSync.Host == "" {
+		cfg.MihomoSync.Host = "127.0.0.1"
 	}
 	if cfg.Memory.ConfidenceMin == 0 {
 		cfg.Memory.ConfidenceMin = 80
@@ -170,6 +209,8 @@ func (c *Config) Apply(next *Config) {
 	c.Instances = next.Instances
 	c.ProxyPools = next.ProxyPools
 	c.Memory = next.Memory
+	c.Log = next.Log
+	c.MihomoSync = next.MihomoSync
 }
 
 // SetTemplateCooldownMs 改某个模板的专属冷却时长（0 = 跟随全局）。

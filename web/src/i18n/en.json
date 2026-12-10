@@ -5,7 +5,8 @@
     "knowledge": "Knowledge",
     "config": "Providers",
     "proxyPool": "Proxy Pool",
-    "settings": "Settings"
+    "settings": "Settings",
+    "logs": "Logs"
   },
   "navDesc": {
     "search": "Memory-first meta search",
@@ -13,7 +14,8 @@
     "knowledge": "Search accumulated memories",
     "config": "Templates / instances",
     "proxyPool": "Proxy pool management",
-    "settings": "Global settings (bind/port/default provider/memory thresholds)"
+    "settings": "Global settings (bind/port/default provider/memory thresholds)",
+    "logs": "Request / system logs and service actions"
   },
   "common": {
     "online": "Online",
@@ -186,7 +188,12 @@
     "importPath": "Local mihomo config path",
     "importState": "State",
     "importListening": "listening",
-    "importClosed": "closed"
+    "importClosed": "closed",
+    "resync": "Resync",
+    "noSavedSource": "No saved sync source; import once first",
+    "resyncNeedContent": "File mode needs the config.yaml content pasted again",
+    "importOverwrite": "Overwrite same-name pools",
+    "savedSource": "Last sync source"
   },
   "monitor": {
     "title": "Monitor",
@@ -254,5 +261,21 @@
     "dark": "Dark",
     "system": "System"
   },
-  "lang": "Language"
+  "lang": "Language",
+  "logs": {
+    "service": "Service",
+    "reload": "Reload config",
+    "restart": "Restart service",
+    "reloadHint": "Reload = re-read config.json from disk (drops unsaved changes)",
+    "refresh": "Refresh",
+    "clear": "Clear",
+    "confirmClear": "Clear this log file?",
+    "confirmRestart": "Restart service? All requests will briefly interrupt",
+    "reloaded": "Config reloaded",
+    "restarting": "Restart signal sent, wait a few seconds",
+    "cleared": "Log cleared",
+    "empty": "No entries",
+    "searchStream": "Request log",
+    "systemStream": "System log"
+  }
 }
