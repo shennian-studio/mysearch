@@ -185,7 +185,7 @@ article: 15  h3: 15
 
 ## 六、已知局限
 
-1. **服务器看到的是 Go 的 TLS 指纹**（JA3 可识别 Go 标准库），只有 JS/行为是浏览器的。纯 TLS 指纹风控的站会挂 → 见第七节。
+1. ~~**服务器看到的是 Go 的 TLS 指纹**~~ → **已解决**（见第七节：uTLS Chrome 指纹模式）。`-fingerprint chrome` 时服务器看到的是 Chrome 的 JA3/JA4。
 2. **站点得有 ech 参数**（查 DoH HTTPS 记录 key=5）。没有的站只能走 L4 隧道（mihomo 式），那条路只防 DNS/IP 层。
 3. **PoW 慢**：`pow_bits: 24` ≈ 1600 万次哈希，moli 算约 1–2 分钟。
 4. **MITM 的固有代价**：节点能解密 moli 的流量（本地 CA 私钥在节点上）；节点目前只跑在 204 本机 127.0.0.1。
@@ -193,24 +193,75 @@ article: 15  h3: 15
 
 ---
 
-## 七、下一步增强：TLS 指纹伪装（uTLS）
+## 七、TLS 指纹伪装（uTLS）—— 已完成
 
-第七节结论：**uTLS 已经支持 ECH，且能与浏览器指纹并存**（推翻"二者不可兼得"的旧认知）。
+**核心结论：ECH + 浏览器 JA3 指纹可以兼得**（此前"二者不可兼得"的判断是错的，已推翻）。
 
-证据（`refraction-networking/utls` master 分支）：
+### 7.1 为什么可以兼得
 
-1. `u_conn.go:557` 使用 `uconn.config.EncryptedClientHelloConfigList` —— **与 Go 标准库 `crypto/tls` 同名同义**（uTLS 是标准库 TLS 的 fork，ECH 直接继承）。
-2. 专门的 `ech.go` / `u_ech.go`：HPKE、ECHConfigList 解析、outer/inner ClientHello 构造。
-3. 活跃 PR 正在完善：
-   - **#432** `fix(ech): build the inner ClientHello of a custom spec from the spec` ← **"ECH + 自定义浏览器指纹"的关键补丁**
-   - #430 GREASE ECH payload 长度对齐 BoringSSL
-   - #447 每个 GREASE ECH 使用全新 encapsulated key
-   - #455 Firefox 158 parrot（240-byte GREASE ECH）
-4. 自带浏览器指纹库：`UTLSIdToSpec(id)` → Chrome / Firefox / Edge / Safari ClientHelloSpec parrot（JA3/JA4 伪装），另有 `ShuffleChromeTLSExtensions` 随机化扩展顺序（抗指纹检测）。
+uTLS（`github.com/refraction-networking/utls`）是 Go 标准库 `crypto/tls` 的 fork，**ECH 直接继承标准库实现**：
 
-**目标**：把 echmitm 上游连接从 Go 原生 `crypto/tls` 换成 **uTLS + `UTLSIdToSpec(HelloChrome_xxx)` + `EncryptedClientHelloConfigList`** → 目标站看到 **Chrome 的 JA3/JA4 + ECH 加密的 SNI**，同时 moli 继续当浏览器跑 JS/PoW。
+- `u_conn.go:568` 使用 `uconn.config.EncryptedClientHelloConfigList` —— **与标准库 `crypto/tls` 同名同义**。
+- 专门的 `ech.go` / `u_ech.go`：HPKE、ECHConfigList 解析、outer/inner ClientHello 构造。
+- 自带浏览器指纹库：`UTLSIdToSpec(id)` → Chrome / Firefox / Edge / Safari ClientHelloSpec parrot（JA3/JA4 伪装），另有 `ShuffleChromeTLSExtensions` 随机化扩展顺序（抗指纹检测）。
+- Chrome parrot spec 内置 `BoringGREASEECH()`（模拟浏览器声明支持 ECH）；当 `config.EncryptedClientHelloConfigList` 有真配置时，真 ECH 接管。
 
-**注意**：上述 ECH 增强 PR 多数尚未合并（#432/#430/#447/#455 均为 OPEN），master 可用，release v1.8.2（2026-01）未必含全部，需实测。
+**版本选择**：release **v1.8.2**（`go 1.24`）即可用，**不需要 Go 1.27**（只有 master 分支要求 1.27+）。
+master 上的 ECH 增强 PR（#432 inner ClientHello from spec、#430 GREASE payload 长度、#447 fresh encapsulated key、#455 Firefox 158 parrot）多数未合并，release 不含，但**原生 parrot ID 路径不受影响**（见 7.4 坑 3）。
+
+### 7.2 指纹对比（实测 JA3）
+
+抓 ClientHello 本地计算（`/tmp/utls_probe/finger/`）：
+
+| | CH 大小 | 扩展数 | 扩展列表 | 识别度 |
+|---|---------|--------|---------|--------|
+| Go 标准库 `crypto/tls` | 1514B | 11 | 0-11-65281-23-18-5-10-13-50-16-43-51 | 一眼认出 Go |
+| uTLS `HelloChrome_133` | 1781B | **18** | 39578-18-65281-43-10-**65037(ECH)**-13-11-5-16-0-**35(session_ticket)**-45(PSK)-23-51-**27(padding)**-**17613(ALPS)**-14906 | 真 Chrome 扩展集 |
+
+### 7.3 实现与验证
+
+`internal/echmitm/main.go` 新增指纹模式：
+
+```bash
+echmitm -fingerprint stdlib    # Go 原生（默认）
+echmitm -fingerprint chrome    # uTLS HelloChrome_133
+echmitm -fingerprint firefox   # uTLS HelloFirefox_99
+```
+
+关键代码路径：
+1. `dialECH` 在指纹模式下用 `utls.UClient(raw, cfg, id)` + `cfg.EncryptedClientHelloConfigList = ech`
+2. `forwardUpstream` 检测 `NegotiatedProtocol == "h2"` → 转 `forwardHTTP2`
+3. `forwardHTTP2` 用 `http2.Transport{DialTLSContext: 返回已握手的 uTLS 连接}` 发 h2 请求，再把响应转成 HTTP/1.1 原始格式回给 moli
+
+**端到端验证（Chrome 指纹模式）**：
+
+```
+[utls] priv.au handshake ok: ECH=true alpn="h2" version=304
+[upstream h2] GET priv.au/captcha?q=... echAccepted=true status=200 OK resp=5738 bytes
+[upstream h2] POST priv.au/captcha echAccepted=true status=302 Found resp=467 bytes
+[upstream h2] GET priv.au/search?q=java+基础&captcha_pass=... status=200 OK
+→ 7 条真实结果（菜鸟教程 / 廖雪峰 / CSDN）
+```
+
+即：**服务器看到 Chrome 的 TLS 指纹 + ECH 加密的 SNI，同时 moli 继续以浏览器身份跑 JS/PoW**。
+
+### 7.4 本节踩的坑
+
+| 坑 | 现象 | 解法 |
+|----|------|------|
+| 1. 探针直连域名 | 解析到污染 IP（`2a03:2880:...` FB 段）→ i/o timeout | ECH 场景**必须先 DoH 解析真实 IP**，探针漏了这步（与 echmitm 同理） |
+| 2. uTLS master 要 Go 1.27 | `go: module ./utls requires go >= 1.27` | 用 release **v1.8.2**（`go 1.24`），ECH 功能已完整 |
+| 3. `HelloCustom` + ECH 崩 | `utls: unexpected ClientHello length. Expected: 411. Got: 379` | **必须用原生 parrot ID**（`HelloChrome_133`），不能用 `HelloCustom` —— 这正是 uTLS PR #432 要修的 bug（inner ClientHello 必须从同一 spec 构建） |
+| 4. ALPN 改不动 | 设 `alpn=[http/1.1]` 但协商结果仍是 `alpn="h2"` | Chrome parrot 的 `ALPNExtension.writeToUConn` 会写回 `uc.config.NextProtos`，且握手时覆盖 —— **放弃对抗，改为支持 h2**（真实 Chrome 本来也用 h2，服务器看到 h2 反而更像浏览器） |
+| 5. h2 请求 404 / 308 | `URL.Path` 带了 query → 404；只放路径 → 308 | `URL.Path` 放路径部分、`URL.RawQuery` 放 query（`pathOnly()` / `rawQuery()` 两个辅助函数） |
+| 6. `http2.Transport.NewClientConn` 签名 | 返回 2 值；且 `ClientConn` 无公开 `NewStream` | 用 `http2.Transport{DialTLSContext: 返回已握手连接}` + `RoundTrip` |
+
+### 7.5 新增依赖
+
+```
+github.com/refraction-networking/utls v1.8.2
+golang.org/x/net v0.51.0   (http2)
+```
 
 ---
 
@@ -218,18 +269,22 @@ article: 15  h3: 15
 
 | 产出 | 位置 / 链接 |
 |------|------------|
-| echmitm 出口节点（Go，仅标准库） | `/tmp/echmitm/main.go` |
-| 本地 CA | `/tmp/echmitm/ca.pem` |
+| **echmitm 出口节点（库）** | `internal/echmitm/main.go`（DoH + SVCB/ECHConfigList + 本地 CA + TLS 终结 + ECH 重发 + uTLS 指纹 + h2 上游） |
+| **echmitm 命令** | `cmd/echmitm/main.go`（`-listen / -doh / -ca / -fingerprint`） |
+| 本地 CA | `/tmp/echmitm/ca.pem`（节点启动时生成） |
+| JA3 对比探针 | `/tmp/utls_probe/finger/`（抓 ClientHello 本地算 JA3） |
+| uTLS ECH 探针 | `/tmp/utls_probe/probe/`（DoH + uTLS + ECH 握手验证） |
 | moli 提的 feature issue | https://github.com/lexmount/moli/issues/4775 （请求 moli 支持 `--doh-url` + ECH） |
 | 本文档 | `docs/ECH-出口节点-moli方案.md` |
 
 ### 复现命令
 
 ```bash
-# 1) 启动出口节点
-cd /tmp/echmitm && go build -o echmitm . && ./echmitm
+# 1) 启动出口节点（浏览器指纹模式）
+cd /mnt/shared/mysearch && go build -o /tmp/echmitm ./cmd/echmitm
+/tmp/echmitm -fingerprint chrome -ca /tmp/echmitm/ca.pem
 #    → local CA written to /tmp/echmitm/ca.pem
-#    → echmitm listening on 127.0.0.1:10090 (DoH: https://edge.1molchuan.top/linuxdo)
+#    → echmitm listening on 127.0.0.1:10090 (DoH: https://edge.1molchuan.top/linuxdo, fingerprint: chrome)
 
 # 2) moli 经节点抓取（浏览器身份 + ECH 出口）
 moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem \
@@ -247,3 +302,7 @@ moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem \
 4. **先查协议能力，再写实现**：DoH HTTPS 记录的 key=5 决定了站点能不能用 ECH，一查便知。
 5. **别急着下"死路"结论**：本次先说"moli 跑不了 ECH = 死端"，实际只是"moli 自己跑不了"，出口节点一劳永逸。
 6. **日志别截断**：`cut -c1-190` 让我误判 pow.js 转发失败，实际早就成功了。
+7. **"做不到"要限定边界**：说"uTLS 不支持 ECH"前，先去看它当前 release 的代码（`v1.8.2` 早就支持），别拿旧知识下结论。
+8. **协议协商后要打印实际值**：以为 ALPN 设成 http/1.1 了，但 `NegotiatedProtocol` 仍是 h2 —— 打印协商结果，而不是打印自己的配置。
+9. **别跟标准行为硬碰**：改不动 ALPN 时，正确做法是支持 h2（真实 Chrome 也用 h2），而不是强行降级。
+10. **上游库有 fork 时先看版本要求**：master 要 Go 1.27，release v1.8.2 只要 Go 1.24 —— 优先用 release，功能已经齐了。
