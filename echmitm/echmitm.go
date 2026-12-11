@@ -65,16 +65,27 @@ type Config struct {
 	//   "chrome" —— uTLS + Chrome ClientHello parrot（JA3/JA4 伪装成浏览器）
 	//   "firefox" —— uTLS + Firefox ClientHello parrot
 	Fingerprint string
+	// SocksListen SOCKS5 监听地址（空则不监听）。与 ListenAddr 可同机不同端口，
+	// 供只支持 SOCKS5 的客户端（curl --socks5、mihomo 出站等）使用。
+	SocksListen string
+	// ECHFallback ECH 握手失败时是否降级到明文 SNI 的普通 TLS。
+	// 默认 false（失败即报错）；开启后至少保证"能连上"的站不丢（SNI 被切的站仍连不上）。
+	ECHFallback bool
+	// MaxConcurrent 并发上游请求上限（信号量），0=不限。自用低频场景建议 8~32 防打满 CPU。
+	MaxConcurrent int
 }
 
 // DefaultConfig 返回默认配置
 func DefaultConfig() Config {
 	return Config{
-		ListenAddr:  "127.0.0.1:10090",
-		DoHURL:      "https://edge.1molchuan.top/linuxdo",
-		CAPath:      "/tmp/echmitm/ca.pem",
-		CAKeyPath:   "",
-		Fingerprint: "stdlib",
+		ListenAddr:    "127.0.0.1:10090",
+		DoHURL:        "https://edge.1molchuan.top/linuxdo",
+		CAPath:        "/tmp/echmitm/ca.pem",
+		CAKeyPath:     "",
+		Fingerprint:   "stdlib",
+		SocksListen:   "",
+		ECHFallback:   false,
+		MaxConcurrent: 0,
 	}
 }
 
@@ -89,6 +100,14 @@ func caKeyPath(cfg Config) string {
 
 // ---------------- 本地 CA ----------------
 
+// mkSem 创建并发信号量（max<=0 时返回 nil 表示不限）
+func mkSem(max int) chan struct{} {
+	if max <= 0 {
+		return nil
+	}
+	return make(chan struct{}, max)
+}
+
 type localCA struct {
 	cert        *x509.Certificate
 	key         *ecdsa.PrivateKey
@@ -97,19 +116,21 @@ type localCA struct {
 	resolver    *dohResolver
 	pool        *h2Pool
 	fingerprint string
+	echFallback bool
+	sem         chan struct{} // 并发上游上限（nil=不限）
 	startedAt   time.Time
 }
 
 // loadOrCreateCA 优先复用磁盘上的 CA（证书+私钥同时存在），否则生成新 CA 并写盘。
-func loadOrCreateCA(certPath, keyPath string, r *dohResolver, fingerprint string) (*localCA, error) {
-	if c, err := loadCA(certPath, keyPath, r, fingerprint); err == nil {
+func loadOrCreateCA(certPath, keyPath string, r *dohResolver, fingerprint string, echFallback bool, maxConcurrent int) (*localCA, error) {
+	if c, err := loadCA(certPath, keyPath, r, fingerprint, echFallback, maxConcurrent); err == nil {
 		log.Printf("local CA loaded from %s (key %s)", certPath, keyPath)
 		return c, nil
 	}
-	return createCA(certPath, keyPath, r, fingerprint)
+	return createCA(certPath, keyPath, r, fingerprint, echFallback, maxConcurrent)
 }
 
-func loadCA(certPath, keyPath string, r *dohResolver, fingerprint string) (*localCA, error) {
+func loadCA(certPath, keyPath string, r *dohResolver, fingerprint string, echFallback bool, maxConcurrent int) (*localCA, error) {
 	certPEM, err := os.ReadFile(certPath)
 	if err != nil {
 		return nil, err
@@ -134,10 +155,10 @@ func loadCA(certPath, keyPath string, r *dohResolver, fingerprint string) (*loca
 	if err != nil {
 		return nil, err
 	}
-	return &localCA{cert: cert, key: key, der: certBlock.Bytes, resolver: r, pool: newH2Pool(), fingerprint: fingerprint, startedAt: time.Now()}, nil
+	return &localCA{cert: cert, key: key, der: certBlock.Bytes, resolver: r, pool: newH2Pool(), fingerprint: fingerprint, echFallback: echFallback, sem: mkSem(maxConcurrent), startedAt: time.Now()}, nil
 }
 
-func createCA(path, keyPath string, r *dohResolver, fingerprint string) (*localCA, error) {
+func createCA(path, keyPath string, r *dohResolver, fingerprint string, echFallback bool, maxConcurrent int) (*localCA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -146,10 +167,12 @@ func createCA(path, keyPath string, r *dohResolver, fingerprint string) (*localC
 		SerialNumber:          big.NewInt(1),
 		Subject:               pkix.Name{CommonName: "echmitm local CA"},
 		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(365 * 24 * time.Hour),
+		NotAfter:              time.Now().Add(90 * 24 * time.Hour),
 		IsCA:                  true,
+		MaxPathLen:            1, // 只能签叶子，禁止再签下级 CA（防 CA 泄露后无限扩散）
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 		BasicConstraintsValid: true,
+		MaxPathLenZero:        false,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -173,7 +196,7 @@ func createCA(path, keyPath string, r *dohResolver, fingerprint string) (*localC
 		return nil, err
 	}
 	log.Printf("local CA created: cert=%s key=%s", path, keyPath)
-	return &localCA{cert: cert, key: key, der: der, resolver: r, pool: newH2Pool(), fingerprint: fingerprint, startedAt: time.Now()}, nil
+	return &localCA{cert: cert, key: key, der: der, resolver: r, pool: newH2Pool(), fingerprint: fingerprint, echFallback: echFallback, sem: mkSem(maxConcurrent), startedAt: time.Now()}, nil
 }
 
 func (ca *localCA) leaf(host string) (*tls.Certificate, error) {
@@ -212,6 +235,9 @@ type dohResolver struct {
 	mu      sync.Mutex
 	nextIdx int
 	fails   map[string]int
+	// negCache 负缓存：name+qtype -> 过期时间。短 TTL（60s），只缓存
+	// "无答案"（空结果/错误码）的情况，避免对不存在的域名反复往返 DoH。
+	negCache map[string]time.Time
 }
 
 func newDohResolver(urls []string) *dohResolver {
@@ -225,7 +251,7 @@ func newDohResolver(urls []string) *dohResolver {
 	if len(clean) == 0 {
 		clean = []string{"https://edge.1molchuan.top/linuxdo"}
 	}
-	return &dohResolver{urls: clean, fails: map[string]int{}}
+	return &dohResolver{urls: clean, fails: map[string]int{}, negCache: map[string]time.Time{}}
 }
 
 // endpoints 返回端点列表副本
@@ -284,6 +310,13 @@ func (r *dohResolver) markFail(u string) {
 
 // dohQuery 用 resolver 查询：单次失败换下一个端点重试（最多试完所有端点一轮）
 func dohQuery(r *dohResolver, name string, qtype uint16) ([]byte, error) {
+	negKey := fmt.Sprintf("%s/%d", name, qtype)
+	r.mu.Lock()
+	if exp, ok := r.negCache[negKey]; ok && time.Now().Before(exp) {
+		r.mu.Unlock()
+		return nil, fmt.Errorf("doh negative cache hit for %s", name)
+	}
+	r.mu.Unlock()
 	var qname []byte
 	for _, part := range strings.Split(name, ".") {
 		qname = append(qname, byte(len(part)))
@@ -321,6 +354,11 @@ func dohQuery(r *dohResolver, name string, qtype uint16) ([]byte, error) {
 			continue
 		}
 		r.markOK(u)
+		if len(body) == 0 {
+			r.mu.Lock()
+			r.negCache[negKey] = time.Now().Add(60 * time.Second)
+			r.mu.Unlock()
+		}
 		return body, nil
 	}
 	if lastErr == nil {
@@ -548,7 +586,7 @@ func utlsForceALPN(exts []utls.TLSExtension, alpn []string) []utls.TLSExtension 
 
 // dialECH 用 DoH 解析真实 IP + ECH 握手，连到目标站。
 // fingerprint 为 "chrome"/"firefox" 时用 uTLS 伪装浏览器 TLS 指纹。
-func dialECH(r *dohResolver, t dialTarget, fingerprint string) (net.Conn, bool, error) {
+func dialECH(r *dohResolver, t dialTarget, fingerprint string, echFallback bool) (net.Conn, bool, error) {
 	domain := t.host
 	port := t.port
 	if port == "" {
@@ -580,6 +618,18 @@ func dialECH(r *dohResolver, t dialTarget, fingerprint string) (net.Conn, bool, 
 		}
 		lastErr = derr
 		log.Printf("[dial] %s (%s:%s) failed, try next: %v", domain, ip, port, derr)
+	}
+	// ECH 兜底：带 ECH 全部失败且开启兜底时，清掉 ECH 再试一轮普通 TLS
+	// （明文 SNI；能连上的站不丢，被 SNI 阻断的站仍连不上 —— 仅作容错）。
+	if echFallback && len(ech) > 0 {
+		log.Printf("[dial] %s ECH failed, fallback to plaintext SNI TLS", domain)
+		for _, ip := range ips {
+			conn, accepted, derr := dialOneECH(domain, ip, port, nil, fingerprint)
+			if derr == nil {
+				return conn, accepted, nil
+			}
+			lastErr = derr
+		}
 	}
 	return nil, false, fmt.Errorf("all IPs failed for %s: %w", domain, lastErr)
 }
@@ -649,7 +699,7 @@ func dialOneECH(domain, ip, port string, ech []byte, fingerprint string) (net.Co
 }
 
 // forwardUpstream 把客户端请求用 ECH 转发到目标站，返回原始响应字节
-func forwardUpstream(r *dohResolver, pool *h2Pool, fingerprint, method string, t dialTarget, path string, hdr http.Header, body []byte) ([]byte, error) {
+func forwardUpstream(r *dohResolver, pool *h2Pool, fingerprint string, echFallback bool, method string, t dialTarget, path string, hdr http.Header, body []byte) ([]byte, error) {
 	host := t.host
 
 	// 池优先（仅 https + uTLS 指纹模式）：命中缓存的 h2 Transport 直接发请求，
@@ -673,7 +723,7 @@ func forwardUpstream(r *dohResolver, pool *h2Pool, fingerprint, method string, t
 		// http 目标：明文 TCP（无 TLS/ECH），仍经 DoH 用真实 IP
 		conn, err = dialPlain(r, host, t.port)
 	} else {
-		conn, accepted, err = dialECH(r, t, fingerprint)
+		conn, accepted, err = dialECH(r, t, fingerprint, echFallback)
 	}
 	if err != nil {
 		return nil, err
@@ -877,7 +927,7 @@ func (ca *localCA) servePlain(w http.ResponseWriter, req *http.Request, target *
 	if req.Body != nil {
 		body, _ = io.ReadAll(io.LimitReader(req.Body, 32<<20))
 	}
-	raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, req.Method, dialTarget{host: host, port: port, scheme: target.Scheme}, path, req.Header, body)
+	raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, ca.echFallback, req.Method, dialTarget{host: host, port: port, scheme: target.Scheme}, path, req.Header, body)
 	if err != nil {
 		log.Printf("[proxy] fetch failed %s %s: %v", req.Method, target, err)
 		http.Error(w, "echmitm fetch failed: "+err.Error(), http.StatusBadGateway)
@@ -908,6 +958,18 @@ func (ca *localCA) servePlain(w http.ResponseWriter, req *http.Request, target *
 
 func (ca *localCA) serve(conn net.Conn) {
 	defer conn.Close()
+	// SOCKS5 探测：首字节 0x05（HTTP 请求首字节是 ASCII 大写字母）
+	peek := make([]byte, 1)
+	if _, err := io.ReadFull(conn, peek); err != nil {
+		return
+	}
+	if peek[0] == 0x05 {
+		// 首字节已读出，塞回去供 SOCKS5 解析（greeting 第一个字节就是 VER=0x05）
+		ca.serveSocks5Conn(&prefixConn{r: io.MultiReader(bytes.NewReader(peek), conn), Conn: conn})
+		return
+	}
+	// 非 SOCKS5：把首字节塞回去再走 HTTP 路径
+	conn = &prefixConn{r: io.MultiReader(bytes.NewReader(peek), conn), Conn: conn}
 	br := bufio.NewReader(conn)
 
 	req, err := http.ReadRequest(br)
@@ -1000,7 +1062,7 @@ func (ca *localCA) serve(conn net.Conn) {
 		if creq.Body != nil {
 			body, _ = io.ReadAll(io.LimitReader(creq.Body, 32<<20))
 		}
-		raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, creq.Method, dialTarget{host: host, port: port}, path, creq.Header, body)
+		raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, ca.echFallback, creq.Method, dialTarget{host: host, port: port}, path, creq.Header, body)
 		if err != nil {
 			log.Printf("[mitm] upstream failed: %v", err)
 			fmt.Fprintf(tconn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -1010,6 +1072,173 @@ func (ca *localCA) serve(conn net.Conn) {
 			return
 		}
 		// 上游已 Connection: close，逐个响应后结束
+		return
+	}
+}
+
+// ---------------- SOCKS5 入口 ----------------
+
+// serveSocks5Conn 处理一条 SOCKS5 连接（无认证）。
+// 语义与 HTTP CONNECT 一致：建隧道后终结 TLS，客户端拿到的是它以为的到目标站的 TLS，
+// 实际由节点用本地 CA 签发的证书应答，上游走 DoH+ECH。
+// 支持 ATYP=域名(3)/IPv4(1)；IPv6(4) 直接拒绝（节点走域名+ECH，IPv6 字面量无意义）。
+func (ca *localCA) serveSocks5Conn(conn net.Conn) {
+	defer conn.Close()
+	br := bufio.NewReader(conn)
+	// 读 greeting：VER NMETHODS METHODS...
+	ver, err := br.ReadByte()
+	if err != nil || ver != 0x05 {
+		return
+	}
+	n, err := br.ReadByte()
+	if err != nil {
+		return
+	}
+	methods := make([]byte, int(n))
+	if _, err := io.ReadFull(br, methods); err != nil {
+		return
+	}
+	// 回复：无认证（0x00）
+	conn.Write([]byte{0x05, 0x00})
+
+	// 读请求：VER CMD RSV ATYP DST.ADDR DST.PORT
+	hdr := make([]byte, 4)
+	if _, err := io.ReadFull(br, hdr); err != nil {
+		return
+	}
+	if hdr[0] != 0x05 {
+		return
+	}
+	cmd := hdr[1]
+	atyp := hdr[3]
+	if cmd != 0x01 { // 只支持 CONNECT
+		conn.Write([]byte{0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	var host string
+	switch atyp {
+	case 0x01: // IPv4
+		b := make([]byte, 4)
+		if _, err := io.ReadFull(br, b); err != nil {
+			return
+		}
+		host = net.IP(b).String()
+	case 0x03: // 域名
+		l, err := br.ReadByte()
+		if err != nil {
+			return
+		}
+		b := make([]byte, int(l))
+		if _, err := io.ReadFull(br, b); err != nil {
+			return
+		}
+		host = string(b)
+	case 0x04: // IPv6：不支持
+		conn.Write([]byte{0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+		return
+	default:
+		conn.Write([]byte{0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	pb := make([]byte, 2)
+	if _, err := io.ReadFull(br, pb); err != nil {
+		return
+	}
+	port := fmt.Sprintf("%d", int(pb[0])<<8|int(pb[1]))
+
+	// 若 host 是 IP 字面量：无法做 DoH 解析/SNI，仍按字面量直连（无 ECH）
+	if net.ParseIP(host) != nil {
+		log.Printf("[socks5] CONNECT %s:%s (literal IP)", host, port)
+		raw, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 15*time.Second)
+		if err != nil {
+			conn.Write([]byte{0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+			return
+		}
+		defer raw.Close()
+		conn.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+		// greeting 之后的残余字节（br 里可能已有管道数据）需一并透传
+		go io.Copy(raw, br)
+		io.Copy(conn, raw)
+		return
+	}
+
+	log.Printf("[socks5] CONNECT %s:%s", host, port)
+	// 回成功（BIND.ADDR 用 0.0.0.0:0，客户端不在意）
+	conn.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+
+	// Peek 首字节判断客户端意图：0x16=Tls ClientHello（https）/ ASCII=明文 HTTP。
+	// https 走 TLS 终结；http 明文走 DoH 解析后直连透传。
+	first := make([]byte, 1)
+	if _, err := io.ReadFull(br, first); err != nil {
+		return
+	}
+	withFirst := &prefixConn{r: io.MultiReader(bytes.NewReader(first), br), Conn: conn}
+
+	if first[0] != 0x16 {
+		// 明文 HTTP：按 HTTP 请求解析后转发（绝对 URI 或 origin-form 均可）
+		log.Printf("[socks5] plaintext HTTP -> %s", host)
+		pbr := bufio.NewReader(withFirst)
+		creq, err := http.ReadRequest(pbr)
+		if err != nil {
+			log.Printf("[socks5] read plain request: %v", err)
+			return
+		}
+		path := creq.URL.RequestURI()
+		if path == "" {
+			path = "/"
+		}
+		var body []byte
+		if creq.Body != nil {
+			body, _ = io.ReadAll(io.LimitReader(creq.Body, 32<<20))
+		}
+		raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, ca.echFallback, creq.Method, dialTarget{host: host, port: port, scheme: "http"}, path, creq.Header, body)
+		if err != nil {
+			log.Printf("[socks5] plain upstream failed: %v", err)
+			fmt.Fprintf(conn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+			return
+		}
+		conn.Write(raw)
+		return
+	}
+
+	// 与 HTTP CONNECT 同路径：终结 TLS 后逐个请求转发
+	leaf, err := ca.leaf(host)
+	if err != nil {
+		log.Printf("[socks5] mint cert: %v", err)
+		return
+	}
+	tconn := tls.Server(withFirst, &tls.Config{
+		Certificates: []tls.Certificate{*leaf},
+		NextProtos:   []string{"http/1.1"},
+	})
+	if err := tconn.Handshake(); err != nil {
+		log.Printf("[socks5] tls handshake: %v", err)
+		return
+	}
+	defer tconn.Close()
+	tbr := bufio.NewReader(tconn)
+	for {
+		creq, err := http.ReadRequest(tbr)
+		if err != nil {
+			return
+		}
+		path := creq.URL.RequestURI()
+		if path == "" {
+			path = "/"
+		}
+		var body []byte
+		if creq.Body != nil {
+			body, _ = io.ReadAll(io.LimitReader(creq.Body, 32<<20))
+		}
+		raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, ca.echFallback, creq.Method, dialTarget{host: host, port: port}, path, creq.Header, body)
+		if err != nil {
+			log.Printf("[socks5] upstream failed: %v", err)
+			fmt.Fprintf(tconn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+			return
+		}
+		if _, err := tconn.Write(raw); err != nil {
+			return
+		}
 		return
 	}
 }
@@ -1055,7 +1284,7 @@ func Run(cfg Config) error {
 		dohURLs = []string{cfg.DoHURL}
 	}
 	r := newDohResolver(dohURLs)
-	ca, err := loadOrCreateCA(cfg.CAPath, caKeyPath(cfg), r, cfg.Fingerprint)
+	ca, err := loadOrCreateCA(cfg.CAPath, caKeyPath(cfg), r, cfg.Fingerprint, cfg.ECHFallback, cfg.MaxConcurrent)
 	if err != nil {
 		return fmt.Errorf("ca: %w", err)
 	}
@@ -1064,12 +1293,53 @@ func Run(cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	log.Printf("echmitm listening on %s (DoH: %v, fingerprint: %s)", cfg.ListenAddr, r.endpoints(), cfg.Fingerprint)
+	// SOCKS5 同端口复用同一 Listener（靠 serve 首字节分流），SocksListen 非空才单独开
+	log.Printf("echmitm listening on %s (DoH: %v, fingerprint: %s, maxConcurrent=%d, echFallback=%v, socks=%q)",
+		cfg.ListenAddr, r.endpoints(), cfg.Fingerprint, cfg.MaxConcurrent, cfg.ECHFallback, cfg.SocksListen)
+	if cfg.SocksListen != "" {
+		sln, serr := net.Listen("tcp", cfg.SocksListen)
+		if serr != nil {
+			return fmt.Errorf("socks listen: %w", serr)
+		}
+		log.Printf("echmitm socks5 listening on %s", cfg.SocksListen)
+		go func() {
+			for {
+				c, err := sln.Accept()
+				if err != nil {
+					return
+				}
+				go ca.serveLimited(c)
+			}
+		}()
+	}
 	for {
 		c, err := ln.Accept()
 		if err != nil {
 			continue
 		}
-		go ca.serve(c)
+		go ca.serveLimited(c)
 	}
 }
+
+// serveLimited 带并发上限地处理一条连接；超限直接关（自用低频场景防打满）
+func (ca *localCA) serveLimited(c net.Conn) {
+	if ca.sem != nil {
+		select {
+		case ca.sem <- struct{}{}:
+			defer func() { <-ca.sem }()
+		default:
+			log.Printf("[mitm] concurrency limit reached, closing")
+			c.Close()
+			return
+		}
+	}
+	ca.serve(c)
+}
+
+// prefixConn 把已读的首字节塞回读流（SOCKS5 探测用）
+type prefixConn struct {
+	r io.Reader
+	net.Conn
+}
+
+func (p *prefixConn) Read(b []byte) (int, error) { return p.r.Read(b) }

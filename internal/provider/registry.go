@@ -13,6 +13,7 @@ import (
 	bfm "mysearch/internal/search/bingmoli"
 	bdf "mysearch/internal/search/baidu"
 	sf "mysearch/internal/search/searxng"
+	sfm "mysearch/internal/search/searxngmoli"
 )
 
 // Factory 由实例配置构造 provider
@@ -38,6 +39,7 @@ func init() {
 	Register("searxng", func(i *config.Instance, upstream string) search.Provider {
 		return sf.New(upstream, i.Extra["instances"])
 	})
+	Register("searxng-moli", func(i *config.Instance, _ string) search.Provider { return sfm.New() })
 	// API 型 provider（照搬 myrelay 全部搜索能力）
 	Register("brave", func(_ *config.Instance, _ string) search.Provider { return &braveProvider{} })
 	Register("serper", func(_ *config.Instance, _ string) search.Provider { return &serperProvider{} })

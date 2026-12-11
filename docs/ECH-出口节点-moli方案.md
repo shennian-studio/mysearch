@@ -379,9 +379,13 @@ echmitm 节点（Go，单静态二进制）
 | DoH 多端点 + 故障切换 | ✅ **已完成** | 逗号分隔多端点轮询，失败自动换；`dialECH` 逐 IP 试拨容错；`/healthz` 带各端点失败计数。**警告**：部分公共 DoH 返回审查后答案（实测阿里 DoH 对 priv.au 返回假 IP `148.163.48.215` 且无 ECH → SNI 切断），多端点只能当兜底，默认只用可信端点 |
 | h2 连接池复用 | ✅ **已完成** | 按 (host, port) 缓存 `http2.Transport`，moli 抓 SERP 十几个子资源只握手一次（实测 9 次复用 / 1 次握手） |
 | 日志脱敏 | ✅ **已完成** | POST 只打状态行，不落响应头原文（`captcha_token` 等不进日志） |
-| SOCKS5 入口 | 未做 | 部分客户端只认 SOCKS5 |
+| SOCKS5 入口 | ✅ **已完成（2026-12-12）** | 与 HTTP 同端口首字节分流（`0x05`=SOCKS5）；CONNECT 到域名走 TLS 终结+ECH，IP 字面量直连透传；明文 HTTP 按首字节 peek 分流（`0x16`=TLS） |
+| ECH 兜底开关 | ✅ **已完成** | `-ech-fallback`：带 ECH 全 IP 失败时清 ECH 重试普通 TLS（明文 SNI） |
+| DoH 负缓存 | ✅ **已完成** | 空响应记 60s 负缓存（`name/qtype`），避免反复往返 |
+| 并发限流 | ✅ **已完成** | `-max-concurrent` 信号量（默认不限），超限关连接 |
+| CA 链约束 | ✅ **已完成** | `MaxPathLen=1`（只能签叶子）+ 有效期 90 天（原 365 天，叶子证书仍 24h） |
 | CA 导出 / 健康检查 / 配置 / 日志 | 需补 | 独立发行的基本要求 |
-| 接进 mysearch | 可选 | 形态：`internal/search/searxngmoli` provider，实例可配 `moli_bin` / `ech_proxy` / `ech_ca` |
+| 接进 mysearch（searxngmoli） | ✅ **已完成（2026-12-12）** | `internal/search/searxngmoli` provider + `searxng-moli` 模板（实例可配 `instances/moli_bin/ech_proxy/ech_ca`）；moli 包新增 `FetchHTMLOpts`（Proxy/CACert/WaitScript） |
 | uTLS 升 master | 可选 | 等 ECH 增强 PR 合并，解决 `HelloCustom` 长度错问题 + 新档位 |
 | h2 帧指纹 | 已知短板 | 当前用 `x/net/http2`（非 Chrome 的 SETTINGS 指纹）；对严格 h2 帧风控的站仍有暴露面 |
 

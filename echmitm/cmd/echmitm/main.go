@@ -43,6 +43,9 @@ func main() {
 	flag.StringVar(&cfg.CAPath, "ca", cfg.CAPath, "本地 CA 证书路径（供浏览器 --ca-cert 信任；持久化复用）")
 	flag.StringVar(&cfg.CAKeyPath, "cakey", cfg.CAKeyPath, "本地 CA 私钥路径（默认同目录 ca-key.pem）")
 	flag.StringVar(&cfg.Fingerprint, "fingerprint", cfg.Fingerprint, "上游 TLS 指纹: stdlib | chrome | firefox")
+	flag.StringVar(&cfg.SocksListen, "socks", cfg.SocksListen, "SOCKS5 单独监听地址（空则 SOCKS 与 HTTP 同端口复用）")
+	flag.BoolVar(&cfg.ECHFallback, "ech-fallback", cfg.ECHFallback, "ECH 握手失败时降级明文 SNI TLS")
+	flag.IntVar(&cfg.MaxConcurrent, "max-concurrent", cfg.MaxConcurrent, "并发上游上限（0=不限）")
 	flag.Parse()
 
 	if len(doh) > 0 {
