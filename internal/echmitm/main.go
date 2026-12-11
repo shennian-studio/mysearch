@@ -1,11 +1,20 @@
 // echmitm — ECH 出口节点（TLS 终结 + 本地 CA + ECH 重发）
 //
-// 用法：作为 HTTP 代理（CONNECT）供浏览器使用：
+// 两种代理模式：
+//  1. CONNECT 隧道：浏览器（moli）→ CONNECT host:443 → 本节点终结 TLS（本地 CA 签发
+//     目标域名证书）→ 解出 HTTP 请求 → DoH 取真实 IP + ECH 握手 → 转发。浏览器侧用
+//     --ca-cert 信任本地 CA（moli: --ca-cert <ca.pem>）。
+//  2. 绝对 URI 正向代理：普通 HTTP 客户端 → GET https://host/path → 本节点用目标 URL
+//     直接抓取（DoH+ECH）→ 返回响应。供 Node/Bun fetch（undici Agent.proxy）等
+//     不做 CONNECT 隧道、而是发绝对 URI 的客户端使用，无需信任本地 CA。
 //
-//	浏览器 → CONNECT host:443 → 本节点终结 TLS（本地 CA 证书）→ 解出 HTTP 请求
-//	→ DoH 取真实 IP + HTTPS(SVCB) 记录取 ECHConfig → 用 ECH 跟目标站握手 → 转发请求/响应
+// 管理端点（非 CONNECT 请求）：
 //
-// 浏览器侧需信任本地 CA（moli: --ca-cert <ca.pem>）。
+//	GET /healthz  → {"ok":true,"fingerprint":"...","uptime_sec":...}
+//	GET /ca.pem   → 本地 CA 证书（下载后供浏览器 --ca-cert 使用）
+//
+// CA 持久化：若 cfg.CAPath 与 cfg.CAKeyPath 同目录已有一对 CA，则复用（重启不换 CA，
+// 客户端无需重新信任）。
 package echmitm
 
 import (
@@ -20,6 +29,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -29,6 +39,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -41,10 +52,11 @@ import (
 type Config struct {
 	ListenAddr string // 监听地址，如 127.0.0.1:10090
 	DoHURL     string // DoH 端点（RFC 8484）
-	CAPath     string // 本地 CA 证书输出路径（供浏览器 --ca-cert 信任）
+	CAPath     string // 本地 CA 证书路径（供浏览器 --ca-cert 信任）
+	CAKeyPath  string // 本地 CA 私钥路径（与 CAPath 同目录持久化；留空则自动推导）
 	// Fingerprint 决定上游 TLS 指纹：
 	//   "stdlib" —— Go 标准库 crypto/tls（默认，零依赖）
-	//   "chrome" —— uTLS + Chrome ClientHello  parrot（JA3/JA4 伪装成浏览器）
+	//   "chrome" —— uTLS + Chrome ClientHello parrot（JA3/JA4 伪装成浏览器）
 	//   "firefox" —— uTLS + Firefox ClientHello parrot
 	Fingerprint string
 }
@@ -55,8 +67,18 @@ func DefaultConfig() Config {
 		ListenAddr:  "127.0.0.1:10090",
 		DoHURL:      "https://edge.1molchuan.top/linuxdo",
 		CAPath:      "/tmp/echmitm/ca.pem",
+		CAKeyPath:   "",
 		Fingerprint: "stdlib",
 	}
+}
+
+// caKeyPath 推导 CA 私钥路径：与证书同目录的 ca-key.pem
+func caKeyPath(cfg Config) string {
+	if cfg.CAKeyPath != "" {
+		return cfg.CAKeyPath
+	}
+	dir := filepath.Dir(cfg.CAPath)
+	return filepath.Join(dir, "ca-key.pem")
 }
 
 // ---------------- 本地 CA ----------------
@@ -68,9 +90,47 @@ type localCA struct {
 	mu          sync.Mutex
 	dohURL      string
 	fingerprint string
+	startedAt   time.Time
 }
 
-func newLocalCA(path, dohURL, fingerprint string) (*localCA, error) {
+// loadOrCreateCA 优先复用磁盘上的 CA（证书+私钥同时存在），否则生成新 CA 并写盘。
+func loadOrCreateCA(certPath, keyPath, dohURL, fingerprint string) (*localCA, error) {
+	if c, err := loadCA(certPath, keyPath, dohURL, fingerprint); err == nil {
+		log.Printf("local CA loaded from %s (key %s)", certPath, keyPath)
+		return c, nil
+	}
+	return createCA(certPath, keyPath, dohURL, fingerprint)
+}
+
+func loadCA(certPath, keyPath, dohURL, fingerprint string) (*localCA, error) {
+	certPEM, err := os.ReadFile(certPath)
+	if err != nil {
+		return nil, err
+	}
+	keyPEM, err := os.ReadFile(keyPath)
+	if err != nil {
+		return nil, err
+	}
+	certBlock, _ := pem.Decode(certPEM)
+	if certBlock == nil {
+		return nil, fmt.Errorf("invalid CA cert PEM")
+	}
+	keyBlock, _ := pem.Decode(keyPEM)
+	if keyBlock == nil {
+		return nil, fmt.Errorf("invalid CA key PEM")
+	}
+	cert, err := x509.ParseCertificate(certBlock.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	key, err := x509.ParseECPrivateKey(keyBlock.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	return &localCA{cert: cert, key: key, der: certBlock.Bytes, dohURL: dohURL, fingerprint: fingerprint, startedAt: time.Now()}, nil
+}
+
+func createCA(path, keyPath, dohURL, fingerprint string) (*localCA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -92,10 +152,21 @@ func newLocalCA(path, dohURL, fingerprint string) (*localCA, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return nil, err
+	}
 	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0644); err != nil {
 		return nil, err
 	}
-	return &localCA{cert: cert, key: key, der: der, dohURL: dohURL, fingerprint: fingerprint}, nil
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0600); err != nil {
+		return nil, err
+	}
+	log.Printf("local CA created: cert=%s key=%s", path, keyPath)
+	return &localCA{cert: cert, key: key, der: der, dohURL: dohURL, fingerprint: fingerprint, startedAt: time.Now()}, nil
 }
 
 func (ca *localCA) leaf(host string) (*tls.Certificate, error) {
@@ -254,6 +325,27 @@ func parseDNS(resp []byte) (ips []string, ech []byte) {
 
 // ---------------- ECH 上游连接 ----------------
 
+type dialTarget struct {
+	host   string // SNI / 目标域名
+	ip     string // DoH 解析出的真实 IP
+	port   string // 目标端口（如 443）
+	scheme string // "https"（默认，ECH-TLS）|"http"（明文 TCP）
+}
+
+// dialPlain 明文 TCP 到目标（http 目标用）：DoH 解析后直连，不走 TLS/ECH
+func dialPlain(dohURL, domain, port string) (net.Conn, error) {
+	aResp, err := dohQuery(dohURL, domain, 1)
+	if err != nil {
+		return nil, fmt.Errorf("doh A: %w", err)
+	}
+	ips, _ := parseDNS(aResp)
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("no A record for %s", domain)
+	}
+	dialer := &net.Dialer{Timeout: 15 * time.Second}
+	return dialer.Dial("tcp", net.JoinHostPort(ips[0], port))
+}
+
 // utlsID 按指纹名选 uTLS 的浏览器 ClientHello ID
 func utlsID(fingerprint string) (utls.ClientHelloID, bool) {
 	switch strings.ToLower(fingerprint) {
@@ -279,7 +371,12 @@ func utlsForceALPN(exts []utls.TLSExtension, alpn []string) []utls.TLSExtension 
 
 // dialECH 用 DoH 解析真实 IP + ECH 握手，连到目标站。
 // fingerprint 为 "chrome"/"firefox" 时用 uTLS 伪装浏览器 TLS 指纹。
-func dialECH(dohURL, domain, fingerprint string) (net.Conn, bool, error) {
+func dialECH(dohURL string, t dialTarget, fingerprint string) (net.Conn, bool, error) {
+	domain := t.host
+	port := t.port
+	if port == "" {
+		port = "443"
+	}
 	aResp, err := dohQuery(dohURL, domain, 1)
 	if err != nil {
 		return nil, false, fmt.Errorf("doh A: %w", err)
@@ -291,12 +388,14 @@ func dialECH(dohURL, domain, fingerprint string) (net.Conn, bool, error) {
 	ip := ips[0]
 
 	var ech []byte
-	if httpsResp, err := dohQuery(dohURL, domain, 65); err == nil {
-		_, ech = parseDNS(httpsResp)
+	if port == "443" {
+		if httpsResp, err := dohQuery(dohURL, domain, 65); err == nil {
+			_, ech = parseDNS(httpsResp)
+		}
 	}
 
 	dialer := &net.Dialer{Timeout: 15 * time.Second}
-	target := net.JoinHostPort(ip, "443")
+	target := net.JoinHostPort(ip, port)
 
 	if id, ok := utlsID(fingerprint); ok {
 		// uTLS：浏览器 JA3/JA4 指纹 + 真 ECH
@@ -358,8 +457,17 @@ func dialECH(dohURL, domain, fingerprint string) (net.Conn, bool, error) {
 }
 
 // forwardUpstream 把客户端请求用 ECH 转发到目标站，返回原始响应字节
-func forwardUpstream(dohURL, fingerprint, method, host, path string, hdr http.Header, body []byte) ([]byte, error) {
-	conn, accepted, err := dialECH(dohURL, host, fingerprint)
+func forwardUpstream(dohURL, fingerprint, method string, t dialTarget, path string, hdr http.Header, body []byte) ([]byte, error) {
+	host := t.host
+	var conn net.Conn
+	var accepted bool
+	var err error
+	if t.scheme == "http" {
+		// http 目标：明文 TCP（无 TLS/ECH），仍经 DoH 用真实 IP
+		conn, err = dialPlain(dohURL, host, t.port)
+	} else {
+		conn, accepted, err = dialECH(dohURL, t, fingerprint)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +476,7 @@ func forwardUpstream(dohURL, fingerprint, method, host, path string, hdr http.He
 	// uTLS + Chrome parrot 协商出 h2（真实浏览器行为），需要用 HTTP/2 发送请求
 	if uconn, ok := conn.(*utls.UConn); ok {
 		if uconn.ConnectionState().NegotiatedProtocol == "h2" {
-			return forwardHTTP2(uconn, method, host, path, hdr, body, accepted)
+			return forwardHTTP2(uconn, method, host, path, hdr, body, accepted, t.port)
 		}
 	}
 
@@ -431,17 +539,21 @@ func rawQuery(path string) string {
 }
 
 // forwardHTTP2 在已握手的 uTLS 连接上用 HTTP/2 发请求，返回 HTTP/1.1 格式的原始响应
-func forwardHTTP2(uconn *utls.UConn, method, host, path string, hdr http.Header, body []byte, accepted bool) ([]byte, error) {
+func forwardHTTP2(uconn *utls.UConn, method, host, path string, hdr http.Header, body []byte, accepted bool, port string) ([]byte, error) {
 	t := &http2.Transport{
 		DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
 			// 复用已握手的 uTLS 连接（已含 ECH 与浏览器指纹）
 			return uconn, nil
 		},
 	}
+	hostHdr := host
+	if port != "" && port != "443" {
+		hostHdr = net.JoinHostPort(host, port)
+	}
 	req := &http.Request{
 		Method: method,
-		URL:    &url.URL{Scheme: "https", Host: host, Path: pathOnly(path), RawQuery: rawQuery(path)},
-		Host:   host,
+		URL:    &url.URL{Scheme: "https", Host: hostHdr, Path: pathOnly(path), RawQuery: rawQuery(path)},
+		Host:   hostHdr,
 		Header: hdr.Clone(),
 		Proto:  "HTTP/2.0",
 	}
@@ -478,7 +590,55 @@ func forwardHTTP2(uconn *utls.UConn, method, host, path string, hdr http.Header,
 	return []byte(out.String()), nil
 }
 
-// ---------------- MITM 处理 ----------------
+// ---------------- HTTP 处理 ----------------
+
+// servePlain 处理绝对 URI 正向代理（http/https）：由节点完成抓取并返回响应。
+func (ca *localCA) servePlain(w http.ResponseWriter, req *http.Request, target *url.URL) {
+	host := target.Hostname()
+	port := target.Port()
+	if port == "" {
+		if target.Scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	path := target.RequestURI()
+	if path == "" || path == "*" {
+		path = "/"
+	}
+	var body []byte
+	if req.Body != nil {
+		body, _ = io.ReadAll(io.LimitReader(req.Body, 32<<20))
+	}
+	raw, err := forwardUpstream(ca.dohURL, ca.fingerprint, req.Method, dialTarget{host: host, port: port, scheme: target.Scheme}, path, req.Header, body)
+	if err != nil {
+		log.Printf("[proxy] fetch failed %s %s: %v", req.Method, target, err)
+		http.Error(w, "echmitm fetch failed: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	log.Printf("[proxy] %s %s -> %d bytes", req.Method, target, len(raw))
+
+	// 解析上游响应后按 HTTP 语义回写（chunked 解码、Content-Length 重置）。
+	if br, rerr := http.ReadResponse(bufio.NewReader(bytes.NewReader(raw)), req); rerr == nil {
+		defer br.Body.Close()
+		bodyBytes, _ := io.ReadAll(br.Body)
+		for k, vv := range br.Header {
+			for _, v := range vv {
+				w.Header().Add(k, v)
+			}
+		}
+		w.Header().Del("Content-Length")
+		w.Header().Set("X-EchProxy", "1")
+		w.WriteHeader(br.StatusCode)
+		w.Write(bodyBytes)
+		return
+	}
+	// 解析失败时原样透传
+	w.Header().Set("X-EchProxy", "raw")
+	w.WriteHeader(http.StatusOK)
+	w.Write(raw)
+}
 
 func (ca *localCA) serve(conn net.Conn) {
 	defer conn.Close()
@@ -489,18 +649,53 @@ func (ca *localCA) serve(conn net.Conn) {
 		log.Printf("[mitm] read request: %v", err)
 		return
 	}
+
+	// 管理端点
+	if req.Method == http.MethodGet && req.URL.Path == "/healthz" {
+		info := map[string]any{
+			"ok": true, "fingerprint": ca.fingerprint,
+			"uptime_sec": int64(time.Since(ca.startedAt).Seconds()),
+			"doh":        ca.dohURL,
+		}
+		out, _ := json.Marshal(info)
+		fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(out), out)
+		return
+	}
+	if req.Method == http.MethodGet && req.URL.Path == "/ca.pem" {
+		header := "HTTP/1.1 200 OK\r\nContent-Type: application/x-pem-file\r\nContent-Length: " +
+			fmt.Sprint(len(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.der}))) +
+			"\r\nConnection: close\r\n\r\n"
+		conn.Write([]byte(header))
+		conn.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.der}))
+		return
+	}
+
+	// 绝对 URI 正向代理（http/https）：客户端发完整 URL，节点内部抓取并返回
+	if req.URL.IsAbs() && (req.URL.Scheme == "http" || req.URL.Scheme == "https") {
+		// 用 httptest 风格的 ResponseWriter 适配 servePlain
+		ca.servePlain(&plainResponseWriter{conn: conn}, req, req.URL)
+		return
+	}
+
 	if req.Method != "CONNECT" {
 		log.Printf("[mitm] unsupported method %s", req.Method)
 		return
 	}
 	host := req.URL.Hostname()
+	port := req.URL.Port()
 	if host == "" {
 		host = req.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
+		if h, p, err := net.SplitHostPort(host); err == nil {
 			host = h
+			if port == "" {
+				port = p
+			}
 		}
 	}
-	log.Printf("[mitm] CONNECT %s", host)
+	if port == "" {
+		port = "443"
+	}
+	log.Printf("[mitm] CONNECT %s:%s", host, port)
 
 	if _, err := conn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
 		return
@@ -511,6 +706,7 @@ func (ca *localCA) serve(conn net.Conn) {
 		log.Printf("[mitm] mint cert: %v", err)
 		return
 	}
+	// 只有 443 目标的 TLS 终结需要证书；非 443 仍终结以保持代理语义一致（证书按 host 签发）
 	tconn := tls.Server(conn, &tls.Config{
 		Certificates: []tls.Certificate{*leaf},
 		NextProtos:   []string{"http/1.1"},
@@ -535,7 +731,7 @@ func (ca *localCA) serve(conn net.Conn) {
 		if creq.Body != nil {
 			body, _ = io.ReadAll(io.LimitReader(creq.Body, 32<<20))
 		}
-		raw, err := forwardUpstream(ca.dohURL, ca.fingerprint, creq.Method, host, path, creq.Header, body)
+		raw, err := forwardUpstream(ca.dohURL, ca.fingerprint, creq.Method, dialTarget{host: host, port: port}, path, creq.Header, body)
 		if err != nil {
 			log.Printf("[mitm] upstream failed: %v", err)
 			fmt.Fprintf(tconn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -549,13 +745,46 @@ func (ca *localCA) serve(conn net.Conn) {
 	}
 }
 
+// plainResponseWriter 把 http.ResponseWriter 适配到裸 net.Conn（写状态行+头+体）
+type plainResponseWriter struct {
+	conn   net.Conn
+	header http.Header
+	code   int
+}
+
+func (p *plainResponseWriter) Header() http.Header {
+	if p.header == nil {
+		p.header = http.Header{}
+	}
+	return p.header
+}
+
+func (p *plainResponseWriter) WriteHeader(code int) { p.code = code }
+
+func (p *plainResponseWriter) Write(b []byte) (int, error) {
+	if p.code == 0 {
+		p.code = 200
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "HTTP/1.1 %d %s\r\n", p.code, http.StatusText(p.code))
+	for k, vv := range p.header {
+		for _, v := range vv {
+			fmt.Fprintf(&sb, "%s: %s\r\n", k, v)
+		}
+	}
+	sb.WriteString("\r\n")
+	if _, err := p.conn.Write([]byte(sb.String())); err != nil {
+		return 0, err
+	}
+	return p.conn.Write(b)
+}
+
 // Run 启动 ECH 出口节点，阻塞运行
 func Run(cfg Config) error {
-	ca, err := newLocalCA(cfg.CAPath, cfg.DoHURL, cfg.Fingerprint)
+	ca, err := loadOrCreateCA(cfg.CAPath, caKeyPath(cfg), cfg.DoHURL, cfg.Fingerprint)
 	if err != nil {
 		return fmt.Errorf("ca: %w", err)
 	}
-	log.Printf("local CA written to %s", cfg.CAPath)
 
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {

@@ -2,12 +2,14 @@
 //
 // 用法：
 //
-//	echmitm -listen 127.0.0.1:10090 -doh https://edge.1molchuan.top/linuxdo -ca /tmp/echmitm/ca.pem
+//	echmitm -listen 127.0.0.1:10090 -doh https://edge.1molchuan.top/linuxdo -ca /tmp/echmitm/ca.pem -fingerprint chrome
 //
-// 浏览器（moli）使用：
+// 两种代理模式：
+//  1. CONNECT 隧道（浏览器）：moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem <url>
+//  2. 绝对 URI 正向代理（Node/Bun fetch 等）：GET https://host/path → 节点内部抓取并返回
 //
-//	moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem <url>
-//
+// 管理端点：GET /healthz、GET /ca.pem（CA 证书下载）。CA 持久化在 -ca 与 -cakey
+// （默认同目录 ca-key.pem），重启不换 CA。
 // 原理见 docs/ECH-出口节点-moli方案.md
 package main
 
@@ -22,7 +24,8 @@ func main() {
 	cfg := echmitm.DefaultConfig()
 	flag.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "监听地址")
 	flag.StringVar(&cfg.DoHURL, "doh", cfg.DoHURL, "DoH 端点（RFC 8484）")
-	flag.StringVar(&cfg.CAPath, "ca", cfg.CAPath, "本地 CA 证书输出路径（供浏览器 --ca-cert 信任）")
+	flag.StringVar(&cfg.CAPath, "ca", cfg.CAPath, "本地 CA 证书路径（供浏览器 --ca-cert 信任；持久化复用）")
+	flag.StringVar(&cfg.CAKeyPath, "cakey", cfg.CAKeyPath, "本地 CA 私钥路径（默认同目录 ca-key.pem）")
 	flag.StringVar(&cfg.Fingerprint, "fingerprint", cfg.Fingerprint, "上游 TLS 指纹: stdlib | chrome | firefox")
 	flag.Parse()
 

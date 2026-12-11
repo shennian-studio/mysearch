@@ -123,6 +123,8 @@ window.__sc__ = {h:'...', s:function(){
 | 代理 CONNECT 隧道走不通 | moli 走 CONNECT 后自己 TLS → `SSL connect error` | **正向代理做不到**：必须 TLS 终结（MITM）才能插入 ECH |
 | 日志误判 | 以为 pow.js 没转发 | 是日志被 `cut -c` 截断，实际 `resp=3396 bytes` 成功 |
 | 对照站选错 | inetol 走 MITM 失败 | 查 DoH HTTPS 记录：**inetol 无 ech 参数**，priv.au/bing 有 → inetol 只能走 L4 隧道 |
+| http 目标误走 TLS | 绝对 URI 代理 `http://example.com/` 超时（`dial …:80 i/o timeout`） | `forwardUpstream` 必须按 scheme 分流：https 走 ECH-TLS，http 走明文 TCP（`dialPlain`） |
+| curl CONNECT 握手失败 | `tls: bad record MAC` | curl 不信任新生成 CA —— 这是预期；`curl --cacert <ca.pem>` 或浏览器 `--ca-cert` 即可。CA 需持久化复用，否则每次重启都要重新分发 |
 
 ### 4.4 站点是否支持 ECH 的判定方法
 
@@ -380,6 +382,8 @@ echmitm 节点（Go，单静态二进制）
 | uTLS 升 master | 可选 | 等 ECH 增强 PR 合并，解决 `HelloCustom` 长度错问题 + 新档位 |
 | h2 帧指纹 | 已知短板 | 当前用 `x/net/http2`（非 Chrome 的 SETTINGS 指纹）；对严格 h2 帧风控的站仍有暴露面 |
 
+> **2026-12-11 续（正向代理模式补齐）**：节点新增绝对 URI 正向代理模式（http 明文走 DoH 真实 IP，https 走 ECH），`GET /healthz` 与 `GET /ca.pem` 端点，CA 持久化复用。实测：`curl -x http://127.0.0.1:10090 http://example.com/` → 200；`curl --cacert ca.pem -x … https://priv.au/search` → 429（curl 非浏览器，**这证明连通而非失败**）；moli 走 CONNECT → PoW 302 通过，26 条真实结果。
+
 ---
 
 ## 九、相关产出
@@ -425,3 +429,5 @@ moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem \
 10. **上游库有 fork 时先看版本要求**：master 要 Go 1.27，release v1.8.2 只要 Go 1.24 —— 优先用 release，功能已经齐了。
 11. **跨项目复用前先查对方的实际能力**：myrelay 的 `wreq-js` 有完整 Chrome 拟真（BoringSSL），但源码注释显示**只有 GREASE ECH、无真 ECH** —— 能力边界要看源码/注释，不能看宣传。
 12. **分清"层"再比强弱**：uTLS 是 ClientHello 模板层、wreq 是完整 TLS 栈层；"谁更强"取决于比哪一层，以及本场景真正吃哪一层（这里是 JS 层）。
+13. **凭据要持久化**：节点重启若重生成 CA，客户端信任立即失效。CA 证书+私钥必须落盘复用，并提供下载端点（`/ca.pem`）方便分发。
+14. **代理要认两种客户端形态**：浏览器发 CONNECT 建隧道（需 CA 信任）；Node/Bun fetch 发绝对 URI（无需 CA）。两种都要支持，缺一就漏掉一类用户。
