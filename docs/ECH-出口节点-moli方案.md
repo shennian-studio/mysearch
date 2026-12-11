@@ -263,6 +263,45 @@ github.com/refraction-networking/utls v1.8.2
 golang.org/x/net v0.51.0   (http2)
 ```
 
+### 7.6 与 wreq（myrelay 现有指纹库）对比
+
+myrelay（`meilan-phone1:/opt/myrelay`，Bun/TS）用的是 **`wreq-js` 3.3.0** —— Rust `wreq` 的 N-API 绑定，BoringSSL 底座，自带**浏览器 TLS 指纹模拟（JA3/JA4）**。myrelay 另用外部 `curl-ech` 二进制补 ECH（Bun/Node 均无内置 ECH）。
+
+| 对比项 | **wreq-js（myrelay 现有）** | **uTLS（本方案）** | 优势方 |
+|--------|---------------------------|------------------|--------|
+| 浏览器档位新鲜度 | Chrome 到 **138** | Chrome **133**（v1.8.2 release） | wreq（更新 5 个版本） |
+| TLS 指纹精细度 | **BoringSSL 原生** + 完整 Chrome 拟真开关：`alpsProtocols` / `alpsUseNewCodepoint` / `sessionTicket` / `preSharedKey` / `permuteExtensions` / `greaseEnabled` / `enableOcspStapling` / `enableSignedCertTimestamps` / `enableEchGrease` | ClientHello spec 复刻（JA3/JA4 与真浏览器一致），无运行时开关 | wreq |
+| **真 ECH（加密 SNI）** | ❌ **仅 GREASE ECH**（源码注释：*"send a GREASE ECH extension when no supported ECH configuration is available"*，即无真配置时的占位） | ✅ **Go 1.26 标准库真 ECH**（实测 `echAccepted=true`） | **uTLS** |
+| DoH | ❌ 仅 hickory-resolver（传统 DNS） | ✅ 自实现 RFC 8484 | **uTLS** |
+| h2 帧指纹 | ✅ BoringSSL/h2 真实实现 | ❌ `x/net/http2`（SETTINGS 指纹非 Chrome） | wreq |
+| 语言栈 | Rust 核心 + JS 绑定 | 纯 Go | 各有所长 |
+
+**结论**：两者**互补而非替代**。
+- wreq 强在"像 Chrome"（BoringSSL 级拟真、档位更新、h2 帧也像）
+- 本方案强在"能连上"（真 ECH + DoH 是 wreq 完全没有的）
+- myrelay 若要两者兼得：**ECH 由 echmitm 提供**（TLS 终结 + ECH 重发），**指纹由 wreq 负责** —— 但注意技术障碍：ECH 必须在 ClientHello 里，而 ClientHello 由客户端生成；echmitm 终结 TLS 后由节点发起连接，wreq 的指纹优势会随之丢失（除非 echmitm 支持"指纹可插拔"或 wreq 自行实现真 ECH）
+
+### 7.7 纠正：uTLS "不够强"的准确说法
+
+**uTLS 在 TLS/ClientHello 指纹层面够强** —— parrot 是从真实浏览器抓包复刻，JA3/JA4 与真 Chrome 完全一致，不是"近似"。
+
+准确的能力边界：
+
+| 能力 | uTLS | 说明 |
+|------|------|------|
+| ClientHello 字节（JA3/JA4） | ✅ 与真浏览器一致 | 实测 Chrome_133：1781B / 18 扩展（65037=ECH、17613=ALPS、27=padding、45=PSK、35=session_ticket） |
+| ALPS / OCSP / SCT 等运行时开关 | ❌ | 这是 BoringSSL 的运行时能力，uTLS 是静态模板 |
+| h2 层（SETTINGS/窗口/优先级） | ❌ | 与 uTLS 无关，属 `x/net/http2` 的能力边界 |
+| 档位更新 | 落后 5 版 | v1.8.2 = Chrome_133；master 有 Chrome_155 但要 Go 1.27 |
+| ECH 增强（PR #432 等） | 未合并 | master 才含 |
+
+**对本场景的影响评估**：
+- ALPS/OCSP/SCT 等开关**不影响本场景**（对方主要看 JS/行为 + TLS 指纹是否像浏览器）
+- h2 帧指纹是 `x/net/http2` 的短板，不是 uTLS 的；但 Chrome parrot 协商出 h2 恰与真浏览器一致
+- **真正决定成败的是 JS 层**：priv.au 的 PoW 是畸形 HTML 解析探针（`innerHTML` 容错解析），只有真浏览器内核（moli）算得对 —— 实测 moli 算出 `val=290325` 并 POST 换到 captcha_token。**TLS 指纹是加分项，JS 才是及格线。**
+
+**因此不必为"更强指纹"更换 uTLS。** 低成本升级路径：等 uTLS master 的 ECH 增强 PR 合并后升版（获得 Chrome_138/155 + 正确的 ECH inner spec 构建）。
+
 ---
 
 ## 八、相关产出
@@ -306,3 +345,5 @@ moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem \
 8. **协议协商后要打印实际值**：以为 ALPN 设成 http/1.1 了，但 `NegotiatedProtocol` 仍是 h2 —— 打印协商结果，而不是打印自己的配置。
 9. **别跟标准行为硬碰**：改不动 ALPN 时，正确做法是支持 h2（真实 Chrome 也用 h2），而不是强行降级。
 10. **上游库有 fork 时先看版本要求**：master 要 Go 1.27，release v1.8.2 只要 Go 1.24 —— 优先用 release，功能已经齐了。
+11. **跨项目复用前先查对方的实际能力**：myrelay 的 `wreq-js` 有完整 Chrome 拟真（BoringSSL），但源码注释显示**只有 GREASE ECH、无真 ECH** —— 能力边界要看源码/注释，不能看宣传。
+12. **分清"层"再比强弱**：uTLS 是 ClientHello 模板层、wreq 是完整 TLS 栈层；"谁更强"取决于比哪一层，以及本场景真正吃哪一层（这里是 JS 层）。
