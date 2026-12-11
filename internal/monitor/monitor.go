@@ -78,16 +78,20 @@ type MemSample struct {
 	RSSMB  float64 `json:"rss_mb"`
 }
 
-func New(path string, blockMinutes, blockCount int) *Monitor {
+func New(path string, blockMinutes, nBlocks int) *Monitor {
 	m := &Monitor{
 		path: path,
 		blockMs: int64(blockMinutes) * 60 * 1000,
-		blockCount: blockCount,
+		blockCount: nBlocks,
 		maxMemSamples: 120,
 	}
 	if m.blockMs <= 0 { m.blockMs = 10 * 60 * 1000 }
 	if m.blockCount <= 0 { m.blockCount = 20 }
 	m.load()
+	// 文件不存在时 load 直接 return，Providers/Blocks 仍为 nil，首次 Record 必 panic。
+	// 这里统一兜底保证 map 非 nil（注意 blockCount 参数遮蔽了同名类型，用字面量建）。
+	if m.data.Providers == nil { m.data.Providers = map[string]*providerCount{} }
+	if m.data.Blocks == nil { m.data.Blocks = make(map[string]*blockCount) }
 	return m
 }
 
