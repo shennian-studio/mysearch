@@ -10,6 +10,8 @@ package echmitm
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -25,10 +27,14 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	utls "github.com/refraction-networking/utls"
+	"golang.org/x/net/http2"
 )
 
 // Config 出口节点配置
@@ -36,28 +42,35 @@ type Config struct {
 	ListenAddr string // 监听地址，如 127.0.0.1:10090
 	DoHURL     string // DoH 端点（RFC 8484）
 	CAPath     string // 本地 CA 证书输出路径（供浏览器 --ca-cert 信任）
+	// Fingerprint 决定上游 TLS 指纹：
+	//   "stdlib" —— Go 标准库 crypto/tls（默认，零依赖）
+	//   "chrome" —— uTLS + Chrome ClientHello  parrot（JA3/JA4 伪装成浏览器）
+	//   "firefox" —— uTLS + Firefox ClientHello parrot
+	Fingerprint string
 }
 
 // DefaultConfig 返回默认配置
 func DefaultConfig() Config {
 	return Config{
-		ListenAddr: "127.0.0.1:10090",
-		DoHURL:     "https://edge.1molchuan.top/linuxdo",
-		CAPath:     "/tmp/echmitm/ca.pem",
+		ListenAddr:  "127.0.0.1:10090",
+		DoHURL:      "https://edge.1molchuan.top/linuxdo",
+		CAPath:      "/tmp/echmitm/ca.pem",
+		Fingerprint: "stdlib",
 	}
 }
 
 // ---------------- 本地 CA ----------------
 
 type localCA struct {
-	cert   *x509.Certificate
-	key    *ecdsa.PrivateKey
-	der    []byte
-	mu     sync.Mutex
-	dohURL string
+	cert        *x509.Certificate
+	key         *ecdsa.PrivateKey
+	der         []byte
+	mu          sync.Mutex
+	dohURL      string
+	fingerprint string
 }
 
-func newLocalCA(path, dohURL string) (*localCA, error) {
+func newLocalCA(path, dohURL, fingerprint string) (*localCA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -82,7 +95,7 @@ func newLocalCA(path, dohURL string) (*localCA, error) {
 	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0644); err != nil {
 		return nil, err
 	}
-	return &localCA{cert: cert, key: key, der: der, dohURL: dohURL}, nil
+	return &localCA{cert: cert, key: key, der: der, dohURL: dohURL, fingerprint: fingerprint}, nil
 }
 
 func (ca *localCA) leaf(host string) (*tls.Certificate, error) {
@@ -241,8 +254,32 @@ func parseDNS(resp []byte) (ips []string, ech []byte) {
 
 // ---------------- ECH 上游连接 ----------------
 
-// dialECH 用 DoH 解析真实 IP + ECH 握手，连到目标站
-func dialECH(dohURL, domain string) (net.Conn, bool, error) {
+// utlsID 按指纹名选 uTLS 的浏览器 ClientHello ID
+func utlsID(fingerprint string) (utls.ClientHelloID, bool) {
+	switch strings.ToLower(fingerprint) {
+	case "chrome":
+		return utls.HelloChrome_133, true
+	case "firefox":
+		return utls.HelloFirefox_99, true
+	default:
+		var zero utls.ClientHelloID
+		return zero, false
+	}
+}
+
+// utlsForceALPN 把 spec 里的 ALPN 扩展替换为指定列表
+func utlsForceALPN(exts []utls.TLSExtension, alpn []string) []utls.TLSExtension {
+	for i, e := range exts {
+		if _, ok := e.(*utls.ALPNExtension); ok {
+			exts[i] = &utls.ALPNExtension{AlpnProtocols: alpn}
+		}
+	}
+	return exts
+}
+
+// dialECH 用 DoH 解析真实 IP + ECH 握手，连到目标站。
+// fingerprint 为 "chrome"/"firefox" 时用 uTLS 伪装浏览器 TLS 指纹。
+func dialECH(dohURL, domain, fingerprint string) (net.Conn, bool, error) {
 	aResp, err := dohQuery(dohURL, domain, 1)
 	if err != nil {
 		return nil, false, fmt.Errorf("doh A: %w", err)
@@ -258,14 +295,61 @@ func dialECH(dohURL, domain string) (net.Conn, bool, error) {
 		_, ech = parseDNS(httpsResp)
 	}
 
+	dialer := &net.Dialer{Timeout: 15 * time.Second}
+	target := net.JoinHostPort(ip, "443")
+
+	if id, ok := utlsID(fingerprint); ok {
+		// uTLS：浏览器 JA3/JA4 指纹 + 真 ECH
+		cfg := &utls.Config{
+			ServerName:                     domain,
+			InsecureSkipVerify:             true,
+			NextProtos:                     []string{"http/1.1"},
+			EncryptedClientHelloConfigList: ech,
+		}
+		raw, err := dialer.Dial("tcp", target)
+		if err != nil {
+			return nil, false, fmt.Errorf("dial %s(%s): %w", domain, ip, err)
+		}
+		// Chrome/Firefox parrot 默认 ALPN 含 h2，服务器会回 HTTP/2 帧；
+		// 本节点只解析 HTTP/1.1，故把 ALPN 限制为 http/1.1。
+		// 注意：必须用原生 parrot ID（HelloChrome_xxx）而非 HelloCustom，
+		// 否则 uTLS 无法正确计算 ECH outer/inner 长度
+		// （见 uTLS PR #432: build the inner ClientHello of a custom spec from the spec）。
+		// 先取 spec 并改 ALPN，再用 ApplyPreset 装载到 UConn
+		spec, serr := utls.UTLSIdToSpec(id)
+		if serr != nil {
+			raw.Close()
+			return nil, false, fmt.Errorf("utls spec %s: %w", domain, serr)
+		}
+		spec.Extensions = utlsForceALPN(spec.Extensions, []string{"http/1.1"})
+		uconn := utls.UClient(raw, cfg, utls.HelloCustom)
+		if err := uconn.ApplyPreset(&spec); err != nil {
+			raw.Close()
+			return nil, false, fmt.Errorf("apply preset %s: %w", domain, err)
+		}
+		// ApplyPreset 会把 spec 的 ALPN 写回 config（Chrome parrot 默认 h2），
+		// 这里强制回 http/1.1（节点只解析 HTTP/1.1）。
+		cfg.NextProtos = []string{"http/1.1"}
+		uconn.HandshakeState.Hello.AlpnProtocols = []string{"http/1.1"}
+		// ApplyPreset 后把 ClientHelloID 改回原生 ID，避免 ECH outer/inner 长度计算失败
+		uconn.ClientHelloID = id
+		if err := uconn.Handshake(); err != nil {
+			raw.Close()
+			return nil, false, fmt.Errorf("utls handshake %s(%s): %w", domain, ip, err)
+		}
+		cs := uconn.ConnectionState()
+		log.Printf("[utls] %s handshake ok: ECH=%v alpn=%q version=%x", domain, cs.ECHAccepted, cs.NegotiatedProtocol, cs.Version)
+		return uconn, cs.ECHAccepted, nil
+	}
+
+	// Go 标准库
 	cfg := &tls.Config{
 		ServerName:                     domain,
 		InsecureSkipVerify:             true,
 		NextProtos:                     []string{"http/1.1"},
 		EncryptedClientHelloConfigList: ech,
 	}
-	dialer := &net.Dialer{Timeout: 15 * time.Second}
-	conn, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(ip, "443"), cfg)
+	conn, err := tls.DialWithDialer(dialer, "tcp", target, cfg)
 	if err != nil {
 		return nil, false, fmt.Errorf("tls dial %s(%s): %w", domain, ip, err)
 	}
@@ -274,12 +358,19 @@ func dialECH(dohURL, domain string) (net.Conn, bool, error) {
 }
 
 // forwardUpstream 把客户端请求用 ECH 转发到目标站，返回原始响应字节
-func forwardUpstream(dohURL, method, host, path string, hdr http.Header, body []byte) ([]byte, error) {
-	conn, accepted, err := dialECH(dohURL, host)
+func forwardUpstream(dohURL, fingerprint, method, host, path string, hdr http.Header, body []byte) ([]byte, error) {
+	conn, accepted, err := dialECH(dohURL, host, fingerprint)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
+
+	// uTLS + Chrome parrot 协商出 h2（真实浏览器行为），需要用 HTTP/2 发送请求
+	if uconn, ok := conn.(*utls.UConn); ok {
+		if uconn.ConnectionState().NegotiatedProtocol == "h2" {
+			return forwardHTTP2(uconn, method, host, path, hdr, body, accepted)
+		}
+	}
 
 	var req strings.Builder
 	fmt.Fprintf(&req, "%s %s HTTP/1.1\r\n", method, path)
@@ -310,6 +401,9 @@ func forwardUpstream(dohURL, method, host, path string, hdr http.Header, body []
 		return nil, fmt.Errorf("empty upstream response for %s", path)
 	}
 	log.Printf("[upstream] %s %s%s echAccepted=%v resp=%d bytes", method, host, path, accepted, len(raw))
+	if len(raw) < 400 {
+		log.Printf("[upstream raw] %s", strings.ReplaceAll(string(raw), "\r\n", " | "))
+	}
 	if method == "POST" {
 		head := raw
 		if len(head) > 600 {
@@ -318,6 +412,70 @@ func forwardUpstream(dohURL, method, host, path string, hdr http.Header, body []
 		log.Printf("[upstream POST body] %s", strings.ReplaceAll(string(head), "\r\n", " | "))
 	}
 	return raw, nil
+}
+
+// pathOnly 从 path 中取出路径部分（去掉 query）
+func pathOnly(path string) string {
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		return path[:i]
+	}
+	return path
+}
+
+// rawQuery 从 path 中取出 query 部分
+func rawQuery(path string) string {
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		return path[i+1:]
+	}
+	return ""
+}
+
+// forwardHTTP2 在已握手的 uTLS 连接上用 HTTP/2 发请求，返回 HTTP/1.1 格式的原始响应
+func forwardHTTP2(uconn *utls.UConn, method, host, path string, hdr http.Header, body []byte, accepted bool) ([]byte, error) {
+	t := &http2.Transport{
+		DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
+			// 复用已握手的 uTLS 连接（已含 ECH 与浏览器指纹）
+			return uconn, nil
+		},
+	}
+	req := &http.Request{
+		Method: method,
+		URL:    &url.URL{Scheme: "https", Host: host, Path: pathOnly(path), RawQuery: rawQuery(path)},
+		Host:   host,
+		Header: hdr.Clone(),
+		Proto:  "HTTP/2.0",
+	}
+	if req.Header == nil {
+		req.Header = http.Header{}
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36")
+	if len(body) > 0 {
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.ContentLength = int64(len(body))
+	}
+	resp, err := t.RoundTrip(req)
+	if err != nil {
+		return nil, fmt.Errorf("http2 round trip: %w", err)
+	}
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("http2 read body: %w", err)
+	}
+	log.Printf("[upstream h2] %s %s%s echAccepted=%v status=%s resp=%d bytes",
+		method, host, path, accepted, resp.Status, len(respBody))
+
+	// 转成 HTTP/1.1 原始响应，便于下游（moli 侧）按 HTTP/1.1 解析
+	var out strings.Builder
+	fmt.Fprintf(&out, "HTTP/1.1 %s\r\n", resp.Status)
+	for k, vv := range resp.Header {
+		for _, v := range vv {
+			fmt.Fprintf(&out, "%s: %s\r\n", k, v)
+		}
+	}
+	fmt.Fprintf(&out, "Content-Length: %d\r\n", len(respBody))
+	fmt.Fprintf(&out, "Connection: close\r\n\r\n")
+	out.Write(respBody)
+	return []byte(out.String()), nil
 }
 
 // ---------------- MITM 处理 ----------------
@@ -377,7 +535,7 @@ func (ca *localCA) serve(conn net.Conn) {
 		if creq.Body != nil {
 			body, _ = io.ReadAll(io.LimitReader(creq.Body, 32<<20))
 		}
-		raw, err := forwardUpstream(ca.dohURL, creq.Method, host, path, creq.Header, body)
+		raw, err := forwardUpstream(ca.dohURL, ca.fingerprint, creq.Method, host, path, creq.Header, body)
 		if err != nil {
 			log.Printf("[mitm] upstream failed: %v", err)
 			fmt.Fprintf(tconn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -393,7 +551,7 @@ func (ca *localCA) serve(conn net.Conn) {
 
 // Run 启动 ECH 出口节点，阻塞运行
 func Run(cfg Config) error {
-	ca, err := newLocalCA(cfg.CAPath, cfg.DoHURL)
+	ca, err := newLocalCA(cfg.CAPath, cfg.DoHURL, cfg.Fingerprint)
 	if err != nil {
 		return fmt.Errorf("ca: %w", err)
 	}
@@ -403,7 +561,7 @@ func Run(cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	log.Printf("echmitm listening on %s (DoH: %s)", cfg.ListenAddr, cfg.DoHURL)
+	log.Printf("echmitm listening on %s (DoH: %s, fingerprint: %s)", cfg.ListenAddr, cfg.DoHURL, cfg.Fingerprint)
 	for {
 		c, err := ln.Accept()
 		if err != nil {
