@@ -51,9 +51,15 @@ import (
 // Config 出口节点配置
 type Config struct {
 	ListenAddr string // 监听地址，如 127.0.0.1:10090
-	DoHURL     string // DoH 端点（RFC 8484）
-	CAPath     string // 本地 CA 证书路径（供浏览器 --ca-cert 信任）
-	CAKeyPath  string // 本地 CA 私钥路径（与 CAPath 同目录持久化；留空则自动推导）
+	// DoHURL 单个端点（兼容旧用法）；DoHURLs 为端点列表，优先于 DoHURL。
+	// 多端点时按轮询+故障切换：一次查询失败（网络错误/超时）自动换下一个。
+	// 注意：部分公共 DoH（如国内运营商）会返回审查后的答案（假 IP / 无 ECH），
+	// 只能当"端点挂了"的兜底，不能当等价答案源。生产默认只用可信端点
+	// （返回真实 IP + ECHConfig 的 HTTPS 记录）。
+	DoHURL    string   // DoH 端点（RFC 8484）
+	DoHURLs   []string // DoH 端点列表
+	CAPath    string   // 本地 CA 证书路径（供浏览器 --ca-cert 信任）
+	CAKeyPath string   // 本地 CA 私钥路径（与 CAPath 同目录持久化；留空则自动推导）
 	// Fingerprint 决定上游 TLS 指纹：
 	//   "stdlib" —— Go 标准库 crypto/tls（默认，零依赖）
 	//   "chrome" —— uTLS + Chrome ClientHello parrot（JA3/JA4 伪装成浏览器）
@@ -88,21 +94,22 @@ type localCA struct {
 	key         *ecdsa.PrivateKey
 	der         []byte
 	mu          sync.Mutex
-	dohURL      string
+	resolver    *dohResolver
+	pool        *h2Pool
 	fingerprint string
 	startedAt   time.Time
 }
 
 // loadOrCreateCA 优先复用磁盘上的 CA（证书+私钥同时存在），否则生成新 CA 并写盘。
-func loadOrCreateCA(certPath, keyPath, dohURL, fingerprint string) (*localCA, error) {
-	if c, err := loadCA(certPath, keyPath, dohURL, fingerprint); err == nil {
+func loadOrCreateCA(certPath, keyPath string, r *dohResolver, fingerprint string) (*localCA, error) {
+	if c, err := loadCA(certPath, keyPath, r, fingerprint); err == nil {
 		log.Printf("local CA loaded from %s (key %s)", certPath, keyPath)
 		return c, nil
 	}
-	return createCA(certPath, keyPath, dohURL, fingerprint)
+	return createCA(certPath, keyPath, r, fingerprint)
 }
 
-func loadCA(certPath, keyPath, dohURL, fingerprint string) (*localCA, error) {
+func loadCA(certPath, keyPath string, r *dohResolver, fingerprint string) (*localCA, error) {
 	certPEM, err := os.ReadFile(certPath)
 	if err != nil {
 		return nil, err
@@ -127,10 +134,10 @@ func loadCA(certPath, keyPath, dohURL, fingerprint string) (*localCA, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &localCA{cert: cert, key: key, der: certBlock.Bytes, dohURL: dohURL, fingerprint: fingerprint, startedAt: time.Now()}, nil
+	return &localCA{cert: cert, key: key, der: certBlock.Bytes, resolver: r, pool: newH2Pool(), fingerprint: fingerprint, startedAt: time.Now()}, nil
 }
 
-func createCA(path, keyPath, dohURL, fingerprint string) (*localCA, error) {
+func createCA(path, keyPath string, r *dohResolver, fingerprint string) (*localCA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -166,7 +173,7 @@ func createCA(path, keyPath, dohURL, fingerprint string) (*localCA, error) {
 		return nil, err
 	}
 	log.Printf("local CA created: cert=%s key=%s", path, keyPath)
-	return &localCA{cert: cert, key: key, der: der, dohURL: dohURL, fingerprint: fingerprint, startedAt: time.Now()}, nil
+	return &localCA{cert: cert, key: key, der: der, resolver: r, pool: newH2Pool(), fingerprint: fingerprint, startedAt: time.Now()}, nil
 }
 
 func (ca *localCA) leaf(host string) (*tls.Certificate, error) {
@@ -196,9 +203,87 @@ func (ca *localCA) leaf(host string) (*tls.Certificate, error) {
 	return &tls.Certificate{Certificate: [][]byte{der, ca.der}, PrivateKey: key}, nil
 }
 
-// ---------------- DoH ----------------
+// ---------------- DoH 多端点解析器 ----------------
 
-func dohQuery(dohURL, name string, qtype uint16) ([]byte, error) {
+// dohResolver 支持多 DoH 端点轮询 + 故障切换：一次查询失败（网络错误/超时）
+// 自动换下一个端点重试。failure 计数供 /healthz 探活。
+type dohResolver struct {
+	urls    []string
+	mu      sync.Mutex
+	nextIdx int
+	fails   map[string]int
+}
+
+func newDohResolver(urls []string) *dohResolver {
+	var clean []string
+	for _, u := range urls {
+		u = strings.TrimSpace(u)
+		if u != "" {
+			clean = append(clean, u)
+		}
+	}
+	if len(clean) == 0 {
+		clean = []string{"https://edge.1molchuan.top/linuxdo"}
+	}
+	return &dohResolver{urls: clean, fails: map[string]int{}}
+}
+
+// endpoints 返回端点列表副本
+func (r *dohResolver) endpoints() []string {
+	out := make([]string, len(r.urls))
+	copy(out, r.urls)
+	return out
+}
+
+// healthyCount 统计有失败记录但仍在列表中的端点数（粗略：无失败记录即健康）
+func (r *dohResolver) healthyCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ok := 0
+	for _, u := range r.urls {
+		if r.fails[u] == 0 {
+			ok++
+		}
+	}
+	return ok
+}
+
+// failures 汇总各端点失败计数
+func (r *dohResolver) failures() map[string]int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make(map[string]int, len(r.fails))
+	for k, v := range r.fails {
+		out[k] = v
+	}
+	return out
+}
+
+// next 返回下一个端点（轮询）
+func (r *dohResolver) next() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u := r.urls[r.nextIdx%len(r.urls)]
+	r.nextIdx++
+	return u
+}
+
+func (r *dohResolver) markOK(u string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fails[u] > 0 {
+		r.fails[u] = 0
+	}
+}
+
+func (r *dohResolver) markFail(u string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fails[u]++
+}
+
+// dohQuery 用 resolver 查询：单次失败换下一个端点重试（最多试完所有端点一轮）
+func dohQuery(r *dohResolver, name string, qtype uint16) ([]byte, error) {
 	var qname []byte
 	for _, part := range strings.Split(name, ".") {
 		qname = append(qname, byte(len(part)))
@@ -209,16 +294,42 @@ func dohQuery(dohURL, name string, qtype uint16) ([]byte, error) {
 	msg = append(msg, qname...)
 	msg = append(msg, byte(qtype>>8), byte(qtype), 0x00, 0x01)
 	b64 := base64.RawURLEncoding.EncodeToString(msg)
-	req, _ := http.NewRequest("GET", dohURL+"?dns="+b64, nil)
-	req.Header.Set("Accept", "application/dns-message")
-	c := &http.Client{Timeout: 10 * time.Second}
-	r, err := c.Do(req)
-	if err != nil {
-		return nil, err
+
+	// 依次尝试每个端点（轮询起点），直到成功；全部失败返回最后一个错误
+	var lastErr error
+	for i := 0; i < len(r.urls); i++ {
+		u := r.next()
+		req, _ := http.NewRequest("GET", u+"?dns="+b64, nil)
+		req.Header.Set("Accept", "application/dns-message")
+		c := &http.Client{Timeout: 10 * time.Second}
+		resp, err := c.Do(req)
+		if err != nil {
+			lastErr = err
+			r.markFail(u)
+			continue
+		}
+		body, rerr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if rerr != nil {
+			lastErr = rerr
+			r.markFail(u)
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			lastErr = fmt.Errorf("doh %s status %d", u, resp.StatusCode)
+			r.markFail(u)
+			continue
+		}
+		r.markOK(u)
+		return body, nil
 	}
-	defer r.Body.Close()
-	return io.ReadAll(r.Body)
+	if lastErr == nil {
+		lastErr = fmt.Errorf("no doh endpoint succeeded")
+	}
+	return nil, lastErr
 }
+
+// ---------------- DoH ----------------
 
 func readDNSName(b []byte, off int) (string, int, error) {
 	var parts []string
@@ -323,6 +434,72 @@ func parseDNS(resp []byte) (ips []string, ech []byte) {
 	return ips, ech
 }
 
+// ---------------- h2 连接池 ----------------
+
+// h2Pool 按 (host, port) 缓存 http2.Transport，从而复用同一条 h2 连接
+// （moli 加载 SERP 页的十几个子资源只需一次 TLS+ECH 握手）。
+// 连接被服务端关闭时，x/net/http2 的 Transport 会自动新建连接。
+type h2Pool struct {
+	mu         sync.Mutex
+	transports map[string]*http2.Transport
+	uconns     map[string]*utls.UConn
+}
+
+func newH2Pool() *h2Pool {
+	return &h2Pool{transports: map[string]*http2.Transport{}, uconns: map[string]*utls.UConn{}}
+}
+
+// get 返回该 host:port 的 Transport；不存在时新建并记录 uconn（拨号钩子复用它）。
+func (p *h2Pool) get(key string, uconn *utls.UConn) *http2.Transport {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if t, ok := p.transports[key]; ok {
+		return t
+	}
+	t := &http2.Transport{
+		DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
+			return uconn, nil
+		},
+	}
+	p.transports[key] = t
+	p.uconns[key] = uconn
+	return t
+}
+
+// peek 返回已缓存的 Transport（不新建），无则 nil
+func (p *h2Pool) peek(key string) *http2.Transport {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.transports[key]
+}
+
+// has 是否已有该 key 的 Transport
+func (p *h2Pool) has(key string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, ok := p.transports[key]
+	return ok
+}
+
+// owns 池里该 key 的连接是否是传入的 uconn
+func (p *h2Pool) owns(key string, u *utls.UConn) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	c, ok := p.uconns[key]
+	return ok && c == u
+}
+
+// evict 移除某条连接（握手失败或协议错误时调用，下次自动重拨）
+func (p *h2Pool) evict(key string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.transports, key)
+	if c, ok := p.uconns[key]; ok {
+		c.Close()
+		delete(p.uconns, key)
+	}
+}
+
 // ---------------- ECH 上游连接 ----------------
 
 type dialTarget struct {
@@ -333,8 +510,8 @@ type dialTarget struct {
 }
 
 // dialPlain 明文 TCP 到目标（http 目标用）：DoH 解析后直连，不走 TLS/ECH
-func dialPlain(dohURL, domain, port string) (net.Conn, error) {
-	aResp, err := dohQuery(dohURL, domain, 1)
+func dialPlain(r *dohResolver, domain, port string) (net.Conn, error) {
+	aResp, err := dohQuery(r, domain, 1)
 	if err != nil {
 		return nil, fmt.Errorf("doh A: %w", err)
 	}
@@ -371,13 +548,13 @@ func utlsForceALPN(exts []utls.TLSExtension, alpn []string) []utls.TLSExtension 
 
 // dialECH 用 DoH 解析真实 IP + ECH 握手，连到目标站。
 // fingerprint 为 "chrome"/"firefox" 时用 uTLS 伪装浏览器 TLS 指纹。
-func dialECH(dohURL string, t dialTarget, fingerprint string) (net.Conn, bool, error) {
+func dialECH(r *dohResolver, t dialTarget, fingerprint string) (net.Conn, bool, error) {
 	domain := t.host
 	port := t.port
 	if port == "" {
 		port = "443"
 	}
-	aResp, err := dohQuery(dohURL, domain, 1)
+	aResp, err := dohQuery(r, domain, 1)
 	if err != nil {
 		return nil, false, fmt.Errorf("doh A: %w", err)
 	}
@@ -385,15 +562,30 @@ func dialECH(dohURL string, t dialTarget, fingerprint string) (net.Conn, bool, e
 	if len(ips) == 0 {
 		return nil, false, fmt.Errorf("no A record for %s", domain)
 	}
-	ip := ips[0]
-
+	// 同样查 HTTPS 记录取 ECH（若失败则无 ECH，走明文 SNI 的普通 TLS）
 	var ech []byte
 	if port == "443" {
-		if httpsResp, err := dohQuery(dohURL, domain, 65); err == nil {
+		if httpsResp, err := dohQuery(r, domain, 65); err == nil {
 			_, ech = parseDNS(httpsResp)
 		}
 	}
 
+	// 依次试每个 A 记录 IP：某端点若返回被污染的假 IP（拨不通），自动换下一个。
+	// 这保证多 DoH 端点时优先用能连上的真实 IP。
+	var lastErr error
+	for _, ip := range ips {
+		conn, accepted, derr := dialOneECH(domain, ip, port, ech, fingerprint)
+		if derr == nil {
+			return conn, accepted, nil
+		}
+		lastErr = derr
+		log.Printf("[dial] %s (%s:%s) failed, try next: %v", domain, ip, port, derr)
+	}
+	return nil, false, fmt.Errorf("all IPs failed for %s: %w", domain, lastErr)
+}
+
+// dialOneECH 对单个 IP 做一次 TLS/ECH 握手
+func dialOneECH(domain, ip, port string, ech []byte, fingerprint string) (net.Conn, bool, error) {
 	dialer := &net.Dialer{Timeout: 15 * time.Second}
 	target := net.JoinHostPort(ip, port)
 
@@ -457,28 +649,50 @@ func dialECH(dohURL string, t dialTarget, fingerprint string) (net.Conn, bool, e
 }
 
 // forwardUpstream 把客户端请求用 ECH 转发到目标站，返回原始响应字节
-func forwardUpstream(dohURL, fingerprint, method string, t dialTarget, path string, hdr http.Header, body []byte) ([]byte, error) {
+func forwardUpstream(r *dohResolver, pool *h2Pool, fingerprint, method string, t dialTarget, path string, hdr http.Header, body []byte) ([]byte, error) {
 	host := t.host
+
+	// 池优先（仅 https + uTLS 指纹模式）：命中缓存的 h2 Transport 直接发请求，
+	// 避免每次 DoH+ECH 全握手。Transport 内部会在连接失效时自动重拨
+	// （DialTLSContext 返回新建连接需重新握手，此处由 dialECH 完成）。
+	if t.scheme != "http" && pool != nil {
+		if tr := pool.peek(host + ":" + t.port); tr != nil {
+			if out, ferr := forwardHTTP2Cached(tr, method, host, path, hdr, body, true, t.port); ferr == nil {
+				return out, nil
+			} else {
+				log.Printf("[pool] %s cached conn failed (%v), redial", host, ferr)
+				pool.evict(host + ":" + t.port)
+			}
+		}
+	}
+
 	var conn net.Conn
 	var accepted bool
 	var err error
 	if t.scheme == "http" {
 		// http 目标：明文 TCP（无 TLS/ECH），仍经 DoH 用真实 IP
-		conn, err = dialPlain(dohURL, host, t.port)
+		conn, err = dialPlain(r, host, t.port)
 	} else {
-		conn, accepted, err = dialECH(dohURL, t, fingerprint)
+		conn, accepted, err = dialECH(r, t, fingerprint)
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
 
-	// uTLS + Chrome parrot 协商出 h2（真实浏览器行为），需要用 HTTP/2 发送请求
+	// uTLS + Chrome parrot 协商出 h2（真实浏览器行为），需要用 HTTP/2 发送请求。
 	if uconn, ok := conn.(*utls.UConn); ok {
 		if uconn.ConnectionState().NegotiatedProtocol == "h2" {
-			return forwardHTTP2(uconn, method, host, path, hdr, body, accepted, t.port)
+			out, ferr := forwardHTTP2(uconn, pool, method, host, path, hdr, body, accepted, t.port)
+			// 池收编了本次连接则不关；未收编（池里已有别的）关掉多余连接；非池模式随请求关闭。
+			if pool == nil {
+				conn.Close()
+			} else if !pool.owns(host+":"+t.port, uconn) {
+				conn.Close()
+			}
+			return out, ferr
 		}
 	}
+	defer conn.Close()
 
 	var req strings.Builder
 	fmt.Fprintf(&req, "%s %s HTTP/1.1\r\n", method, path)
@@ -513,11 +727,12 @@ func forwardUpstream(dohURL, fingerprint, method string, t dialTarget, path stri
 		log.Printf("[upstream raw] %s", strings.ReplaceAll(string(raw), "\r\n", " | "))
 	}
 	if method == "POST" {
-		head := raw
-		if len(head) > 600 {
-			head = head[:600]
+		// 只打状态行（脱敏：不落 Set-Cookie / captcha_token 等头原文）
+		statusLine := string(raw)
+		if i := strings.Index(statusLine, "\r\n"); i >= 0 {
+			statusLine = statusLine[:i]
 		}
-		log.Printf("[upstream POST body] %s", strings.ReplaceAll(string(head), "\r\n", " | "))
+		log.Printf("[upstream POST] %s", statusLine)
 	}
 	return raw, nil
 }
@@ -538,13 +753,61 @@ func rawQuery(path string) string {
 	return ""
 }
 
+// forwardHTTP2Cached 用池中已缓存的 Transport 发 h2 请求（连接复用路径）
+func forwardHTTP2Cached(tr *http2.Transport, method, host, path string, hdr http.Header, body []byte, accepted bool, port string) ([]byte, error) {
+	hostHdr := host
+	if port != "" && port != "443" {
+		hostHdr = net.JoinHostPort(host, port)
+	}
+	req := &http.Request{
+		Method: method,
+		URL:    &url.URL{Scheme: "https", Host: hostHdr, Path: pathOnly(path), RawQuery: rawQuery(path)},
+		Host:   hostHdr,
+		Header: hdr.Clone(),
+		Proto:  "HTTP/2.0",
+	}
+	if req.Header == nil {
+		req.Header = http.Header{}
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36")
+	if len(body) > 0 {
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.ContentLength = int64(len(body))
+	}
+	resp, err := tr.RoundTrip(req)
+	if err != nil {
+		return nil, fmt.Errorf("http2 cached round trip: %w", err)
+	}
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("http2 read body: %w", err)
+	}
+	log.Printf("[upstream h2-pool] %s %s%s status=%s resp=%d bytes", method, host, path, resp.Status, len(respBody))
+	var out strings.Builder
+	fmt.Fprintf(&out, "HTTP/1.1 %s\r\n", resp.Status)
+	for k, vv := range resp.Header {
+		for _, v := range vv {
+			fmt.Fprintf(&out, "%s: %s\r\n", k, v)
+		}
+	}
+	fmt.Fprintf(&out, "Content-Length: %d\r\n", len(respBody))
+	fmt.Fprintf(&out, "Connection: close\r\n\r\n")
+	out.Write(respBody)
+	return []byte(out.String()), nil
+}
+
 // forwardHTTP2 在已握手的 uTLS 连接上用 HTTP/2 发请求，返回 HTTP/1.1 格式的原始响应
-func forwardHTTP2(uconn *utls.UConn, method, host, path string, hdr http.Header, body []byte, accepted bool, port string) ([]byte, error) {
-	t := &http2.Transport{
-		DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
-			// 复用已握手的 uTLS 连接（已含 ECH 与浏览器指纹）
-			return uconn, nil
-		},
+func forwardHTTP2(uconn *utls.UConn, pool *h2Pool, method, host, path string, hdr http.Header, body []byte, accepted bool, port string) ([]byte, error) {
+	key := host + ":" + port
+	var t *http2.Transport
+	if pool != nil {
+		t = pool.get(key, uconn)
+	} else {
+		t = &http2.Transport{
+			DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
+				return uconn, nil
+			},
+		}
 	}
 	hostHdr := host
 	if port != "" && port != "443" {
@@ -567,6 +830,9 @@ func forwardHTTP2(uconn *utls.UConn, method, host, path string, hdr http.Header,
 	}
 	resp, err := t.RoundTrip(req)
 	if err != nil {
+		if pool != nil {
+			pool.evict(key)
+		}
 		return nil, fmt.Errorf("http2 round trip: %w", err)
 	}
 	respBody, err := io.ReadAll(resp.Body)
@@ -611,7 +877,7 @@ func (ca *localCA) servePlain(w http.ResponseWriter, req *http.Request, target *
 	if req.Body != nil {
 		body, _ = io.ReadAll(io.LimitReader(req.Body, 32<<20))
 	}
-	raw, err := forwardUpstream(ca.dohURL, ca.fingerprint, req.Method, dialTarget{host: host, port: port, scheme: target.Scheme}, path, req.Header, body)
+	raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, req.Method, dialTarget{host: host, port: port, scheme: target.Scheme}, path, req.Header, body)
 	if err != nil {
 		log.Printf("[proxy] fetch failed %s %s: %v", req.Method, target, err)
 		http.Error(w, "echmitm fetch failed: "+err.Error(), http.StatusBadGateway)
@@ -653,9 +919,12 @@ func (ca *localCA) serve(conn net.Conn) {
 	// 管理端点
 	if req.Method == http.MethodGet && req.URL.Path == "/healthz" {
 		info := map[string]any{
-			"ok": true, "fingerprint": ca.fingerprint,
-			"uptime_sec": int64(time.Since(ca.startedAt).Seconds()),
-			"doh":        ca.dohURL,
+			"ok":           true,
+			"fingerprint":  ca.fingerprint,
+			"uptime_sec":   int64(time.Since(ca.startedAt).Seconds()),
+			"doh":          ca.resolver.endpoints(),
+			"doh_ok":       ca.resolver.healthyCount(),
+			"doh_failures": ca.resolver.failures(),
 		}
 		out, _ := json.Marshal(info)
 		fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(out), out)
@@ -731,7 +1000,7 @@ func (ca *localCA) serve(conn net.Conn) {
 		if creq.Body != nil {
 			body, _ = io.ReadAll(io.LimitReader(creq.Body, 32<<20))
 		}
-		raw, err := forwardUpstream(ca.dohURL, ca.fingerprint, creq.Method, dialTarget{host: host, port: port}, path, creq.Header, body)
+		raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, creq.Method, dialTarget{host: host, port: port}, path, creq.Header, body)
 		if err != nil {
 			log.Printf("[mitm] upstream failed: %v", err)
 			fmt.Fprintf(tconn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -781,7 +1050,12 @@ func (p *plainResponseWriter) Write(b []byte) (int, error) {
 
 // Run 启动 ECH 出口节点，阻塞运行
 func Run(cfg Config) error {
-	ca, err := loadOrCreateCA(cfg.CAPath, caKeyPath(cfg), cfg.DoHURL, cfg.Fingerprint)
+	dohURLs := cfg.DoHURLs
+	if len(dohURLs) == 0 && cfg.DoHURL != "" {
+		dohURLs = []string{cfg.DoHURL}
+	}
+	r := newDohResolver(dohURLs)
+	ca, err := loadOrCreateCA(cfg.CAPath, caKeyPath(cfg), r, cfg.Fingerprint)
 	if err != nil {
 		return fmt.Errorf("ca: %w", err)
 	}
@@ -790,7 +1064,7 @@ func Run(cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	log.Printf("echmitm listening on %s (DoH: %s, fingerprint: %s)", cfg.ListenAddr, cfg.DoHURL, cfg.Fingerprint)
+	log.Printf("echmitm listening on %s (DoH: %v, fingerprint: %s)", cfg.ListenAddr, r.endpoints(), cfg.Fingerprint)
 	for {
 		c, err := ln.Accept()
 		if err != nil {

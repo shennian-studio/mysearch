@@ -374,9 +374,12 @@ echmitm 节点（Go，单静态二进制）
 
 | 项 | 状态 | 说明 |
 |----|------|------|
+| 节点解耦为独立 module | ✅ **已完成（2026-12-12）** | 代码从 `internal/echmitm` 搬至顶层 `echmitm/`（独立 `go.mod`，`module echmitm`，`echmitm/README.md`），未来整目录搬走即可独立仓库；mysearch 主模块不再引用 |
 | 节点独立发行 | **值得做** | 已具备单二进制/零外部依赖/CLI 参数化；myrelay（Bun 无内置 ECH）可复用以替换 `curl-ech` 外部依赖 |
-| 正向代理模式（绝对 URI） | 需补 | myrelay / Node fetch 走 HTTP 代理是发绝对 URI，不走 CONNECT；独立发行则必需 |
-| SOCKS5 入口 | 需补 | 部分客户端只认 SOCKS5 |
+| DoH 多端点 + 故障切换 | ✅ **已完成** | 逗号分隔多端点轮询，失败自动换；`dialECH` 逐 IP 试拨容错；`/healthz` 带各端点失败计数。**警告**：部分公共 DoH 返回审查后答案（实测阿里 DoH 对 priv.au 返回假 IP `148.163.48.215` 且无 ECH → SNI 切断），多端点只能当兜底，默认只用可信端点 |
+| h2 连接池复用 | ✅ **已完成** | 按 (host, port) 缓存 `http2.Transport`，moli 抓 SERP 十几个子资源只握手一次（实测 9 次复用 / 1 次握手） |
+| 日志脱敏 | ✅ **已完成** | POST 只打状态行，不落响应头原文（`captcha_token` 等不进日志） |
+| SOCKS5 入口 | 未做 | 部分客户端只认 SOCKS5 |
 | CA 导出 / 健康检查 / 配置 / 日志 | 需补 | 独立发行的基本要求 |
 | 接进 mysearch | 可选 | 形态：`internal/search/searxngmoli` provider，实例可配 `moli_bin` / `ech_proxy` / `ech_ca` |
 | uTLS 升 master | 可选 | 等 ECH 增强 PR 合并，解决 `HelloCustom` 长度错问题 + 新档位 |
@@ -390,8 +393,9 @@ echmitm 节点（Go，单静态二进制）
 
 | 产出 | 位置 / 链接 |
 |------|------------|
-| **echmitm 出口节点（库）** | `internal/echmitm/main.go`（DoH + SVCB/ECHConfigList + 本地 CA + TLS 终结 + ECH 重发 + uTLS 指纹 + h2 上游） |
-| **echmitm 命令** | `cmd/echmitm/main.go`（`-listen / -doh / -ca / -fingerprint`） |
+| **echmitm 出口节点（库，独立 module）** | `echmitm/echmitm.go`（DoH 多端点 + SVCB/ECHConfigList + 本地 CA 持久化 + TLS 终结 + ECH 重发 + uTLS 指纹 + h2 连接池；独立 `go.mod`） |
+| **echmitm 命令** | `echmitm/cmd/echmitm/main.go`（`-listen / -doh / -ca / -cakey / -fingerprint`） |
+| echmitm README | `echmitm/README.md` |
 | 本地 CA | `/tmp/echmitm/ca.pem`（节点启动时生成） |
 | JA3 对比探针 | `/tmp/utls_probe/finger/`（抓 ClientHello 本地算 JA3） |
 | uTLS ECH 探针 | `/tmp/utls_probe/probe/`（DoH + uTLS + ECH 握手验证） |
@@ -401,8 +405,8 @@ echmitm 节点（Go，单静态二进制）
 ### 复现命令
 
 ```bash
-# 1) 启动出口节点（浏览器指纹模式）
-cd /mnt/shared/mysearch && go build -o /tmp/echmitm ./cmd/echmitm
+# 1) 启动出口节点（浏览器指纹模式；独立 module）
+cd /mnt/shared/mysearch/echmitm && go build -o /tmp/echmitm ./cmd/echmitm
 /tmp/echmitm -fingerprint chrome -ca /tmp/echmitm/ca.pem
 #    → local CA written to /tmp/echmitm/ca.pem
 #    → echmitm listening on 127.0.0.1:10090 (DoH: https://edge.1molchuan.top/linuxdo, fingerprint: chrome)

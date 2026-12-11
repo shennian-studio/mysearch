@@ -1,6 +1,6 @@
 // Command echmitm 启动 ECH 出口节点：TLS 终结 + DoH 解析 + ECH 重发。
 //
-// 用法：
+// 用法:
 //
 //	echmitm -listen 127.0.0.1:10090 -doh https://edge.1molchuan.top/linuxdo -ca /tmp/echmitm/ca.pem -fingerprint chrome
 //
@@ -10,24 +10,44 @@
 //
 // 管理端点：GET /healthz、GET /ca.pem（CA 证书下载）。CA 持久化在 -ca 与 -cakey
 // （默认同目录 ca-key.pem），重启不换 CA。
-// 原理见 docs/ECH-出口节点-moli方案.md
+// 原理见仓库 docs/ECH-出口节点-moli方案.md
 package main
 
 import (
 	"flag"
 	"log"
+	"strings"
 
-	"mysearch/internal/echmitm"
+	"echmitm"
 )
+
+type dohList []string
+
+func (d *dohList) String() string { return strings.Join(*d, ",") }
+
+func (d *dohList) Set(v string) error {
+	for _, s := range strings.Split(v, ",") {
+		s = strings.TrimSpace(s)
+		if s != "" {
+			*d = append(*d, s)
+		}
+	}
+	return nil
+}
 
 func main() {
 	cfg := echmitm.DefaultConfig()
+	var doh dohList
 	flag.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "监听地址")
-	flag.StringVar(&cfg.DoHURL, "doh", cfg.DoHURL, "DoH 端点（RFC 8484）")
+	flag.Var(&doh, "doh", "DoH 端点（RFC 8484），可逗号分隔多个，逗号轮询/故障切换")
 	flag.StringVar(&cfg.CAPath, "ca", cfg.CAPath, "本地 CA 证书路径（供浏览器 --ca-cert 信任；持久化复用）")
 	flag.StringVar(&cfg.CAKeyPath, "cakey", cfg.CAKeyPath, "本地 CA 私钥路径（默认同目录 ca-key.pem）")
 	flag.StringVar(&cfg.Fingerprint, "fingerprint", cfg.Fingerprint, "上游 TLS 指纹: stdlib | chrome | firefox")
 	flag.Parse()
+
+	if len(doh) > 0 {
+		cfg.DoHURLs = doh
+	}
 
 	log.Fatal(echmitm.Run(cfg))
 }
