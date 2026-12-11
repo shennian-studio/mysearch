@@ -37,10 +37,10 @@ type Opts struct {
 	Wait    time.Duration // 页面等待（domcontentloaded）
 	Timeout time.Duration // 整体超时兜底
 	// Proxy 代理 URL（如 http://127.0.0.1:10090），传给 --http-proxy；空则不走代理直连。
-	// 境外被封站可走 echmitm 出口节点（DoH + ECH）。
+	// 境外被封站可走 echproxy 出口节点（DoH + ECH）。
 	Proxy string
 	// CACert 本地 CA 路径，传给 --ca-cert；空则用系统信任根。
-	// 与 Proxy 连用时，moli 会信任 echmitm 的本地 CA（TLS 终结）。
+	// 与 Proxy 连用时，moli 会信任 echproxy 的本地 CA（TLS 终结）。
 	CACert string
 	// WaitScript / WaitSelector 等待条件（priv.au PoW 等需等 JS 跑完才出结果）
 	WaitScript   string

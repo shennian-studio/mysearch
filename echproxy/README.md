@@ -1,4 +1,4 @@
-# echmitm
+# echproxy
 
 ECH 出口节点：TLS 终结代理 + DoH 解析 + ECH 重发。
 
@@ -10,7 +10,7 @@ ECH 出口节点：TLS 终结代理 + DoH 解析 + ECH 重发。
 客户端 (moli / Node fetch)
   │  CONNECT 隧道 或 绝对 URI
   ▼
-echmitm (Go 代理节点)
+echproxy (Go 代理节点)
   ├─ (CONNECT 模式) 用本地 CA 终结客户端 TLS → 解出 HTTP 请求
   ├─ DoH (RFC 8484) → 真实 IP（绕 DNS 污染）
   ├─ DoH HTTPS 记录 (type 65, key=5) → ECHConfigList
@@ -28,13 +28,13 @@ echmitm (Go 代理节点)
 ## 用法
 
 ```bash
-go build -o echmitm ./cmd/echmitm
+go build -o echproxy ./cmd/echproxy
 
 # 启动（Chrome 指纹为例）
-./echmitm -listen 127.0.0.1:10090 -fingerprint chrome -ca /tmp/echmitm/ca.pem
+./echproxy -listen 127.0.0.1:10090 -fingerprint chrome -ca /tmp/echproxy/ca.pem
 
 # 浏览器 (moli)
-moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem <url>
+moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echproxy/ca.pem <url>
 
 # 普通客户端（绝对 URI，无需 CA）
 curl -x http://127.0.0.1:10090 https://example.com/
@@ -46,7 +46,7 @@ curl -x http://127.0.0.1:10090 https://example.com/
 |------|------|------|
 | `-listen` | `127.0.0.1:10090` | 监听地址 |
 | `-doh` | `https://edge.1molchuan.top/linuxdo` | DoH 端点，可逗号分隔多个（故障切换） |
-| `-ca` | `/tmp/echmitm/ca.pem` | 本地 CA 证书路径（持久化复用） |
+| `-ca` | `/tmp/echproxy/ca.pem` | 本地 CA 证书路径（持久化复用） |
 | `-cakey` | 同目录 `ca-key.pem` | CA 私钥路径 |
 | `-fingerprint` | `stdlib` | 上游 TLS 指纹：`stdlib` / `chrome` / `firefox` |
 
@@ -60,12 +60,12 @@ curl -x http://127.0.0.1:10090 https://example.com/
 ## Go 库用法
 
 ```go
-import "echmitm" // 独立 module，整目录搬走即可独立仓库
+import "echproxy" // 独立 module，整目录搬走即可独立仓库
 
-cfg := echmitm.DefaultConfig()
+cfg := echproxy.DefaultConfig()
 cfg.Fingerprint = "chrome"
 cfg.DoHURLs = []string{"https://edge.1molchuan.top/linuxdo"}
-err := echmitm.Run(cfg) // 阻塞运行
+err := echproxy.Run(cfg) // 阻塞运行
 ```
 
 ## 已知局限

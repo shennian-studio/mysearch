@@ -1,4 +1,4 @@
-// echmitm — ECH 出口节点（TLS 终结 + 本地 CA + ECH 重发）
+// echproxy — ECH 出口节点（TLS 终结 + 本地 CA + ECH 重发）
 //
 // 两种代理模式：
 //  1. CONNECT 隧道：浏览器（moli）→ CONNECT host:443 → 本节点终结 TLS（本地 CA 签发
@@ -15,7 +15,7 @@
 //
 // CA 持久化：若 cfg.CAPath 与 cfg.CAKeyPath 同目录已有一对 CA，则复用（重启不换 CA，
 // 客户端无需重新信任）。
-package echmitm
+package echproxy
 
 import (
 	"bufio"
@@ -80,7 +80,7 @@ func DefaultConfig() Config {
 	return Config{
 		ListenAddr:    "127.0.0.1:10090",
 		DoHURL:        "https://edge.1molchuan.top/linuxdo",
-		CAPath:        "/tmp/echmitm/ca.pem",
+		CAPath:        "/tmp/echproxy/ca.pem",
 		CAKeyPath:     "",
 		Fingerprint:   "stdlib",
 		SocksListen:   "",
@@ -165,7 +165,7 @@ func createCA(path, keyPath string, r *dohResolver, fingerprint string, echFallb
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "echmitm local CA"},
+		Subject:               pkix.Name{CommonName: "echproxy local CA"},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(90 * 24 * time.Hour),
 		IsCA:                  true,
@@ -930,7 +930,7 @@ func (ca *localCA) servePlain(w http.ResponseWriter, req *http.Request, target *
 	raw, err := forwardUpstream(ca.resolver, ca.pool, ca.fingerprint, ca.echFallback, req.Method, dialTarget{host: host, port: port, scheme: target.Scheme}, path, req.Header, body)
 	if err != nil {
 		log.Printf("[proxy] fetch failed %s %s: %v", req.Method, target, err)
-		http.Error(w, "echmitm fetch failed: "+err.Error(), http.StatusBadGateway)
+		http.Error(w, "echproxy fetch failed: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 	log.Printf("[proxy] %s %s -> %d bytes", req.Method, target, len(raw))
@@ -1294,14 +1294,14 @@ func Run(cfg Config) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	// SOCKS5 同端口复用同一 Listener（靠 serve 首字节分流），SocksListen 非空才单独开
-	log.Printf("echmitm listening on %s (DoH: %v, fingerprint: %s, maxConcurrent=%d, echFallback=%v, socks=%q)",
+	log.Printf("echproxy listening on %s (DoH: %v, fingerprint: %s, maxConcurrent=%d, echFallback=%v, socks=%q)",
 		cfg.ListenAddr, r.endpoints(), cfg.Fingerprint, cfg.MaxConcurrent, cfg.ECHFallback, cfg.SocksListen)
 	if cfg.SocksListen != "" {
 		sln, serr := net.Listen("tcp", cfg.SocksListen)
 		if serr != nil {
 			return fmt.Errorf("socks listen: %w", serr)
 		}
-		log.Printf("echmitm socks5 listening on %s", cfg.SocksListen)
+		log.Printf("echproxy socks5 listening on %s", cfg.SocksListen)
 		go func() {
 			for {
 				c, err := sln.Accept()

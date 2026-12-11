@@ -1,11 +1,11 @@
-// Command echmitm 启动 ECH 出口节点：TLS 终结 + DoH 解析 + ECH 重发。
+// Command echproxy 启动 ECH 出口节点：TLS 终结 + DoH 解析 + ECH 重发。
 //
 // 用法:
 //
-//	echmitm -listen 127.0.0.1:10090 -doh https://edge.1molchuan.top/linuxdo -ca /tmp/echmitm/ca.pem -fingerprint chrome
+//	echproxy -listen 127.0.0.1:10090 -doh https://edge.1molchuan.top/linuxdo -ca /tmp/echproxy/ca.pem -fingerprint chrome
 //
 // 两种代理模式：
-//  1. CONNECT 隧道（浏览器）：moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem <url>
+//  1. CONNECT 隧道（浏览器）：moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echproxy/ca.pem <url>
 //  2. 绝对 URI 正向代理（Node/Bun fetch 等）：GET https://host/path → 节点内部抓取并返回
 //
 // 管理端点：GET /healthz、GET /ca.pem（CA 证书下载）。CA 持久化在 -ca 与 -cakey
@@ -18,7 +18,7 @@ import (
 	"log"
 	"strings"
 
-	"echmitm"
+	"echproxy"
 )
 
 type dohList []string
@@ -36,7 +36,7 @@ func (d *dohList) Set(v string) error {
 }
 
 func main() {
-	cfg := echmitm.DefaultConfig()
+	cfg := echproxy.DefaultConfig()
 	var doh dohList
 	flag.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "监听地址")
 	flag.Var(&doh, "doh", "DoH 端点（RFC 8484），可逗号分隔多个，逗号轮询/故障切换")
@@ -52,5 +52,5 @@ func main() {
 		cfg.DoHURLs = doh
 	}
 
-	log.Fatal(echmitm.Run(cfg))
+	log.Fatal(echproxy.Run(cfg))
 }

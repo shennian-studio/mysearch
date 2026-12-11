@@ -5,6 +5,8 @@
 
 ---
 
+> **更名说明（2026-12-12）**：本文档中的 `echmitm` 已统一更名为 **`echproxy`**（目录、module、命令、日志全改）。下文如有历史叙述提到旧名，以 `echproxy` 为准。
+
 ## 一、问题起点
 
 mysearch 需要用 moli 真浏览器抓取百度（百度 SERP 是 JS 渲染页，纯 HTTP 拿不到结果）。随后延伸出更大的需求：**SearXNG 公共实例等境外搜索源，在本机整条链路都连不上。**
@@ -53,7 +55,7 @@ Edge 之所以通，是因为 DoH（`https://edge.1molchuan.top/linuxdo`）同�
 ```
 moli（浏览器身份：V8/JS/DOM/指纹/行为）
   └─ --http-proxy http://<节点>:10090 --ca-cert <本地CA>.pem
-       └─ echmitm 出口节点（Go）
+       └─ echproxy 出口节点（Go）
             ├─ 终结 moli 的 TLS（用本地 CA 签的目标域名证书）→ 解出 HTTP 请求
             ├─ DoH 取真实 IP（edge.1molchuan.top）
             ├─ 取 HTTPS/SVCB 记录的 ECHConfigList
@@ -100,9 +102,9 @@ window.__sc__ = {h:'...', s:function(){
 
 | 组件 | 位置 | 说明 |
 |------|------|------|
-| echmitm 出口节点 | `/tmp/echmitm/main.go` | Go，仅标准库。监听 127.0.0.1:10090 |
-| 本地 CA | `/tmp/echmitm/ca.pem` | 自签，moli 用 `--ca-cert` 信任 |
-| moli 调用 | `moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem ...` | 加 `--http-proxy` / `--ca-cert` 两个参数即可 |
+| echproxy 出口节点 | `echproxy/echproxy.go` | Go，仅标准库。监听 127.0.0.1:10090 |
+| 本地 CA | `/tmp/echproxy/ca.pem` | 自签，moli 用 `--ca-cert` 信任 |
+| moli 调用 | `moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echproxy/ca.pem ...` | 加 `--http-proxy` / `--ca-cert` 两个参数即可 |
 
 ### 4.2 节点工作流程
 
@@ -141,7 +143,7 @@ search.inetol.net    → 无 ech ❌  → 只能走 L4 隧道（mihomo 式）
 ## 五、验证结果（全链路打通）
 
 ```
-moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem \
+moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echproxy/ca.pem \
   --wait-script "document.querySelectorAll('article.result, #main_results article, #urls .result').length > 0" \
   --dump html "https://priv.au/search?q=go+language"
 ```
@@ -222,12 +224,12 @@ master 上的 ECH 增强 PR（#432 inner ClientHello from spec、#430 GREASE pay
 
 ### 7.3 实现与验证
 
-`internal/echmitm/main.go` 新增指纹模式：
+`echproxy/main.go` 新增指纹模式：
 
 ```bash
-echmitm -fingerprint stdlib    # Go 原生（默认）
-echmitm -fingerprint chrome    # uTLS HelloChrome_133
-echmitm -fingerprint firefox   # uTLS HelloFirefox_99
+echproxy -fingerprint stdlib    # Go 原生（默认）
+echproxy -fingerprint chrome    # uTLS HelloChrome_133
+echproxy -fingerprint firefox   # uTLS HelloFirefox_99
 ```
 
 关键代码路径：
@@ -251,7 +253,7 @@ echmitm -fingerprint firefox   # uTLS HelloFirefox_99
 
 | 坑 | 现象 | 解法 |
 |----|------|------|
-| 1. 探针直连域名 | 解析到污染 IP（`2a03:2880:...` FB 段）→ i/o timeout | ECH 场景**必须先 DoH 解析真实 IP**，探针漏了这步（与 echmitm 同理） |
+| 1. 探针直连域名 | 解析到污染 IP（`2a03:2880:...` FB 段）→ i/o timeout | ECH 场景**必须先 DoH 解析真实 IP**，探针漏了这步（与 echproxy 同理） |
 | 2. uTLS master 要 Go 1.27 | `go: module ./utls requires go >= 1.27` | 用 release **v1.8.2**（`go 1.24`），ECH 功能已完整 |
 | 3. `HelloCustom` + ECH 崩 | `utls: unexpected ClientHello length. Expected: 411. Got: 379` | **必须用原生 parrot ID**（`HelloChrome_133`），不能用 `HelloCustom` —— 这正是 uTLS PR #432 要修的 bug（inner ClientHello 必须从同一 spec 构建） |
 | 4. ALPN 改不动 | 设 `alpn=[http/1.1]` 但协商结果仍是 `alpn="h2"` | Chrome parrot 的 `ALPNExtension.writeToUConn` 会写回 `uc.config.NextProtos`，且握手时覆盖 —— **放弃对抗，改为支持 h2**（真实 Chrome 本来也用 h2，服务器看到 h2 反而更像浏览器） |
@@ -281,7 +283,7 @@ myrelay（`meilan-phone1:/opt/myrelay`，Bun/TS）用的是 **`wreq-js` 3.3.0** 
 **结论**：两者**互补而非替代**。
 - wreq 强在"像 Chrome"（BoringSSL 级拟真、档位更新、h2 帧也像）
 - 本方案强在"能连上"（真 ECH + DoH 是 wreq 完全没有的）
-- myrelay 若要两者兼得：**ECH 由 echmitm 提供**（TLS 终结 + ECH 重发），**指纹由 wreq 负责** —— 但注意技术障碍：ECH 必须在 ClientHello 里，而 ClientHello 由客户端生成；echmitm 终结 TLS 后由节点发起连接，wreq 的指纹优势会随之丢失（除非 echmitm 支持"指纹可插拔"或 wreq 自行实现真 ECH）
+- myrelay 若要两者兼得：**ECH 由 echproxy 提供**（TLS 终结 + ECH 重发），**指纹由 wreq 负责** —— 但注意技术障碍：ECH 必须在 ClientHello 里，而 ClientHello 由客户端生成；echproxy 终结 TLS 后由节点发起连接，wreq 的指纹优势会随之丢失（除非 echproxy 支持"指纹可插拔"或 wreq 自行实现真 ECH）
 
 ### 7.7 纠正：uTLS "不够强"的准确说法
 
@@ -336,7 +338,7 @@ myrelay（`meilan-phone1:/opt/myrelay`，Bun/TS）用的是 **`wreq-js` 3.3.0** 
 moli（浏览器身份：V8 / DOM / JS / 行为 / PoW）
   │ HTTP CONNECT + TLS（moli 用 --ca-cert 信任节点 CA）
   ▼
-echmitm 节点（Go，单静态二进制）
+echproxy 节点（Go，单静态二进制）
   │ 终结 moli 的 TLS（本地 CA 签目标域名证书）→ 解出 HTTP 请求
   │ DoH（RFC 8484）→ 真实 IP，绕开 DNS 污染
   │ DoH HTTPS 记录（type 65, key=5）→ ECHConfigList
@@ -374,7 +376,7 @@ echmitm 节点（Go，单静态二进制）
 
 | 项 | 状态 | 说明 |
 |----|------|------|
-| 节点解耦为独立 module | ✅ **已完成（2026-12-12）** | 代码从 `internal/echmitm` 搬至顶层 `echmitm/`（独立 `go.mod`，`module echmitm`，`echmitm/README.md`），未来整目录搬走即可独立仓库；mysearch 主模块不再引用 |
+| 节点解耦为独立 module | ✅ **已完成（2026-12-12）** | 代码从 `internal/echmitm` 搬至顶层 `echproxy/`（独立 `go.mod`，`module echproxy`，`echproxy/README.md`），未来整目录搬走即可独立仓库；mysearch 主模块不再引用 |
 | 节点独立发行 | **值得做** | 已具备单二进制/零外部依赖/CLI 参数化；myrelay（Bun 无内置 ECH）可复用以替换 `curl-ech` 外部依赖 |
 | DoH 多端点 + 故障切换 | ✅ **已完成** | 逗号分隔多端点轮询，失败自动换；`dialECH` 逐 IP 试拨容错；`/healthz` 带各端点失败计数。**警告**：部分公共 DoH 返回审查后答案（实测阿里 DoH 对 priv.au 返回假 IP `148.163.48.215` 且无 ECH → SNI 切断），多端点只能当兜底，默认只用可信端点 |
 | h2 连接池复用 | ✅ **已完成** | 按 (host, port) 缓存 `http2.Transport`，moli 抓 SERP 十几个子资源只握手一次（实测 9 次复用 / 1 次握手） |
@@ -397,10 +399,10 @@ echmitm 节点（Go，单静态二进制）
 
 | 产出 | 位置 / 链接 |
 |------|------------|
-| **echmitm 出口节点（库，独立 module）** | `echmitm/echmitm.go`（DoH 多端点 + SVCB/ECHConfigList + 本地 CA 持久化 + TLS 终结 + ECH 重发 + uTLS 指纹 + h2 连接池；独立 `go.mod`） |
-| **echmitm 命令** | `echmitm/cmd/echmitm/main.go`（`-listen / -doh / -ca / -cakey / -fingerprint`） |
-| echmitm README | `echmitm/README.md` |
-| 本地 CA | `/tmp/echmitm/ca.pem`（节点启动时生成） |
+| **echproxy 出口节点（库，独立 module）** | `echproxy/echproxy.go`（DoH 多端点 + SVCB/ECHConfigList + 本地 CA 持久化 + TLS 终结 + ECH 重发 + uTLS 指纹 + h2 连接池；独立 `go.mod`） |
+| **echproxy 命令** | `echproxy/cmd/echproxy/main.go`（`-listen / -doh / -ca / -cakey / -fingerprint`） |
+| echproxy README | `echproxy/README.md` |
+| 本地 CA | `/tmp/echproxy/ca.pem`（节点启动时生成） |
 | JA3 对比探针 | `/tmp/utls_probe/finger/`（抓 ClientHello 本地算 JA3） |
 | uTLS ECH 探针 | `/tmp/utls_probe/probe/`（DoH + uTLS + ECH 握手验证） |
 | moli 提的 feature issue | https://github.com/lexmount/moli/issues/4775 （请求 moli 支持 `--doh-url` + ECH） |
@@ -410,13 +412,13 @@ echmitm 节点（Go，单静态二进制）
 
 ```bash
 # 1) 启动出口节点（浏览器指纹模式；独立 module）
-cd /mnt/shared/mysearch/echmitm && go build -o /tmp/echmitm ./cmd/echmitm
-/tmp/echmitm -fingerprint chrome -ca /tmp/echmitm/ca.pem
-#    → local CA written to /tmp/echmitm/ca.pem
-#    → echmitm listening on 127.0.0.1:10090 (DoH: https://edge.1molchuan.top/linuxdo, fingerprint: chrome)
+cd /mnt/shared/mysearch/echproxy && go build -o /tmp/echproxy ./cmd/echproxy
+/tmp/echproxy -fingerprint chrome -ca /tmp/echproxy/ca.pem
+#    → local CA written to /tmp/echproxy/ca.pem
+#    → echproxy listening on 127.0.0.1:10090 (DoH: https://edge.1molchuan.top/linuxdo, fingerprint: chrome)
 
 # 2) moli 经节点抓取（浏览器身份 + ECH 出口）
-moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem \
+moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echproxy/ca.pem \
   --wait-script "document.querySelectorAll('article.result, #main_results article, #urls .result').length > 0" \
   --dump html "https://priv.au/search?q=go+language"
 ```

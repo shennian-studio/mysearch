@@ -1,4 +1,4 @@
-module echmitm
+module echproxy
 
 go 1.26.0
 
