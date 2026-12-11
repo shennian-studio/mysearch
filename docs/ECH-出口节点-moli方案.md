@@ -302,9 +302,87 @@ myrelay（`meilan-phone1:/opt/myrelay`，Bun/TS）用的是 **`wreq-js` 3.3.0** 
 
 **因此不必为"更强指纹"更换 uTLS。** 低成本升级路径：等 uTLS master 的 ECH 增强 PR 合并后升版（获得 Chrome_138/155 + 正确的 ECH inner spec 构建）。
 
+### 7.8 Go 生态指纹库全景（2026-12 实测查证）
+
+调研范围：uTLS / tls-client / goech / cf-go / wreq（非 Go 但作对照）。
+
+| 库 | Star | 真 ECH | 指纹档位 | 底座 | 结论 |
+|----|------|--------|---------|------|------|
+| **uTLS**（本方案在用） | ★2667 | ✅ **真 ECH** —— `config.EncryptedClientHelloConfigList`（与标准库同名字段） | Chrome_133 / Firefox_99（v1.8.2 release）；master 有 Chrome_155 但要求 Go 1.27 | Go `crypto/tls` fork | **Go 生态唯一能真 ECH 的** |
+| **tls-client** | ★1976 | ❌ 仅 **GREASE ECH** —— `GREASEEncryptedClientHelloExtension` + `CandidateCipherSuites`，无 config 注入路径 | Chrome 111/112/115、Firefox 102-110、Safari 15/16 | **自有 uTLS fork**（`bogdanfinn/utls v1.8.2-barnius`，多 `u_hpke.go`） | 上层封装好（`http.Client` 风格 + JA3 字符串动态构造），但档位更旧、ECH 只是占位 |
+| **goech** | ★13 | 只做 ECH **config 解析/生成**（不做握手） | — | `cloudflare/circl/hpke` | 工具库；本方案已自行实现同等功能 |
+| **cf-go**（Cloudflare） | — | 曾提供 cf-go TLS 层 | — | BoringSSL | 现状不明，Cloudflare 已转向其他方向 |
+| wreq（BoringSSL，非 Go） | — | ❌ 仅 GREASE ECH | Chrome_138 | Rust | 不属 Go 生态；见 7.6 对比 |
+
+**结论：Go 生态里没有比 uTLS 更狠的。**
+- uTLS 是唯一在 Go 里能真 ECH 的（Go 1.26 标准库自带 ECH 实现，uTLS 直接继承）
+- tls-client 功能看着更全（`http.Client` 风格 + JA3 字符串动态构造 + 自有 uTLS fork），但 **ECH 是占位**，且档位反而更旧（Chrome 115 vs uTLS 133）
+- wreq/BoringSSL 那层更强，但属 Rust 生态
+
+**三个可选的小改进（都不急）**：
+1. uTLS master 的 ECH 增强 PR 合并后升版 → Chrome_138/155 + 正确的 ECH inner spec（正是本方案踩过的 `HelloCustom` 长度错 411/379 那个坑的修复）
+2. 需要 Chrome_138+ 档位又不想等 master，可借用 `tls-client` 的 profiles 数据（它自己 fork 的 spec，混用需谨慎）
+3. 借鉴 `tls-client` 的 `ja3.go` 思路：**不用固定档位，而是从目标站抓到的 JA3 字符串反推构造** —— 对"精确匹配某个特定浏览器版本"的场景更强
+
 ---
 
-## 八、相关产出
+## 八、当前状态结论（2026-12-11 收尾）
+
+### 8.1 技术链路（已跑通）
+
+```
+moli（浏览器身份：V8 / DOM / JS / 行为 / PoW）
+  │ HTTP CONNECT + TLS（moli 用 --ca-cert 信任节点 CA）
+  ▼
+echmitm 节点（Go，单静态二进制）
+  │ 终结 moli 的 TLS（本地 CA 签目标域名证书）→ 解出 HTTP 请求
+  │ DoH（RFC 8484）→ 真实 IP，绕开 DNS 污染
+  │ DoH HTTPS 记录（type 65, key=5）→ ECHConfigList
+  │ uTLS Chrome_133 + EncryptedClientHelloConfigList → 真 ECH（加密 SNI）+ Chrome 指纹
+  │ HTTP/2 上游（x/net/http2）
+  ▼
+目标站：看到 Chrome 的 TLS 指纹 + 真浏览器的 JS 行为
+```
+
+### 8.2 各观察者视角
+
+| 观察者 | 看到 SNI | 看到 TLS 指纹（JA3/JA4） | 看到 JS/行为 |
+|--------|---------|------------------------|------------|
+| 中间审查 | **加密的**（ECH outer，无域名） | Go/uTLS outer hello | 看不到 |
+| 目标站服务器 | 解密后见真域名（ECH 本就为服务器设计） | **uTLS Chrome_133**（1781B / 18 扩展 / 含 ALPS+padding+PSK+session_ticket） | **moli 的**（真 V8、真 DOM、真 JS 引擎） |
+
+### 8.3 已验证成果
+
+- ECH 握手：`echAccepted=true`（每次上游请求）
+- moli 信任本地 CA：`--ca-cert` 生效
+- **moli 自己跑通 PoW**：`val=290325`（畸形 HTML 解析探针，只有真浏览器算得对）→ 主动 POST → 302 + captcha_token
+- 真实搜索结果：priv.au 多次实测 15 / 25 / 7 条（go.dev、Wikipedia、W3Schools、菜鸟教程、廖雪峰、CSDN…）
+- 指纹对比：Go 标准库 1514B/11 扩展 vs uTLS Chrome 1781B/18 扩展
+- 三种模式：`stdlib` / `chrome` / `firefox`
+
+### 8.4 关键认知（沉淀）
+
+1. **根因是两环**：DNS 污染（DoH 解）+ SNI 阻断（ECH 解）
+2. **moli 自己跑不了 ECH，但不需要它跑** —— ECH 放在上游出口节点（TLS 终结代理）
+3. **moli 不可替代**：目标站的 PoW 是 HTML-parser 级探针，gofetch 永远算不对；**TLS 指纹是加分项，JS 才是及格线**
+4. **uTLS 够用**：Go 生态唯一能真 ECH 的，JA3/JA4 与真浏览器一致
+5. **ECH 与指纹可兼得**（此前"二选一"的判断已被推翻并纠正）
+
+### 8.5 待办与可选方向
+
+| 项 | 状态 | 说明 |
+|----|------|------|
+| 节点独立发行 | **值得做** | 已具备单二进制/零外部依赖/CLI 参数化；myrelay（Bun 无内置 ECH）可复用以替换 `curl-ech` 外部依赖 |
+| 正向代理模式（绝对 URI） | 需补 | myrelay / Node fetch 走 HTTP 代理是发绝对 URI，不走 CONNECT；独立发行则必需 |
+| SOCKS5 入口 | 需补 | 部分客户端只认 SOCKS5 |
+| CA 导出 / 健康检查 / 配置 / 日志 | 需补 | 独立发行的基本要求 |
+| 接进 mysearch | 可选 | 形态：`internal/search/searxngmoli` provider，实例可配 `moli_bin` / `ech_proxy` / `ech_ca` |
+| uTLS 升 master | 可选 | 等 ECH 增强 PR 合并，解决 `HelloCustom` 长度错问题 + 新档位 |
+| h2 帧指纹 | 已知短板 | 当前用 `x/net/http2`（非 Chrome 的 SETTINGS 指纹）；对严格 h2 帧风控的站仍有暴露面 |
+
+---
+
+## 九、相关产出
 
 | 产出 | 位置 / 链接 |
 |------|------------|
@@ -333,7 +411,7 @@ moli fetch --http-proxy http://127.0.0.1:10090 --ca-cert /tmp/echmitm/ca.pem \
 
 ---
 
-## 九、方法论备忘（下次少走弯路）
+## 十、方法论备忘（下次少走弯路）
 
 1. **先问"要解决的是哪一层"**：DNS 污染 / SNI 阻断 / 反爬行为 —— 三层各有各的解法，混着谈必然绕圈。
 2. **"客户端做不到"≠"无解"**：ECH 客户端做不了，但可以放在客户端的**上游**（终结 TLS 再重发）。
