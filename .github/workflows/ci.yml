@@ -5,6 +5,9 @@ on:
     branches: [master, main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    # 每天一次：捕捉环境漂移（依赖更新、Go/pnpm 版本变化导致的失败）
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -26,7 +29,12 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: go test
-        run: go test ./...
+        run: go test -coverprofile=coverage.out ./...
+      - name: 上传覆盖率
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.out
       - name: config.example.json 与默认模板同步
         run: |
           go run ./cmd/mysearch-example > /tmp/example.json
@@ -58,6 +66,8 @@ jobs:
             echo "::error::main.version 符号不存在，-ldflags 注入会静默失效"
             exit 1
           fi
+      - name: 全新环境验收（干净目录走完整链路）
+        run: ./deploy/scripts/verify-fresh.sh
       - name: README 引用的文件都存在
         run: |
           missing=0
@@ -90,6 +100,11 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 9
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: build frontend
         run: |
           cd web
