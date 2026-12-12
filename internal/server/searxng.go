@@ -120,11 +120,13 @@ func (s *Server) searxngCtx() search.Ctx {
 			extra["egress_mihomo"] = m["mihomo"]
 		}
 	}
+	// 聚合表拉取不需要长超时：注册表响应 ~300KB，10 秒足够；
+	// 超时短可避免"拉不到时端点白等 25 秒"。
 	return search.Ctx{
 		Ctx:       context.Background(),
 		Egress:    search.Egress{Proxy: proxy, NoProxy: noProxy, IPFamily: ipFamily},
 		Extra:     extra,
-		TimeoutMs: 25000,
+		TimeoutMs: 10000,
 	}
 }
 

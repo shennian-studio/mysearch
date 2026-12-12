@@ -61,24 +61,39 @@ type registry struct {
 }
 
 // Registry 返回聚合表（带 6h 缓存）：优先 searx.space 注册表，失败回落内置默认+已知标注。
-// 回落结果不写缓存（下次调用会重试拉注册表），避免一次网络抖动把聚合表降级 6 小时。
+//
+// 缓存策略：
+//   - 成功拉到注册表 → 缓存 6h
+//   - 拉取失败        → 也缓存，但只缓存 5 分钟（负缓存），
+//     避免"注册表不可达时每个请求都白等一次超时"。
 func Registry(ctx search.Ctx) []InstanceInfo {
 	regMu.Lock()
 	defer regMu.Unlock()
-	if time.Since(regAt) < 6*time.Hour && len(regList) > 0 && regList[0].Grade != "" {
-		return append([]InstanceInfo(nil), regList...)
+
+	now := time.Now()
+	if len(regList) > 0 {
+		ttl := 6 * time.Hour
+		if regList[0].Grade == "" {
+			ttl = 5 * time.Minute // 回落清单（负缓存）：短 TTL
+		}
+		if now.Sub(regAt) < ttl {
+			return append([]InstanceInfo(nil), regList...)
+		}
 	}
+
 	list := fetchRegistryList(ctx)
 	if len(list) > 0 {
 		regList = list
-		regAt = time.Now()
+		regAt = now
 		return append([]InstanceInfo(nil), list...)
 	}
-	// 回落：默认清单 + 已知标注（不缓存，下次重试）
+	// 回落：默认清单 + 已知标注（缓存 5 分钟，见上）
 	out := make([]InstanceInfo, 0, len(defaultInstances))
 	for _, u := range defaultInstances {
 		out = append(out, annotate(u, InstanceInfo{URL: u}))
 	}
+	regList = out
+	regAt = now
 	return out
 }
 

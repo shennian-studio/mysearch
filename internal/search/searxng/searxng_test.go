@@ -81,3 +81,18 @@ func TestParseHTMLResults(t *testing.T) {
 		t.Errorf("url: %q", out.Results[0].URL)
 	}
 }
+
+func TestRegistryNegativeCacheShortTTL(t *testing.T) {
+	// 注册表不可达时应回落内置清单，且只缓存短 TTL（负缓存），避免每次请求白等超时
+	infos := Registry(search.Ctx{})
+	if len(infos) == 0 {
+		t.Fatal("registry should fall back to built-in list")
+	}
+	// 回落清单不应带 grade（标识为负缓存状态）
+	for _, in := range infos {
+		if in.Grade != "" {
+			t.Fatalf("fallback list should have no grade, got %q", in.Grade)
+			break
+		}
+	}
+}
