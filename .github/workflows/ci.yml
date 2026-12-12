@@ -46,6 +46,13 @@ jobs:
           else
             echo "systemd-analyze 不可用，跳过"
           fi
+      - name: 版本号可注入（-X main.version 不能静默失效）
+        run: |
+          go build -ldflags "-X main.version=ci-test" -o /tmp/mysearch ./cmd/mysearch
+          if ! go tool nm /tmp/mysearch | grep -q "main.version"; then
+            echo "::error::main.version 符号不存在，-ldflags 注入会静默失效"
+            exit 1
+          fi
       - name: README 引用的文件都存在
         run: |
           missing=0
