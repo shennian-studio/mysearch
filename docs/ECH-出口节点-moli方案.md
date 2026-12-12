@@ -376,7 +376,7 @@ echproxy 节点（Go，单静态二进制）
 
 | 项 | 状态 | 说明 |
 |----|------|------|
-| 节点解耦为独立 module | ✅ **已完成（2026-12-12）** | 代码已拆至独立仓库 `github.com/chentianxiong123/chrootctl-app-ci`（module 同路径，`README.md` 在仓内）；mysearch 仅通过配置（`ech_proxy`/`ech_ca`）在运行时连接节点进程，不在编译期引用，未来整目录搬走即可独立仓库；mysearch 主模块不再引用 |
+| 节点解耦为独立 module | ✅ **已完成（2026-12-12）** | 代码已拆至独立仓库 `github.com/chentianxiong123/echproxy`（module 同路径，`README.md` 在仓内）；mysearch 仅通过配置（`ech_proxy`/`ech_ca`）在运行时连接节点进程，不在编译期引用，未来整目录搬走即可独立仓库；mysearch 主模块不再引用 |
 | 节点独立发行 | **值得做** | 已具备单二进制/零外部依赖/CLI 参数化；myrelay（Bun 无内置 ECH）可复用以替换 `curl-ech` 外部依赖 |
 | DoH 多端点 + 故障切换 | ✅ **已完成** | 逗号分隔多端点轮询，失败自动换；`dialECH` 逐 IP 试拨容错；`/healthz` 带各端点失败计数。**警告**：部分公共 DoH 返回审查后答案（实测阿里 DoH 对 priv.au 返回假 IP `148.163.48.215` 且无 ECH → SNI 切断），多端点只能当兜底，默认只用可信端点 |
 | h2 连接池复用 | ✅ **已完成** | 按 (host, port) 缓存 `http2.Transport`，moli 抓 SERP 十几个子资源只握手一次（实测 9 次复用 / 1 次握手） |
