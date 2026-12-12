@@ -148,3 +148,15 @@ func TestApplyAnnotationsOnCachedList(t *testing.T) {
 		t.Errorf("cached list should be re-annotated, got %+v", got[0])
 	}
 }
+
+func TestIsBlocked(t *testing.T) {
+	if !(InstanceInfo{Mode: "blocked"}).IsBlocked() {
+		t.Error("mode=blocked should be blocked")
+	}
+	if (InstanceInfo{Mode: "direct"}).IsBlocked() {
+		t.Error("direct should not be blocked")
+	}
+	if (InstanceInfo{Mode: ""}).IsBlocked() {
+		t.Error("empty mode should not be blocked")
+	}
+}

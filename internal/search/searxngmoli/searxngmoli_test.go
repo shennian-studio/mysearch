@@ -21,3 +21,44 @@ func TestParseSearXNG(t *testing.T) {
 		t.Error("snippet should be extracted")
 	}
 }
+
+func TestDetectChallengeMetaRefresh(t *testing.T) {
+	html := `<html><head><meta http-equiv="refresh" content="2; url=/.within.website/x/cmd/anubis/api/pass-challenge?token=abc"></head><body>redirecting</body></html>`
+	ci := detectChallenge(html, "https://searx.oloke.xyz/search?q=go")
+	if ci.kind != "metarefresh" {
+		t.Fatalf("kind = %q, want metarefresh", ci.kind)
+	}
+	if ci.waitSec != 2 {
+		t.Errorf("waitSec = %d, want 2", ci.waitSec)
+	}
+	if ci.refresh != "https://searx.oloke.xyz/.within.website/x/cmd/anubis/api/pass-challenge?token=abc" {
+		t.Errorf("refresh = %q", ci.refresh)
+	}
+}
+
+func TestDetectChallengePow(t *testing.T) {
+	html := `<html><body><div>Working on the proof...</div><p>Hashes checked: 12</p></body></html>`
+	if got := detectChallenge(html, "https://x/").kind; got != "pow" {
+		t.Errorf("kind = %q, want pow", got)
+	}
+}
+
+func TestDetectChallengeNone(t *testing.T) {
+	html := `<html><body><article class="result"><h3><a href="https://go.dev/">Go</a></h3></article></body></html>`
+	if got := detectChallenge(html, "https://x/").kind; got != "none" {
+		t.Errorf("kind = %q, want none", got)
+	}
+}
+
+func TestResolveURL(t *testing.T) {
+	cases := map[string]string{
+		"/abs/path":           "https://host.tld/abs/path",
+		"https://other.tld/x": "https://other.tld/x",
+		"rel/path":            "https://host.tld/dir/rel/path",
+	}
+	for in, want := range cases {
+		if got := resolveURL("https://host.tld/dir/page", in); got != want {
+			t.Errorf("resolveURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

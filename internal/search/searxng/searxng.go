@@ -306,6 +306,10 @@ func parseEgress(s string) map[string]string {
 //	direct —— 不改（用实例自身代理）
 //	mihomo —— 用 egress["mihomo"]
 //	ech    —— 用 egress["ech"]
+//
+// IsBlocked 该实例是否被标注为不可用（嗅探器输出的 mode=blocked）
+func (i InstanceInfo) IsBlocked() bool { return i.Mode == "blocked" }
+
 func (p *Provider) applyMode(mode string, ctx search.Ctx) search.Ctx {
 	switch mode {
 	case "direct":
@@ -358,6 +362,9 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		return search.Outcome{}, err
 	}
 	for _, info := range p.Pool(ctx) {
+		if info.IsBlocked() {
+			continue // 嗅探器标注为不可用
+		}
 		inst := info.URL
 		// 标注非 direct 的站需要浏览器指纹（curl 会被 429/403），留给 searxng-moli 通道；
 		// 这里只试能直连或已配置对应出口的站。

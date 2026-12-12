@@ -177,6 +177,24 @@ mysearch 的 SearXNG 源不再用写死的实例清单，而是**从 searx.space
 - 注册表源本身在境外，拉取时用 `egress.mihomo`（否则 204 直连不通，会回落内置清单）
 - 前端配置页有「SearXNG 聚合实例」区块：列表 + 标注 + 逐站测试按钮
 
+### 挑战处理与"不可用"标注（2026-12-13 更新）
+
+**Anubis 分型在实践中会变**：oloke 早期是 metarefresh（纯 HTTP 可解），现在换成 **Anubis v1.29 PoW 版**
+（页面带 `anubis_challenge` / `difficulty` / `algorithm`，HTTP 202）。
+
+实测 **moli 解不了 v1.29 的 PoW**：`--wait-script` 等结果出现，25 秒与 90 秒均超时
+（PoW 需要 Web Worker/WASM，moli 的 JS 环境跑不动）。因此这类站实际不可用。
+
+**mysearch 侧的处理**：
+- `searxng-moli` 已实现 **metarefresh 预处理**：纯 HTTP 过挑战拿 cookie → 带 cookie 交给 moli 取结果
+  （moli 是一次性进程不保留 cookie，所以分工是"HTTP 解 metarefresh、浏览器解 PoW"）
+- 嗅探器标注 `mode=blocked` 的实例会被**自动跳过**（不再浪费一次搜索时间）
+
+**嗅探器这轮修的三处**：
+1. 探测 URL 从**首页**改为**搜索页**（`/search?q=probe`）—— 挑战只在具体请求上触发，探首页会漏判
+2. 挑战检测不再只在 HTTP 200 时做（Anubis 挑战页返回 **202**）
+3. `blocked` 的站也写入标注文件（省略会让 mysearch 沿用旧的乐观标注）
+
 ### 实测结论（重要）
 
 - **`searxng-moli`（浏览器通道）走聚合表可用**：63 站按标注自动选出口，实测命中 `search.banke.cloud` 拿到真实结果。

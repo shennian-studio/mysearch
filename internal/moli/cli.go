@@ -45,6 +45,9 @@ type Opts struct {
 	// WaitScript / WaitSelector 等待条件（priv.au PoW 等需等 JS 跑完才出结果）
 	WaitScript   string
 	WaitSelector string
+	// Header 额外请求头（moli -H/--header），如 "Cookie: xxx"
+	// 用于过完 Anubis 挑战后带 cookie 重取结果。
+	Header []string
 }
 
 // buildArgs 构造 moli fetch 的命令行参数（抽出便于测试）
@@ -55,6 +58,11 @@ func buildArgs(rawURL string, o Opts) []string {
 	}
 	if o.CACert != "" {
 		args = append(args, "--ca-cert", o.CACert)
+	}
+	for _, h := range o.Header {
+		if h != "" {
+			args = append(args, "--header", h)
+		}
 	}
 	if o.WaitSelector != "" {
 		args = append(args, "--wait-selector", o.WaitSelector)

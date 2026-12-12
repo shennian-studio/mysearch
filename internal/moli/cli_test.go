@@ -51,3 +51,14 @@ func TestBinVersionMissingBinary(t *testing.T) {
 		t.Error("expected error for missing binary")
 	}
 }
+
+func TestBuildArgsWithHeader(t *testing.T) {
+	args := buildArgs("https://x/", Opts{Header: []string{"Cookie: a=b", "X-Test: 1"}})
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "--header Cookie: a=b") {
+		t.Errorf("cookie header missing: %v", args)
+	}
+	if !strings.Contains(joined, "--header X-Test: 1") {
+		t.Errorf("custom header missing: %v", args)
+	}
+}
