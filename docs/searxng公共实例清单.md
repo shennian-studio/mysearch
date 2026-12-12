@@ -8,17 +8,16 @@
 
 - 官方 yml 共 **79** 个，注册表 http 共 **91** 个（含 12 个 .onion 隐藏服务）
 - 支持 ECH（HTTPS 记录含 ech 参数）的只有 **3 个**
-- 其中 echproxy 实测 ECH 握手成功的 **3 个**（含 eshnetwork 记录层），但真正能完整搜索的只有 **priv.au**
-- searx.tiekoetter.com：ECH 通、首页可开，但 PoW（Web Crypto）在 moli 里算不完
-- searxng.eshnetwork.space：IP 直连超时，**任何客户端都打不开**（用户浏览器直连同样失败）
+- echproxy 实测：priv.au 完整可用（ECH+PoW+结果）；tiekoetter ECH 通但 PoW 在 moli 里算不出；eshnetwork 直连 IP 超时但经代理搜索正常
+- 经 mihomo 日本节点（10020）+ moli 复测：eshnetwork 搜索拿到 10 条真实结果（半死但能用）；tiekoetter 搜索页 Portico PoW 卡死（`Hashes checked: 0`）
 
 ## ECH 可用实例（优先）
 
 | 实例 | ECH | echproxy 实测 |
 |------|-----|--------------|
 | https://priv.au | ✅ | ECH=true；curl 429（非浏览器）；**moli 过 PoW 拿到真实结果** |
-| https://searx.tiekoetter.com | ✅ | ECH=true；首页 moli 可打开，但 Portico PoW（Web Crypto）在 moli 里算不完（`Working on the proof` 一直转），搜索拿不到结果 |
-| https://searxng.eshnetwork.space | ✅(记录) | ❌ **不可用**：DoH 有 ECH 记录，但真实 IP `173.66.2.41:443` 直连超时（502），任何客户端都打不开 |
+| https://searx.tiekoetter.com | ✅ | ECH=true；经日本节点+moli 首页可打开，但 Portico PoW（Web Crypto）在 moli 里 `Hashes checked: 0` 算不出来，搜索页卡死。**搜索功能完全不可用** |
+| https://searxng.eshnetwork.space | ✅(记录) | ⚠️ **半死**：echproxy 直连那条 IP（173.66.2.41）超时，但经日本节点+moli 搜索正常拿到 10 条结果。站本身活着，只是直连 IP 这条路不通 |
 
 ## 全部官方实例（79）
 
