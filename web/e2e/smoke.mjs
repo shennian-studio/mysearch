@@ -1,0 +1,94 @@
+// 前端冒烟测试：逐页打开 + 点关键交互，抓 console 错误与白屏。
+//
+// 用法：
+//   node web/e2e/smoke.mjs http://127.0.0.1:8788
+//   BASE=http://127.0.0.1:8788 node web/e2e/smoke.mjs
+//
+// 依赖：playwright（npx playwright install chromium 装浏览器）
+// 退出码：0=全通过，1=有页面报错/白屏
+import { chromium } from 'playwright';
+
+const BASE = process.argv[2] || process.env.BASE || 'http://127.0.0.1:8788';
+
+const PAGES = [
+  { path: '/search',     name: 'Search' },
+  { path: '/overview',   name: 'Overview' },
+  { path: '/knowledge',  name: 'Knowledge' },
+  { path: '/config',     name: 'Providers' },
+  { path: '/proxy-pool', name: 'Proxy Pool' },
+  { path: '/logs',       name: 'Logs' },
+  { path: '/settings',   name: 'Settings' },
+];
+
+const results = [];
+let failed = 0;
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext();
+const page = await ctx.newPage();
+
+let errors = [];
+page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+
+for (const p of PAGES) {
+  errors = [];
+  try {
+    await page.goto(BASE + p.path, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await page.waitForTimeout(1500);
+    const info = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const h1 = document.querySelector('h1');
+      return {
+        textLen: main ? main.innerText.trim().length : 0,
+        h1: h1 ? h1.innerText.trim() : '(none)',
+      };
+    });
+    const white = info.textLen < 40;
+    const ok = !white && errors.length === 0;
+    if (!ok) failed++;
+    results.push({ page: p.path, h1: info.h1, textLen: info.textLen, ok, errors: errors.slice(0, 3) });
+  } catch (e) {
+    failed++;
+    results.push({ page: p.path, ok: false, errors: [String(e.message).slice(0, 200)] });
+  }
+}
+
+// 交互冒烟：搜索页真发一次查询（走记忆层，最快路径）
+try {
+  errors = [];
+  await page.goto(BASE + '/search', { waitUntil: 'domcontentloaded' });
+  // 等输入框出现（SPA 首屏要拉配置/模板，最多 15s）
+  await page.waitForSelector('input:not([type="checkbox"])', { timeout: 15000 });
+  // 用原生 DOM 操作（避免 locator 与 React 受控组件的时序问题）
+  await page.evaluate(() => {
+    const inp = document.querySelector('input:not([type="checkbox"])');
+    if (!inp) throw new Error('no text input found');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(inp, 'smoke test');
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    inp.form?.requestSubmit?.();
+  });
+  await page.waitForTimeout(10000);
+  const got = await page.evaluate(() => {
+    const m = document.querySelector('main');
+    return m ? /results|结果|命中/i.test(m.innerText) : false;
+  });
+  const ok = got && errors.length === 0;
+  if (!ok) failed++;
+  results.push({ page: '/search (submit)', ok, errors: errors.slice(0, 3) });
+} catch (e) {
+  failed++;
+  results.push({ page: '/search (submit)', ok: false, errors: [String(e.message).slice(0, 200)] });
+}
+
+await browser.close();
+
+console.log('\n前端冒烟测试结果:');
+for (const r of results) {
+  console.log(`  ${r.ok ? '✓' : '✗'} ${r.page}${r.h1 ? ' — ' + r.h1 : ''}${r.textLen !== undefined ? ' (' + r.textLen + ' chars)' : ''}`);
+  for (const e of r.errors || []) console.log(`      ${e}`);
+}
+console.log(failed === 0 ? '\n全部通过 ✅' : `\n${failed} 项失败 ❌`);
+process.exit(failed === 0 ? 0 : 1);

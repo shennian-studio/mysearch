@@ -88,6 +88,40 @@ jobs:
           done
           exit $missing
 
+  e2e:
+    name: 前端冒烟测试（手动触发）
+    if: github.event_name == 'workflow_dispatch'
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: 构建并启动服务
+        run: |
+          cd web && npm ci --no-audit --no-fund && npm run build
+          mkdir -p cmd/mysearch/web/dist && cp -r web/dist/. cmd/mysearch/web/dist/
+          go build -ldflags "-X main.version=e2e" -o mysearch ./cmd/mysearch
+          ./mysearch -config config.json &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8788/healthz >/dev/null 2>&1; then echo "ready"; break; fi
+            sleep 1
+          done
+      - name: 安装 playwright 与浏览器
+        run: |
+          cd web
+          npm install --no-save --no-audit --no-fund playwright@1.66.0
+          npx playwright install --with-deps chromium
+      - name: 前端冒烟测试
+        run: cd web && node e2e/smoke.mjs http://127.0.0.1:8788
+
   build:
     name: build (${{ matrix.goos }}-${{ matrix.goarch }})
     needs: check

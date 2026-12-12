@@ -18,7 +18,7 @@ EMBED_DIR   := cmd/mysearch/web/dist
 GO          ?= go
 GOFLAGS     ?=
 
-.PHONY: all build build-web build-go test typecheck backup vuln vet fmt fmt-check check clean install release example-config docker help
+.PHONY: all build build-web build-go test typecheck backup vuln e2e vet fmt fmt-check check clean install release example-config docker help
 
 all: build
 
@@ -49,6 +49,13 @@ backup: build-go
 	@mkdir -p backups
 	$(GO) run ./cmd/mysearch-backup -db data/mysearch.db \
 	  -out "backups/mysearch-$(shell date +%Y%m%d-%H%M%S).db" -verify -keep 20
+
+## e2e: 前端冒烟测试（需先启动服务 + playwright 浏览器）
+e2e:
+	@command -v node >/dev/null 2>&1 || { echo "需要 node"; exit 1; }
+	cd $(WEB_DIR) && (test -d node_modules/playwright || npm install --no-save --no-audit --no-fund playwright@1.66.0) \
+	  && (npx playwright install chromium || true) \
+	  && node e2e/smoke.mjs http://127.0.0.1:8788
 
 ## vuln: 依赖漏洞扫描（govulncheck）
 vuln:
