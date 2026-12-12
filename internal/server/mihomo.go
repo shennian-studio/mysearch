@@ -21,11 +21,11 @@ import (
 
 // Listener 一条 inbound：mihomo 配置里 listeners: 块的一个元素
 type Listener struct {
-	Name     string `json:"name"`
-	Port     int    `json:"port"`
-	Node     string `json:"node"` // proxy: 引用的节点/组名
-	Type     string `json:"type"`
-	Listening bool  `json:"listening"` // 仅本机模式填充：127.0.0.1:port 是否在监听
+	Name      string `json:"name"`
+	Port      int    `json:"port"`
+	Node      string `json:"node"` // proxy: 引用的节点/组名
+	Type      string `json:"type"`
+	Listening bool   `json:"listening"` // 仅本机模式填充：127.0.0.1:port 是否在监听
 }
 
 func unquoteYAML(s string) string {

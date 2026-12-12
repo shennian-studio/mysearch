@@ -1,0 +1,41 @@
+# mysearch + echproxy 一键起
+#
+#   docker compose up -d
+#
+# echproxy 需要 moli 与本地 CA；容器内 CA 路径通过 volume 挂载进来。
+services:
+  echproxy:
+    # echproxy 是独立仓库（github.com/chentianxiong123/echproxy），
+    # 默认从同级目录 ../echproxy 构建；可用 ECHPROXY_DIR 覆盖
+    build:
+      context: ${ECHPROXY_DIR:-../echproxy}
+    image: echproxy:latest
+    container_name: echproxy
+    restart: unless-stopped
+    command:
+      - -listen
+      - 0.0.0.0:10090
+      - -fingerprint
+      - chrome
+      - -ca
+      - /run/echproxy/ca.pem
+      - -max-concurrent
+      - "32"
+    volumes:
+      - ./echproxy/run:/run/echproxy
+    ports:
+      - "127.0.0.1:10090:10090"
+
+  mysearch:
+    build: .
+    image: mysearch:latest
+    container_name: mysearch
+    restart: unless-stopped
+    depends_on:
+      - echproxy
+    ports:
+      - "8788:8788"
+    volumes:
+      - ./config.json:/app/config.json
+      - ./data:/app/data
+      - ./echproxy/run:/mnt/shared/echproxy/run:ro

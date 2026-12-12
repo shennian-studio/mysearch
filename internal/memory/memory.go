@@ -21,10 +21,10 @@ import (
 
 // FTSHit 倒排检索候选
 type FTSHit struct {
-	ID        int64 `json:"id"`
-	Confidence int  `json:"confidence"`
-	LastHitAt int64 `json:"last_hit_at"`
-	HitCount  int   `json:"hit_count"`
+	ID         int64 `json:"id"`
+	Confidence int   `json:"confidence"`
+	LastHitAt  int64 `json:"last_hit_at"`
+	HitCount   int   `json:"hit_count"`
 }
 
 // Store 记忆层存储（单连接 + mutex 串行）

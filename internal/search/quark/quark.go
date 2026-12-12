@@ -63,7 +63,9 @@ func parseQuark(html string, max int) search.Outcome {
 	out := []search.Result{}
 	seen := map[string]bool{}
 	// 按 qk-title 块切：每块是一个结果（标题在 qk-title-text，链接在外层 a）
-	idxs := regexp.MustCompile(`class="qk-title[^"]*"`).FindAllStringIndex(html, -1)
+	// 只按"结果标题容器"切块：class="qk-title " 或 class="qk-title"，
+	// 不能匹配到内层的 qk-title-content / qk-title-text-wrapper
+	idxs := regexp.MustCompile(`class="qk-title(?:\s[^"]*)?"`).FindAllStringIndex(html, -1)
 	for bi, loc := range idxs {
 		end := len(html)
 		if bi+1 < len(idxs) {

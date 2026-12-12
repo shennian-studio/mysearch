@@ -1,0 +1,22 @@
+[Unit]
+Description=mysearch — 带记忆的多 provider 元搜索网关
+Documentation=https://github.com/shennian-studio/mysearch
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%i
+WorkingDirectory=%h/mysearch
+ExecStart=%h/mysearch/mysearch -config %h/mysearch/config.json
+Restart=always
+RestartSec=3
+# 进程内存上限（两服务常驻各约 20MB，给 512MB 足够）
+MemoryMax=512M
+# 日志到 journald：journalctl -u mysearch -f
+StandardOutput=journal
+StandardError=journal
+Environment=GOMAXPROCS=2
+
+[Install]
+WantedBy=default.target

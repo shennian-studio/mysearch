@@ -11,18 +11,18 @@ import (
 
 type Provider struct{}
 
-func New() *Provider { return &Provider{} }
+func New() *Provider              { return &Provider{} }
 func (p *Provider) ID() string    { return "bing" }
 func (p *Provider) Label() string { return "Bing" }
 func (p *Provider) NoAuth() bool  { return true }
 
 var (
-	liRe     = regexp.MustCompile(`(?s)<li class="b_algo".*?</li>`)
+	liRe       = regexp.MustCompile(`(?s)<li class="b_algo".*?</li>`)
 	h2Block    = regexp.MustCompile(`(?s)<h2[^>]*>(.*?)</h2>`)
 	headerLink = regexp.MustCompile(`(?s)class="b_algoheader"[^>]*>\s*<a[^>]+href="([^"]+)"`)
 	hrefRe     = regexp.MustCompile(`(?s)<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
-	snipRe   = regexp.MustCompile(`(?s)<p[^>]*>(.*?)</p>`)
-	base64Re = regexp.MustCompile(`u=a1([A-Za-z0-9_-]+)`)
+	snipRe     = regexp.MustCompile(`(?s)<p[^>]*>(.*?)</p>`)
+	base64Re   = regexp.MustCompile(`u=a1([A-Za-z0-9_-]+)`)
 )
 
 func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome, error) {

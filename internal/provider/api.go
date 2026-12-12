@@ -94,9 +94,9 @@ func makeOut(items []any, max int, engine string, mapper func(map[string]any, in
 // ---- Brave ----
 type braveProvider struct{}
 
-func (p *braveProvider) ID() string { return "brave" }
+func (p *braveProvider) ID() string    { return "brave" }
 func (p *braveProvider) Label() string { return "Brave Search" }
-func (p *braveProvider) NoAuth() bool { return false }
+func (p *braveProvider) NoAuth() bool  { return false }
 func (p *braveProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	if ctx.APIKey == "" {
 		return search.Outcome{}, fmt.Errorf("brave: missing apiKey")
@@ -129,9 +129,9 @@ func (p *braveProvider) Search(q string, max int, ctx search.Ctx) (search.Outcom
 // ---- Serper ----
 type serperProvider struct{}
 
-func (p *serperProvider) ID() string { return "serper" }
+func (p *serperProvider) ID() string    { return "serper" }
 func (p *serperProvider) Label() string { return "Serper" }
-func (p *serperProvider) NoAuth() bool { return false }
+func (p *serperProvider) NoAuth() bool  { return false }
 func (p *serperProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	if ctx.APIKey == "" {
 		return search.Outcome{}, fmt.Errorf("serper: missing apiKey")
@@ -174,9 +174,9 @@ func (p *serperProvider) Search(q string, max int, ctx search.Ctx) (search.Outco
 // ---- Firecrawl (keyless) ----
 type firecrawlProvider struct{}
 
-func (p *firecrawlProvider) ID() string { return "firecrawl" }
+func (p *firecrawlProvider) ID() string    { return "firecrawl" }
 func (p *firecrawlProvider) Label() string { return "Firecrawl" }
-func (p *firecrawlProvider) NoAuth() bool { return true }
+func (p *firecrawlProvider) NoAuth() bool  { return true }
 func (p *firecrawlProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	// keyless：绝不带 Authorization 头（空 Bearer 会 401）
 	data, status, err := doJSON(ctx, "POST", "https://api.firecrawl.dev/v2/search", "Authorization", "Bearer "+ctx.APIKey, nil,
@@ -208,9 +208,9 @@ func (p *firecrawlProvider) Search(q string, max int, ctx search.Ctx) (search.Ou
 // ---- Diffbot ----
 type diffbotProvider struct{}
 
-func (p *diffbotProvider) ID() string { return "diffbot" }
+func (p *diffbotProvider) ID() string    { return "diffbot" }
 func (p *diffbotProvider) Label() string { return "Diffbot" }
-func (p *diffbotProvider) NoAuth() bool { return false }
+func (p *diffbotProvider) NoAuth() bool  { return false }
 func (p *diffbotProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	if ctx.APIKey == "" {
 		return search.Outcome{}, fmt.Errorf("diffbot: missing apiKey")
@@ -238,9 +238,9 @@ func (p *diffbotProvider) Search(q string, max int, ctx search.Ctx) (search.Outc
 // ---- Google PSE ----
 type pseProvider struct{}
 
-func (p *pseProvider) ID() string { return "google-pse" }
+func (p *pseProvider) ID() string    { return "google-pse" }
 func (p *pseProvider) Label() string { return "Google PSE" }
-func (p *pseProvider) NoAuth() bool { return false }
+func (p *pseProvider) NoAuth() bool  { return false }
 func (p *pseProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	if ctx.APIKey == "" || ctx.Extra["cx"] == "" {
 		return search.Outcome{}, fmt.Errorf("google-pse: missing apiKey or cx")
@@ -272,9 +272,9 @@ func (p *pseProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome,
 // ---- Tavily (keyless + key) ----
 type tavilyProvider struct{}
 
-func (p *tavilyProvider) ID() string { return "tavily" }
+func (p *tavilyProvider) ID() string    { return "tavily" }
 func (p *tavilyProvider) Label() string { return "Tavily" }
-func (p *tavilyProvider) NoAuth() bool { return true }
+func (p *tavilyProvider) NoAuth() bool  { return true }
 func (p *tavilyProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	headers := map[string]string{}
 	authHeader, authValue := "", ""
@@ -384,9 +384,9 @@ var pubLine = regexp.MustCompile(`(?m)^Published: (.+)$`)
 // Exa: 有 key REST，无 key 匿名 MCP
 type exaProvider struct{}
 
-func (p *exaProvider) ID() string { return "exa" }
+func (p *exaProvider) ID() string    { return "exa" }
 func (p *exaProvider) Label() string { return "Exa" }
-func (p *exaProvider) NoAuth() bool { return true }
+func (p *exaProvider) NoAuth() bool  { return true }
 func (p *exaProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	if ctx.APIKey == "" {
 		init, session, err := rpcMCP(ctx, "https://mcp.exa.ai/mcp", "initialize", map[string]any{
@@ -469,9 +469,9 @@ func parseExaText(text string, max int) search.Outcome {
 // Parallel: 匿名 MCP
 type parallelProvider struct{}
 
-func (p *parallelProvider) ID() string { return "parallel" }
+func (p *parallelProvider) ID() string    { return "parallel" }
 func (p *parallelProvider) Label() string { return "Parallel" }
-func (p *parallelProvider) NoAuth() bool { return true }
+func (p *parallelProvider) NoAuth() bool  { return true }
 func (p *parallelProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	hdr := map[string]string{}
 	if ctx.APIKey != "" {

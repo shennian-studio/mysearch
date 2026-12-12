@@ -63,9 +63,9 @@ func (l Level) String() string {
 
 // Entry 日志行（JSON 结构，前端直接读）
 type Entry struct {
-	Time   string         `json:"time"`   // RFC3339（本地时区）
-	Level  string         `json:"level"`  // error|warn|info|debug
-	File   string         `json:"file"`   // search|system
+	Time   string         `json:"time"`  // RFC3339（本地时区）
+	Level  string         `json:"level"` // error|warn|info|debug
+	File   string         `json:"file"`  // search|system
 	Msg    string         `json:"msg,omitempty"`
 	Query  string         `json:"query,omitempty"`
 	Field  map[string]any `json:"-"`

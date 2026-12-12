@@ -1,63 +1,47 @@
 package bingmoli
 
 import (
-	"net/http"
 	"strings"
 	"testing"
-	"time"
-
-	"mysearch/internal/search"
 )
 
-func moliUp(t *testing.T) bool {
-	t.Helper()
-	resp, err := http.Get("http://127.0.0.1:9222/json")
-	if err != nil || resp.StatusCode != 200 {
-		if resp != nil {
-			resp.Body.Close()
-		}
-		t.Skip("Moli CDP not reachable at http://127.0.0.1:9222")
-	}
-	resp.Body.Close()
-	return true
-}
+const bingFixture = `<html><body>
+<li class="b_algo"><h2><a href="https://go.dev/">The Go Programming Language</a></h2>
+<div class="b_caption"><p>Go is an open source programming language.</p></div></li>
+<li class="b_algo"><h2><a href="https://www.runoob.com/go/go-tutorial.html">Go 语言教程 | 菜鸟教程</a></h2>
+<div class="b_caption"><p>面向初学者的教程。</p></div></li>
+</body></html>`
 
-func TestProviderSearch(t *testing.T) {
-	moliUp(t)
-	p := New()
-	out, err := p.Search("golang regexp example", 5, search.Ctx{
-		Ctx:       nil,
-		Egress:    search.Egress{},
-		APIKey:    "",
-		Extra:     map[string]string{},
-		TimeoutMs: 30000,
-	})
-	if err != nil {
-		t.Fatalf("Search failed: %v", err)
+func TestParseBing(t *testing.T) {
+	out := parseBing(bingFixture, 10)
+	if len(out.Results) != 2 {
+		t.Fatalf("want 2 results, got %d", len(out.Results))
+	}
+	if out.Results[0].Title != "The Go Programming Language" {
+		t.Errorf("title: %q", out.Results[0].Title)
+	}
+	if out.Results[0].URL != "https://go.dev/" {
+		t.Errorf("url: %q", out.Results[0].URL)
+	}
+	if out.Results[0].Snippet == "" {
+		t.Error("snippet should be extracted")
 	}
 	if out.Provider != "bing-moli" {
-		t.Fatalf("unexpected provider: %s", out.Provider)
-	}
-	if len(out.Results) == 0 {
-		t.Fatal("no results parsed")
-	}
-	t.Logf("Result count: %d", len(out.Results))
-	for i, r := range out.Results {
-		t.Logf("[%d] %s\n    %s\n    %s", i+1, r.Title, r.URL, minStr(r.Snippet, 120))
-		if r.Title == "" || r.URL == "" {
-			t.Fatalf("result %d has empty title or url", i+1)
-		}
-		if !strings.HasPrefix(r.URL, "http") {
-			t.Fatalf("result %d url not absolute: %s", i+1, r.URL)
-		}
+		t.Errorf("provider: %q", out.Provider)
 	}
 }
 
-func minStr(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+func TestParseBingMax(t *testing.T) {
+	if got := len(parseBing(bingFixture, 1).Results); got != 1 {
+		t.Fatalf("max=1 => 1 result, got %d", got)
 	}
-	return s
 }
 
-var _ = time.Second
+func TestDecodeBingURL(t *testing.T) {
+	// Bing 的 u=a1<base64url> 形式应解码回真实 URL
+	in := "https://www.bing.com/ck/a?!&&p=1&u=a1aHR0cHM6Ly9nby5kZXYvb"
+	got := decodeBingURL(in)
+	if !strings.Contains(got, "http") {
+		t.Errorf("decoded url should be absolute: %q", got)
+	}
+}

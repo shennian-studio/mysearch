@@ -13,7 +13,7 @@ import (
 
 type Provider struct{}
 
-func New() *Provider { return &Provider{} }
+func New() *Provider              { return &Provider{} }
 func (p *Provider) ID() string    { return "duckduckgo" }
 func (p *Provider) Label() string { return "DuckDuckGo" }
 func (p *Provider) NoAuth() bool  { return true }

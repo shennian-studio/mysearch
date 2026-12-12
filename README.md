@@ -12,26 +12,36 @@ Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜�
 - **可信度评分**：结果多/多引擎命中/有 answer → 初始可信度高；同 query 重复搜索直接命中
 - **多 provider 注册表**：供应商 = 模板（能力定义）+ 实例（凭证/出口），沿用 myrelay 设计
 - **代理池**：命名代理池，实例引用；round-robin + 冷却熔断（复用 mycast httptool 思路）
-- **SearXNG 作为上游**：程序化双 feed 实例池（searx.space + 默认清单），JSON 通道；不 fork、不继承 AGPL 代码
+- **Moli 真浏览器专区**：9 个浏览器类源（百度/Bing/SearXNG/360/搜狗/头条/神马/夸克/Marginalia），CLI 一次性进程跑完即退；前端按 `kind=moli` 单开专区
+- **SearXNG 聚合表**：默认从 searx.space 官方注册表拉实例（当前 63 个），**逐站标注推荐访问方式**（`ech+moli` / `mihomo` / `direct`）并自动选出口；支持单站真探测试
+- **ECH 出口节点**：配套独立项目 [echproxy](https://github.com/chentianxiong123/echproxy)，DoH 解析真实 IP + ECH 加密 SNI + uTLS 浏览器指纹，绕 DNS 污染与 SNI 阻断
+- **SearXNG 作为上游**：不 fork、不继承 AGPL 代码，仅调用其公开接口/页面
 - **MCP Streamable HTTP**：一个供应商 = 一个 MCP 工具 + `get_tool_schema` 渐进式发现 + `knowledge_search` 本地库工具
 - **单部署**：React 前端编译产物由 Go `go:embed` 内嵌，一个二进制搞定
 
 ## 快速开始
 
 ```bash
-# 构建前端
-cd web && npm install && npm run build && cd ..
-
-# 复制前端产物到 embed 目录（每次改前端后都要）
-mkdir -p cmd/mysearch/web && cp -r web/dist cmd/mysearch/web/
-
-# 构建后端
-go build -o mysearch ./cmd/mysearch
+# 一键构建（前端 + 后端，前端产物自动 embed 进二进制）
+make build
 
 # 运行（首次会自动写默认 config.json + data/mysearch.db）
 ./mysearch                      # 默认 0.0.0.0:8788
-./mysearch -port 8790 -config /path/to/config.json
+./mysearch -config /path/to/config.json
+
+# 开发与检查
+make test        # 单元测试
+make check       # fmt-check + vet + test
 ```
+
+**完整部署（systemd / Docker / 实例配置）见 [`docs/部署指南.md`](docs/部署指南.md)。**
+
+配套组件（非本仓库，但浏览器类搜索源需要）：
+
+| 组件 | 仓库 | 作用 |
+|------|------|------|
+| moli | [lexmount/moli](https://github.com/lexmount/moli) | 真无头浏览器（跑 JS/PoW），CLI 一次性进程 |
+| echproxy | [chentianxiong123/echproxy](https://github.com/chentianxiong123/echproxy) | ECH 出口节点（DoH 解析 + ECH 加密 SNI + 浏览器指纹） |
 
 ## 配置（`config.json`）
 
@@ -52,10 +62,12 @@ go build -o mysearch ./cmd/mysearch
 }
 ```
 
-- `templates[*].type`（11 个，完整照搬 myrelay 搜索能力）：
-  - 免 key：`duckduckgo` / `bing` / `searxng` / `firecrawl` / `tavily` / `exa` / `parallel`
-  - 需 key：`brave` / `serper` / `diffbot` / `google-pse`（cx 填在实例 extra）
+- `templates[*].type`（21 个）：
+  - **抓取源（自己发 HTTP）**：`duckduckgo` / `bing` / `searxng` / `local`
+  - **无头浏览器源（moli 专区，kind=`moli`）**：`baidu-moli` / `bing-moli` / `searxng-moli` / `so360-moli` / `sogou-moli` / `toutiao-moli` / `shenma-moli` / `quark-moli` / `marginalia-moli`
+  - **API 源（调服务商）**：`firecrawl` / `tavily` / `exa` / `parallel` / `brave` / `serper` / `diffbot` / `google-pse`
   - 注册表见 `internal/provider/registry.go`，API 型实现见 `internal/provider/api.go`
+  - SearXNG 类源默认从 **searx.space 聚合表**拉实例，按每站标注自动选出口（`ech+moli` / `mihomo` / `direct`），见 `docs/searxng公共实例清单.md`
 - `instances[*].proxyPool`：引用 `proxyPools` 的 key；空 = 直连
 - `memory.confidenceMin` / `scoreThreshold`：精确命中/FTS 模糊命中的可信度阈值（0-100）
 
@@ -67,6 +79,12 @@ go build -o mysearch ./cmd/mysearch
 | `GET /api/knowledge?q=...` | GET | 只查本地知识库（倒排检索） |
 | `GET /api/status` | GET | 网关健康/模板/实例数 |
 | `GET /api/config` | GET | 运行时配置快照 |
+| `GET /api/moli/status` | GET | moli 可执行检测 + 版本 + 运行中进程内存 |
+| `GET /api/searxng/instances` | GET | SearXNG 聚合实例表（含每站推荐访问方式标注） |
+| `POST /api/searxng/test` | POST | `{url, mode, query?}` → 单站连通性真探（mode: direct / mihomo / ech+moli） |
+| `GET /api/monitor/overview` | GET | 请求计数/成功率/状态块 |
+| `GET /api/logs` | GET | JSONL 搜索日志 |
+| `GET /api/service/status` | GET | 进程状态（pid/uptime/版本/路径） |
 | `POST /mcp` | POST | MCP JSON-RPC（initialize / tools/list / tools/call） |
 
 `Outcome` 字段：`results[]`（title/url/display_url/snippet/position/engine…）、`answer`、`provider`、`from_cache`、`confidence`。

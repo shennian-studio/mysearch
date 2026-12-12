@@ -29,7 +29,7 @@ func (p *Provider) Label() string { return "搜狗搜索 (Moli)" }
 func (p *Provider) NoAuth() bool  { return true }
 
 var (
-	vrwrapRe = regexp.MustCompile(`(?s)<div[^>]*class="[^"]*\bvrwrap\b[^"]*"[^>]*>(.*?)</div>\s*</div>`)
+	vrwrapRe = regexp.MustCompile(`(?s)<div[^>]*class="[^"]*\bvrwrap\b[^"]*"[^>]*>(.*?)</div>`)
 	h3Re     = regexp.MustCompile(`(?s)<h3[^>]*>(.*?)</h3>`)
 	hrefRe   = regexp.MustCompile(`<a[^>]+href="([^"]+)"`)
 )

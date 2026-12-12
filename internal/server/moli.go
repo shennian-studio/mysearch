@@ -57,6 +57,7 @@ func (s *Server) handleMoliStatus(w http.ResponseWriter, r *http.Request) {
 	out["checkedAt"] = time.Now().Format(time.RFC3339)
 	jsonResp(w, 200, out)
 }
+
 // runningMoli 找正在运行的 moli 进程（/proc cmdline 含 moli），返回 PID 与 RSS(MB)。
 // 供 CLI 模式显示实时实例内存（一次性 fetch 跑完即退，多为空）。
 func runningMoli() (int, float64, bool) {

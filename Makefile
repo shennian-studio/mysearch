@@ -1,0 +1,80 @@
+# mysearch 构建/发布流程
+#
+# 常用：
+#   make build          构建前端 + 后端（产物 ./mysearch）
+#   make test           跑单元测试
+#   make check          fmt + vet + test（提交前跑）
+#   make install        安装到 GOPATH/bin
+#   make release        按 git tag 注入版本号构建（make release VERSION=v1.2.3）
+#   make clean          清理构建产物
+
+SHELL       := /bin/bash
+VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS     := -X main.version=$(VERSION)
+BIN         := mysearch
+WEB_DIR     := web
+DIST_DIR    := $(WEB_DIR)/dist
+EMBED_DIR   := cmd/mysearch/web/dist
+GO          ?= go
+GOFLAGS     ?=
+
+.PHONY: all build build-web build-go test vet fmt fmt-check check clean install release docker help
+
+all: build
+
+## build: 构建前端 + 后端（前端产物 embed 进二进制）
+build: build-web build-go
+
+build-web:
+	@echo "==> build frontend"
+	cd $(WEB_DIR) && (command -v pnpm >/dev/null 2>&1 && pnpm install --frozen-lockfile && pnpm build) \
+		|| (npm install && npm run build)
+
+build-go:
+	@echo "==> build backend ($(VERSION))"
+	@mkdir -p $(EMBED_DIR)
+	@rm -rf $(EMBED_DIR)/*
+	@cp -r $(DIST_DIR)/. $(EMBED_DIR)/
+	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/mysearch
+
+## test: 跑单元测试
+test:
+	$(GO) test ./...
+
+## vet: 静态检查
+vet:
+	$(GO) vet ./...
+
+## fmt: 格式化
+fmt:
+	gofmt -w $$(find . -name '*.go' -not -path './web/*')
+
+fmt-check:
+	@out=$$(gofmt -l $$(find . -name '*.go' -not -path './web/*')); \
+	if [ -n "$$out" ]; then echo "需要 gofmt:"; echo "$$out"; exit 1; fi
+
+## check: 提交前完整检查
+check: fmt-check vet test
+	@echo "==> all checks passed"
+
+## clean: 清理
+clean:
+	rm -f $(BIN) $(BIN).new
+	rm -rf $(DIST_DIR) $(EMBED_DIR)
+
+## install: 安装到 GOPATH/bin
+install:
+	$(GO) install $(GOFLAGS) -ldflags "$(LDFLAGS)" ./cmd/mysearch
+
+## release: 按版本号构建（VERSION=v1.2.3 make release）
+release:
+	@test -n "$(VERSION)" || (echo "need VERSION=v1.2.3"; exit 1)
+	$(MAKE) build VERSION=$(VERSION)
+	@echo "==> built $(BIN) $(VERSION)"
+
+## docker: 构建镜像
+docker:
+	docker build -t mysearch:$(VERSION) -t mysearch:latest .
+
+help:
+	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/## //'

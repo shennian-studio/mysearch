@@ -154,11 +154,15 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	out, err := p.Search(query, max, sctx)
 	if err != nil {
 		g.markFail(inst.ID, name)
-		if g.monitor != nil { g.monitor.Record(502, name) }
+		if g.monitor != nil {
+			g.monitor.Record(502, name)
+		}
 		return search.Outcome{}, err
 	}
 	g.markOk(inst.ID)
-	if g.monitor != nil { g.monitor.Record(200, name) }
+	if g.monitor != nil {
+		g.monitor.Record(200, name)
+	}
 	if len(out.Results) == 0 {
 		return search.Outcome{}, fmt.Errorf("%s: empty results", name)
 	}
@@ -203,7 +207,7 @@ func (g *Gateway) pickHealthy(insts []*config.Instance) *config.Instance {
 	now := time.Now()
 	var best *config.Instance
 	bestRate := -1
-	bestTotal := int64(1<<62)
+	bestTotal := int64(1 << 62)
 	for _, i := range insts {
 		h := g.health[i.ID]
 		if h != nil && h.CooldownUntil.After(now) {
@@ -274,23 +278,33 @@ func (g *Gateway) markOk(id string) {
 
 // MonitorOverview / StatusBlocks / ProviderStats / Memory —— 面板监控数据
 func (g *Gateway) MonitorOverview() monitor.Overview {
-	if g.monitor == nil { return monitor.Overview{} }
+	if g.monitor == nil {
+		return monitor.Overview{}
+	}
 	return g.monitor.Overview()
 }
 func (g *Gateway) MonitorBlocks() []monitor.StatusBlock {
-	if g.monitor == nil { return []monitor.StatusBlock{} }
+	if g.monitor == nil {
+		return []monitor.StatusBlock{}
+	}
 	return g.monitor.StatusBlocks()
 }
 func (g *Gateway) MonitorProviders() []monitor.ProviderStat {
-	if g.monitor == nil { return []monitor.ProviderStat{} }
+	if g.monitor == nil {
+		return []monitor.ProviderStat{}
+	}
 	return g.monitor.ProviderStats()
 }
 func (g *Gateway) MonitorMemory() monitor.MemInfo {
-	if g.monitor == nil { return monitor.MemInfo{} }
+	if g.monitor == nil {
+		return monitor.MemInfo{}
+	}
 	return g.monitor.Memory()
 }
 func (g *Gateway) MonitorMemHistory() []monitor.MemSample {
-	if g.monitor == nil { return []monitor.MemSample{} }
+	if g.monitor == nil {
+		return []monitor.MemSample{}
+	}
 	return g.monitor.MemoryHistory()
 }
 
@@ -347,11 +361,11 @@ func max64(a, b int64) int64 {
 
 // ImportItem 侧载入库的单条数据：一条查询 + 一组已归一化的结果。
 type ImportItem struct {
-	Query      string              `json:"query"`
-	Provider   string              `json:"provider"`
-	Results    []search.Result     `json:"results"`
-	Raw        map[string]any      `json:"raw,omitempty"`
-	Confidence int                 `json:"confidence,omitempty"`
+	Query      string          `json:"query"`
+	Provider   string          `json:"provider"`
+	Results    []search.Result `json:"results"`
+	Raw        map[string]any  `json:"raw,omitempty"`
+	Confidence int             `json:"confidence,omitempty"`
 }
 
 // Import 批量侧载搜索结果到本地库（只追加不覆盖，同一查询可多次入库）。

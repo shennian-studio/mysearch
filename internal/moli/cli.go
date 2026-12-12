@@ -47,21 +47,8 @@ type Opts struct {
 	WaitSelector string
 }
 
-// FetchHTMLOpts 用 moli CLI 按 Opts 抓取 rawURL 渲染后 HTML
-func FetchHTMLOpts(bin, rawURL string, o Opts) (string, error) {
-	if strings.TrimSpace(bin) == "" {
-		bin = "moli"
-	}
-	wait := o.Wait
-	if wait <= 0 {
-		wait = 10 * time.Second
-	}
-	timeout := o.Timeout
-	if timeout <= 0 {
-		timeout = 60 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout+wait)
-	defer cancel()
+// buildArgs 构造 moli fetch 的命令行参数（抽出便于测试）
+func buildArgs(rawURL string, o Opts) []string {
 	args := []string{"fetch", "--dump", "html"}
 	if o.Proxy != "" {
 		args = append(args, "--http-proxy", o.Proxy)
@@ -77,6 +64,25 @@ func FetchHTMLOpts(bin, rawURL string, o Opts) (string, error) {
 		args = append(args, "--wait", "domcontentloaded")
 	}
 	args = append(args, rawURL)
+	return args
+}
+
+// FetchHTMLOpts 用 moli CLI 按 Opts 抓取 rawURL 渲染后 HTML
+func FetchHTMLOpts(bin, rawURL string, o Opts) (string, error) {
+	if strings.TrimSpace(bin) == "" {
+		bin = "moli"
+	}
+	wait := o.Wait
+	if wait <= 0 {
+		wait = 10 * time.Second
+	}
+	timeout := o.Timeout
+	if timeout <= 0 {
+		timeout = 60 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout+wait)
+	defer cancel()
+	args := buildArgs(rawURL, o)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
