@@ -22,6 +22,13 @@
 ### 变更（Changed）
 - 默认模板定义抽到 `internal/config.DefaultTemplates()` 作为**单一事实来源**，`config.example.json` 由 `make example-config` 生成（消除双份维护）
 - 实例支持 `extra.egress` 出口映射（`{"mihomo":"...","ech":"..."}`），按每站标注自动选路
+- `ipFamily` 出口配置真正生效（此前是死代码，填了没效果）：`ipv4` / `ipv6` / `any`
+- 发布职责统一：`release.sh` 只做本地构建 + 打 tag，产物与 GitHub Release 由 CI workflow 负责
+
+### 工程（Engineering）
+- 首个正式 tag `v0.1.0`（相对 `v1.1.0-legacy` 的重写实现）
+- CI 修复：`matrix` 的 GOOS/GOARCH 拆分、`systemd` 校验不再要求 ExecStart 二进制已存在、版本号注入校验（防 `-X main.version` 静默失效）
+- Docker：`.dockerignore` 排除 `node_modules`、`GOPROXY` 国内镜像；镜像本地实跑通过（42.9MB，容器 `/healthz` 正常）
 
 ### 安全（Security）
 - **echproxy 仓库曾误提交 CA 私钥**：已停止跟踪 + `git filter-repo` 清历史 + 强推 + **轮换 CA**
