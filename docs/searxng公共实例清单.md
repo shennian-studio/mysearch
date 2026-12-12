@@ -129,3 +129,21 @@ CSDN 那篇《Python爬虫 绕过Anubis PoW反爬》正文被安全验证挡住�
 - 12 个 `.onion` 隐藏服务（注册表 alternativeUrls），HTTPS 清单未收录
 - `https://auth.seddens.net/?rd=https://search.seddens.net`（登录跳转，非搜索入口）
 - 官方有但注册表无：`https://search.seddens.net`（重定向到 auth）
+
+## 国外搜索引擎双路实测（ECH 直连 vs mihomo 日本节点）
+
+| 站点 | ECH 直连 | mihomo 日本节点(10020) | 结论 |
+|------|---------|------------------------|------|
+| Bing（cn.bing.com） | —（国内直连） | — | ✅ 10 条结果（已有 bing-moli） |
+| Ecosia | 必应壳（标题"Microsoft 必应"） | Cloudflare "Just a moment" | ❌ 无独立价值（被 Bing 覆盖） |
+| Startpage | 超时 | Anubis 挑战页（JS 未载入） | ❌ 两路皆不可用 |
+| SearchEncrypt | 超时 | 超时 | ❌ 站点本身不可达 |
+| Marginalia | ✅ 等墙后 101 链接 | ✅（同上） | ✅ 已接为 `marginalia-moli` |
+| Mojeek | Captcha | — | ❌ 验证码墙 |
+| Yandex | 验证码 | 验证码 | ❌ |
+| Brave | 验证码页 | — | ❌ |
+| Google | 响应头超时 | — | ❌ |
+| DuckDuckGo (html) | 等不到结果 | — | ❌ |
+| Perplexity | 空壳（纯 SPA） | — | ❌ 服务端零内容 |
+
+**规律**：服务端渲染的（SearXNG/Margialia/国内三站）能过；纯前端 SPA 或验证码墙过不了，与走 ECH 还是 mihomo 无关。

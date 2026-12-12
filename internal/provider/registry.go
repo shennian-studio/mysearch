@@ -12,6 +12,7 @@ import (
 	bf "mysearch/internal/search/bing"
 	bfm "mysearch/internal/search/bingmoli"
 	df "mysearch/internal/search/duckduckgo"
+	mg "mysearch/internal/search/marginalia"
 	qk "mysearch/internal/search/quark"
 	sf "mysearch/internal/search/searxng"
 	sfm "mysearch/internal/search/searxngmoli"
@@ -50,6 +51,7 @@ func init() {
 	Register("toutiao-moli", func(i *config.Instance, _ string) search.Provider { return tt.New() })
 	Register("shenma-moli", func(i *config.Instance, _ string) search.Provider { return sm.New() })
 	Register("quark-moli", func(i *config.Instance, _ string) search.Provider { return qk.New() })
+	Register("marginalia-moli", func(i *config.Instance, _ string) search.Provider { return mg.New() })
 	// API 型 provider（照搬 myrelay 全部搜索能力）
 	Register("brave", func(_ *config.Instance, _ string) search.Provider { return &braveProvider{} })
 	Register("serper", func(_ *config.Instance, _ string) search.Provider { return &serperProvider{} })

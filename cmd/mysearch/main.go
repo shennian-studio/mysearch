@@ -122,6 +122,7 @@ func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
 		{"toutiao-moli", "toutiao-moli", "头条搜索 (Moli)", "", "https://www.toutiao.com", "无头浏览器抓头条结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		{"shenma-moli", "shenma-moli", "神马搜索 (Moli)", "", "https://m.sm.cn", "无头浏览器抓神马结果页（国内源，夸克系；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		{"quark-moli", "quark-moli", "夸克搜索 (Moli)", "", "https://so.quark.cn", "无头浏览器抓夸克结果页（国内源，JS 渲染需等结果块；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
+		{"marginalia-moli", "marginalia-moli", "Marginalia (Moli)", "", "https://search.marginalia.nu", "无头浏览器抓 Marginalia 结果页（有等待墙；经 echproxy 或 mihomo 代理均可；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		{"firecrawl", "firecrawl", "Firecrawl", "", "https://firecrawl.dev", "keyless 免 key（每 IP 每日限额）", true, true, 0, "api", nil},
 		{"tavily", "tavily", "Tavily", "", "https://tavily.com", "keyless 免 key / 有 key 1000 credits/月", true, true, 0, "api", nil},
 		{"exa", "exa", "Exa", "", "https://exa.ai", "匿名 MCP 免 key / 有 key RESTful 语义搜索", true, true, 0, "api", nil},
