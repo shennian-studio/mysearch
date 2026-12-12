@@ -11,8 +11,9 @@
 FROM node:22-alpine AS web
 WORKDIR /web
 # 用 npm（Alpine 上 corepack/pnpm 可能因签名或网络问题失败，npm 更稳）
-COPY web/package.json web/package-lock.json* ./
-RUN npm install --no-audit --no-fund
+COPY web/package.json web/package-lock.json ./
+# npm ci：严格按 package-lock.json 安装（不重新解析版本），保证镜像与本地/CI 一致
+RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 

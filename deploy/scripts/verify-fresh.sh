@@ -41,14 +41,16 @@ fi
 cd "$SRC"
 
 # 2) 前端构建
-log "前端依赖安装与构建（web/）"
+log "前端依赖安装与构建（web/，严格按 lock）"
 cd "$SRC/web"
+# 严格按 lock 安装：pnpm 用 --frozen-lockfile，npm 用 ci（都不允许重新解析版本）。
+# 不做"失败就换另一个包管理器"的兜底 —— 那会导致装出版本不一致的依赖（曾导致 tailwind v4 构建失败）。
 if command -v pnpm >/dev/null 2>&1; then
-  pnpm install --frozen-lockfile >/dev/null 2>&1 || npm install --no-audit --no-fund >/dev/null
-  pnpm build >/dev/null 2>&1 || npm run build >/dev/null
+  pnpm install --frozen-lockfile
+  pnpm build
 else
-  npm install --no-audit --no-fund >/dev/null
-  npm run build >/dev/null
+  npm ci --no-audit --no-fund
+  npm run build
 fi
 cd "$SRC"
 [[ -f web/dist/index.html ]] && ok "前端构建产物存在" || fail "前端构建未产出 dist/index.html"

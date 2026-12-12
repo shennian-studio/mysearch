@@ -108,7 +108,7 @@ jobs:
       - name: build frontend
         run: |
           cd web
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile   # 严格按 lock，不重新解析版本
           pnpm build
       - name: 前端 dist 与源码同步
         run: |
