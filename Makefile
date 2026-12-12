@@ -26,9 +26,8 @@ all: build
 build: build-web build-go
 
 build-web:
-	@echo "==> build frontend"
-	cd $(WEB_DIR) && (command -v pnpm >/dev/null 2>&1 && pnpm install --frozen-lockfile && pnpm build) \
-		|| (npm install && npm run build)
+	@echo "==> build frontend（npm ci：严格按 package-lock.json）"
+	cd $(WEB_DIR) && npm ci --no-audit --no-fund && npm run build
 
 build-go:
 	@echo "==> build backend ($(VERSION))"
@@ -43,7 +42,7 @@ test:
 
 ## typecheck: 前端类型检查（tsc --noEmit）
 typecheck:
-	cd $(WEB_DIR) && (command -v pnpm >/dev/null 2>&1 && pnpm install --frozen-lockfile && pnpm typecheck || (npm ci && npm run typecheck))
+	cd $(WEB_DIR) && npm ci --no-audit --no-fund && npm run typecheck
 
 ## backup: 备份记忆库（data/mysearch.db → backups/）
 backup: build-go

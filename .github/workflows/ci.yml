@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    # 每天一次：捕捉环境漂移（依赖更新、Go/pnpm 版本变化导致的失败）
+    # 每天一次：捕捉环境漂移（依赖更新、Go/Node 版本变化导致的失败）
     - cron: "17 3 * * *"
 
 permissions:
@@ -73,8 +73,8 @@ jobs:
       - name: 前端类型检查
         run: |
           cd web
-          pnpm install --frozen-lockfile
-          pnpm typecheck
+          npm ci --no-audit --no-fund
+          npm run typecheck
       - name: 全新环境验收（干净目录走完整链路）
         run: ./deploy/scripts/verify-fresh.sh
       - name: README 引用的文件都存在
@@ -106,19 +106,16 @@ jobs:
         with:
           go-version: '1.26'
           cache: true
-      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          version: 9
-      - uses: actions/cache@v4
-        with:
-          path: ~/.local/share/pnpm/store
-          key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: build frontend
         run: |
           cd web
-          pnpm install --frozen-lockfile   # 严格按 lock，不重新解析版本
-          pnpm build
+          npm ci --no-audit --no-fund   # 严格按 lock，不重新解析版本
+          npm run build
       - name: 前端 dist 与源码同步
         run: |
           if ! git diff --quiet -- web/dist; then
