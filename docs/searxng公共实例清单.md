@@ -7,7 +7,8 @@
 ## 结论速览
 
 - 官方 yml 共 **79** 个，注册表 http 共 **91** 个（含 12 个 .onion 隐藏服务）
-- 支持 ECH（HTTPS 记录含 ech 参数）的只有 **3 个**
+- 支持 ECH（HTTPS 记录含 ech 参数）的只有 **3 个**（79 https 实例全量 DoH 探测，0 失败）
+- 无 ECH 的 75 个抽样 8 个走 mihomo 日本节点（10020）+ moli：5 个能搜（含 tiekoetter 反超）、2 个超时、1 个半通
 - echproxy 实测：priv.au 完整可用（ECH+PoW+结果）；tiekoetter ECH 通但 PoW 在 moli 里算不出；eshnetwork 直连 IP 超时但经代理搜索正常
 - 经 mihomo 日本节点（10020）+ moli 复测：eshnetwork 搜索拿到 10 条真实结果（半死但能用）；tiekoetter 搜索页 Portico PoW 卡死（`Hashes checked: 0`）
 
@@ -39,6 +40,23 @@ CSDN 那篇《Python爬虫 绕过Anubis PoW反爬》正文被安全验证挡住�
 | https://priv.au | ✅ | ECH=true；curl 429（非浏览器）；**moli 过 PoW 拿到真实结果** |
 | https://searx.tiekoetter.com | ✅ | ECH=true；经日本节点+moli 首页可打开，但 Portico PoW（Web Crypto）在 moli 里 `Hashes checked: 0` 算不出来，搜索页卡死。**搜索功能完全不可用** |
 | https://searxng.eshnetwork.space | ✅(记录) | ⚠️ **半死**：echproxy 直连那条 IP（173.66.2.41）超时，但经日本节点+moli 搜索正常拿到 10 条结果。站本身活着，只是直连 IP 这条路不通 |
+
+## 双路实测汇总（2026-12-12 全量复测）
+
+| 实例 | ECH记录 | echproxy直连 | mihomo日本节点(10020) | 结论 |
+|------|---------|-------------|----------------------|------|
+| priv.au | ✅ | ✅ 完整（PoW过） | — | **首选** |
+| searx.tiekoetter.com | ✅ | ❌ PoW卡死(0哈希) | ✅ 3条（PoW过了） | 双路互补 |
+| searxng.eshnetwork.space | ✅(记录) | ❌ IP超时 | ✅ 10条 | 走代理可用 |
+| searx.oloke.xyz | 无 | ⚠️ metarefresh可过但429 | ✅ 10条 | 走代理（或echproxy+cookie+moli） |
+| searxng.website | 无 | ✅ 22条 | ✅ 12条 | 双通 |
+| xka.cz | 无 | ✅ 10条 | ✅ 10条 | 双通 |
+| searxng.jaydenha.uk | 无 | ✅ 10条 | ❌ 超时 | 只ECH通 |
+| search.rhscz.eu | 无 | 未测 | ✅ 10条 | 代理可用 |
+| search.inetol.net | 无 | ❌ JS墙 | ⚠️ 仅1条 | 基本不可用 |
+| paulgo.io | 无 | 429 | ❌ 超时 | 不可用 |
+
+**规律**：同一个站两条路结果可能相反（tiekoetter/jaydenha），因为卡点分别是 PoW 计算环境和出口 IP 信誉，与 ECH 有无无关。75 个无 ECH 实例未逐个实测（抽样 8 个，5 通）。
 
 ## 全部官方实例（79）
 
