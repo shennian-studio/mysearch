@@ -18,7 +18,7 @@ EMBED_DIR   := cmd/mysearch/web/dist
 GO          ?= go
 GOFLAGS     ?=
 
-.PHONY: all build build-web build-go test typecheck backup vuln e2e verify-deploy verify-deploy-clone vet fmt fmt-check check clean install release example-config docker help
+.PHONY: all build build-web build-go test typecheck backup vuln check-docs e2e verify-deploy verify-deploy-clone vet fmt fmt-check check clean install release example-config docker help
 
 all: build
 
@@ -64,6 +64,10 @@ e2e:
 	cd $(WEB_DIR) && (test -d node_modules/playwright || npm install --no-save --no-audit --no-fund playwright@1.66.0) \
 	  && (npx playwright install chromium || true) \
 	  && node e2e/smoke.mjs http://127.0.0.1:8788
+
+## check-docs: 文档命令自检（make 目标 / 脚本路径 / docs 引用是否存在）
+check-docs:
+	./deploy/scripts/check-docs.sh
 
 ## vuln: 依赖漏洞扫描（govulncheck）
 vuln:

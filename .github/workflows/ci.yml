@@ -77,6 +77,8 @@ jobs:
           npm run typecheck
       - name: 全新环境验收（干净目录走完整链路）
         run: ./deploy/scripts/verify-fresh.sh
+      - name: 文档命令自检（make 目标/脚本路径/docs 引用）
+        run: ./deploy/scripts/check-docs.sh
       - name: README 引用的文件都存在
         run: |
           missing=0
