@@ -5,7 +5,10 @@ package searxng
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -255,6 +258,11 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	}
 	for _, info := range p.Pool(ctx) {
 		inst := info.URL
+		// 标注非 direct 的站需要浏览器指纹（curl 会被 429/403），留给 searxng-moli 通道；
+		// 这里只试能直连或已配置对应出口的站。
+		if info.Mode != "direct" && p.egress[info.Mode] == "" {
+			continue
+		}
 		ictx := p.applyMode(info.Mode, ctx)
 		params := url.Values{"q": {query}, "format": {"json"}, "language": {"all"}}
 		body, status, err := search.FetchJSON(hc, ictx, inst+"/search?"+params.Encode(), "GET", "", "", nil, nil)
@@ -295,6 +303,72 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		if len(out) > 0 {
 			return search.Outcome{Results: out, Provider: "searxng@" + inst}, nil
 		}
+		// JSON 通道不可用（很多实例禁用了 format=json，返回 403/429）：
+		// 回退 HTML 通道（服务端渲染的站仍能拿到结果）。
+		if html, err := fetchHTML(hc, ictx, inst+"/search?"+url.Values{"q": {query}}.Encode()); err == nil {
+			if hout := parseHTMLResults(html, max); len(hout.Results) > 0 {
+				hout.Provider = "searxng@" + inst
+				return hout, nil
+			}
+		}
 	}
 	return search.Outcome{}, fmt.Errorf("searxng: no instance returned results")
+}
+
+// fetchHTML 用指定 ctx 取 HTML（不因 4xx 丢正文）
+func fetchHTML(hc *http.Client, ctx search.Ctx, rawURL string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx.Ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", search.DefaultUA)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+var (
+	htmlArticleRe = regexp.MustCompile(`(?s)<article[^>]*class="[^"]*\bresult\b[^"]*"[^>]*>(.*?)</article>`)
+	htmlH3Re      = regexp.MustCompile(`(?s)<h3[^>]*>(.*?)</h3>`)
+	htmlHrefRe    = regexp.MustCompile(`<a[^>]+href="([^"]+)"`)
+)
+
+// parseHTMLResults 解析 SearXNG HTML 结果页（与 searxngmoli 同结构）
+func parseHTMLResults(html string, max int) search.Outcome {
+	out := []search.Result{}
+	for _, art := range htmlArticleRe.FindAllStringSubmatch(html, -1) {
+		block := art[1]
+		hm := htmlH3Re.FindStringSubmatch(block)
+		if len(hm) < 2 {
+			continue
+		}
+		t := search.StripTags(hm[1])
+		u := ""
+		if um := htmlHrefRe.FindStringSubmatch(block); len(um) >= 2 {
+			u = strings.ReplaceAll(um[1], "&", "&")
+		}
+		if u == "" || t == "" || strings.HasPrefix(u, "#") || strings.HasPrefix(u, "/") {
+			continue
+		}
+		snippet := ""
+		if idx := strings.Index(block, "</h3>"); idx >= 0 {
+			snippet = strings.TrimSpace(search.StripTags(block[idx+5:]))
+			if len(snippet) > 200 {
+				snippet = snippet[:200]
+			}
+		}
+		out = append(out, search.MakeResult(t, u, snippet, "searxng", len(out)))
+		if len(out) >= max {
+			break
+		}
+	}
+	return search.Outcome{Results: out, Provider: "searxng"}
 }

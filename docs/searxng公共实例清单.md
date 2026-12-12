@@ -177,6 +177,11 @@ mysearch 的 SearXNG 源不再用写死的实例清单，而是**从 searx.space
 - 注册表源本身在境外，拉取时用 `egress.mihomo`（否则 204 直连不通，会回落内置清单）
 - 前端配置页有「SearXNG 聚合实例」区块：列表 + 标注 + 逐站测试按钮
 
+### 实测结论（重要）
+
+- **`searxng-moli`（浏览器通道）走聚合表可用**：63 站按标注自动选出口，实测命中 `search.banke.cloud` 拿到真实结果。
+- **`searxng`（HTTP/JSON 通道）对这些站无效**：多数实例禁用了 `format=json`（403），且即使 HTML 通道也因 curl 指纹被 429 —— **只有真浏览器能过**。HTTP 通道只对少数开放 API 的实例有效。
+
 ### 嗅探器（echproxy 仓库 cmd/sniff）
 
 把上述判断做成可复用工具，输出每站推荐方式 + 挑战类型：
