@@ -18,7 +18,7 @@
 | https://searxng.website | 无 | ✅ | ✅ **22 条结果** | 无 PoW，直连 429（非浏览器）/ moli 正常 |
 | https://xka.cz | 无 | ✅ | ✅ **10 条结果** | 无 PoW |
 | https://searxng.jaydenha.uk | 无 | ✅ | ✅ **10 条结果** | 无 PoW |
-| https://searx.oloke.xyz | 无 | ✅ | ⚠️ Anubis **metarefresh** 弱挑战（非 PoW）：等 2s 跳 pass-challenge 可拿 auth cookie；但带 cookie 访问仍 429（实例限流） | 挑战本身 10 行代码可解（见下），卡在实例限流而非 Anubis |
+| https://searx.oloke.xyz | 无 | ✅ | ✅ **10 条结果**（纯 HTTP 过 metarefresh 拿 cookie → moli 带 cookie 搜） | Anubis metarefresh 弱挑战可纯 HTTP 解；后续必须用真浏览器（moli）带 cookie 访问，curl/python 的 TLS 指纹会被 SearXNG 层以 429 拒绝 |
 
 > 注：这 4 站的 HTTPS 记录均无 ech 参数（ECH 探测为"无"），但经 echproxy（DoH 解析真实 IP + 普通 TLS 上游）+ moli 均可打开。前 3 站搜索直接可用。
 
@@ -28,7 +28,7 @@ oloke 用的是 Anubis 的 **metarefresh**（弱挑战），不是 PoW：挑战�
 等 2 秒后访问该 URL 即发 `techaro.lol-anubis-auth` cookie（7 天有效），**无需任何 JS**。
 
 - PoW 型（priv.au 的 Portico / Anubis fast）：需 SHA-256 暴力的解 nonce，moli 的 Web Crypto 在 tiekoetter 上算不出（`Hashes checked: 0`）
-- metarefresh 型（oloke）：纯 HTTP 即可过（等 2s + 一次 GET），但 oloke 带 cookie 后仍 429 —— 卡点是实例限流，不是挑战
+- metarefresh 型（oloke）：纯 HTTP 即可过（等 2s + 一次 GET 拿 auth cookie），但**后续请求必须用真浏览器带 cookie**——curl/python 带上 cookie 仍被 SearXNG 以 429 拒绝（TLS 指纹识别）。实测：python 拿 cookie → `moli --cookie <auth> fetch` → 10 条结果
 
 CSDN 那篇《Python爬虫 绕过Anubis PoW反爬》正文被安全验证挡住未取到，但公开资料（Anubis 官方 FAQ、`anubis-solver` 系开源实现）已确认上述流程。
 
