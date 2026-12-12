@@ -17,6 +17,7 @@ set -euo pipefail
 DIR="$HOME/mysearch"
 WITH_ECH=0
 NO_START=0
+DRY_RUN=0
 REPO="https://github.com/shennian-studio/mysearch.git"
 ECH_REPO="https://github.com/chentianxiong123/echproxy.git"
 
@@ -25,12 +26,21 @@ while [[ $# -gt 0 ]]; do
     --dir) DIR="$2"; shift 2 ;;
     --with-echproxy) WITH_ECH=1; shift ;;
     --no-start) NO_START=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
     --repo) REPO="$2"; shift 2 ;;
     *) echo "未知参数: $1" >&2; exit 1 ;;
   esac
 done
 
 log() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
+
+if [[ $DRY_RUN -eq 1 ]]; then
+  log "[dry-run] 目标目录: $DIR"
+  log "[dry-run] echproxy: $([[ $WITH_ECH -eq 1 ]] && echo "装（$(dirname "$DIR")/echproxy）" || echo "不装")"
+  log "[dry-run] systemd: $([[ $NO_START -eq 0 ]] && echo "安装并启动" || echo "只安装不启动")"
+  log "[dry-run] 将执行: clone/pull → make build → 生成 config.json → 安装 systemd 单元"
+  exit 0
+fi
 
 # 1) 源码
 if [[ -d "$DIR/.git" ]]; then
@@ -64,8 +74,8 @@ else
 fi
 
 # 4) echproxy（可选）
+ECH_DIR="$(dirname "$DIR")/echproxy"
 if [[ $WITH_ECH -eq 1 ]]; then
-  ECH_DIR="$(dirname "$DIR")/echproxy"
   if [[ -d "$ECH_DIR/.git" ]]; then
     git -C "$ECH_DIR" pull --ff-only
   else
@@ -77,11 +87,14 @@ if [[ $WITH_ECH -eq 1 ]]; then
 fi
 
 # 5) systemd
+ECH_DIR_ARG=()
+[[ $WITH_ECH -eq 1 ]] && ECH_DIR_ARG=(--ech-dir "$ECH_DIR")
+
 if [[ $NO_START -eq 0 ]]; then
   log "安装并启动 systemd user 单元"
-  ./deploy/scripts/install-systemd.sh
+  ./deploy/scripts/install-systemd.sh --dir "$DIR" "${ECH_DIR_ARG[@]}"
 else
-  ./deploy/scripts/install-systemd.sh --no-start
+  ./deploy/scripts/install-systemd.sh --dir "$DIR" "${ECH_DIR_ARG[@]}" --no-start
 fi
 
 # 6) moli 提示
@@ -94,6 +107,10 @@ if ! command -v moli >/dev/null 2>&1; then
     （国内源可直连；境外被封站另需 echproxy，见 docs/部署指南.md）
 
 EOF
+fi
+
+if [[ $DRY_RUN -eq 1 ]]; then
+  log "[dry-run] 到此为止，未实际改动系统"
 fi
 
 log "完成。访问 http://127.0.0.1:8788"

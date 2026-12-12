@@ -6,9 +6,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=%i
-WorkingDirectory=%h/mysearch
-ExecStart=%h/mysearch/mysearch -config %h/mysearch/config.json
+WorkingDirectory=@MYSEARCH_DIR@
+ExecStart=@MYSEARCH_DIR@/mysearch -config @MYSEARCH_DIR@/config.json
 Restart=always
 RestartSec=3
 # 进程内存上限（两服务常驻各约 20MB，给 512MB 足够）

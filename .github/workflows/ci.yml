@@ -34,6 +34,18 @@ jobs:
             echo "::error::config.example.json 已过期，请执行 make example-config 后提交"
             exit 1
           fi
+      - name: systemd 单元模板可渲染（占位符替换后能被 systemd 解析）
+        run: |
+          tmp=$(mktemp -d)
+          sed -e "s/%i/$(id -un)/g" \
+              -e "s|@MYSEARCH_DIR@|$PWD|g" \
+              -e "s|@ECH_DIR@|$PWD|g" \
+              deploy/systemd/mysearch.service > "$tmp/mysearch.service"
+          if command -v systemd-analyze >/dev/null 2>&1; then
+            systemd-analyze verify "$tmp/mysearch.service"
+          else
+            echo "systemd-analyze 不可用，跳过"
+          fi
       - name: README 引用的文件都存在
         run: |
           missing=0
