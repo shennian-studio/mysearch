@@ -17,6 +17,24 @@ const DefaultUA = "Mozilla/5.0 (Linux; Android 13; SM-S9180) AppleWebKit/537.36 
 // ipv4Dialer 强制 IPv4（很多环境 IPv6 出口不通，DDG/Google 会超时）
 var ipv4Dialer = &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
 
+// dialer 按实例配置的 IP 家族拨号：
+//
+//	""      —— 默认强制 IPv4（沿用原行为：IPv6 出口常不通）
+//	"ipv4"  —— 强制 IPv4
+//	"ipv6"  —— 强制 IPv6
+//	"any"   —— 不限制（交给系统解析）
+func dialerFor(ipFamily string) *net.Dialer {
+	d := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
+	switch strings.ToLower(strings.TrimSpace(ipFamily)) {
+	case "ipv6":
+		return d
+	case "any":
+		return d
+	default: // "" / ipv4
+		return ipv4Dialer
+	}
+}
+
 func dialIPv4(ctx context.Context, network, addr string) (net.Conn, error) {
 	return ipv4Dialer.DialContext(ctx, "tcp4", addr)
 }
@@ -47,7 +65,9 @@ func NewHTTPClient(ctx Ctx) (*http.Client, error) {
 	return &http.Client{
 		Timeout: time.Duration(ctx.TimeoutMs) * time.Millisecond,
 		Transport: &http.Transport{
-			DialContext:           dialIPv4,
+			DialContext: func(c context.Context, network, addr string) (net.Conn, error) {
+				return dialerFor(ctx.Egress.IPFamily).DialContext(c, network, addr)
+			},
 			TLSHandshakeTimeout:   15 * time.Second,
 			ResponseHeaderTimeout: 20 * time.Second,
 			MaxIdleConns:          50,
