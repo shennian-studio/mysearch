@@ -11,6 +11,17 @@
 - echproxy 实测：priv.au 完整可用（ECH+PoW+结果）；tiekoetter ECH 通但 PoW 在 moli 里算不出；eshnetwork 直连 IP 超时但经代理搜索正常
 - 经 mihomo 日本节点（10020）+ moli 复测：eshnetwork 搜索拿到 10 条真实结果（半死但能用）；tiekoetter 搜索页 Portico PoW 卡死（`Hashes checked: 0`）
 
+## 额外实测（echproxy + moli，用户指定 4 站）
+
+| 实例 | ECH记录 | 首页 | 搜索 | 备注 |
+|------|---------|------|------|------|
+| https://searxng.website | 无 | ✅ | ✅ **22 条结果** | 无 PoW，直连 429（非浏览器）/ moli 正常 |
+| https://xka.cz | 无 | ✅ | ✅ **10 条结果** | 无 PoW |
+| https://searxng.jaydenha.uk | 无 | ✅ | ✅ **10 条结果** | 无 PoW |
+| https://searx.oloke.xyz | 无 | ✅ | ❌ Anubis 挑战未完成（25s 超时） | Anubis v1.29 机器人防护，需更长等待 |
+
+> 注：这 4 站的 HTTPS 记录均无 ech 参数（ECH 探测为"无"），但经 echproxy（DoH 解析真实 IP + 普通 TLS 上游）+ moli 均可打开。前 3 站搜索直接可用。
+
 ## ECH 可用实例（优先）
 
 | 实例 | ECH | echproxy 实测 |
