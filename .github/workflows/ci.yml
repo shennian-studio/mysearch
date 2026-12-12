@@ -27,6 +27,13 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test ./...
+      - name: config.example.json 与默认模板同步
+        run: |
+          go run ./cmd/mysearch-example > /tmp/example.json
+          if ! diff -u config.example.json /tmp/example.json; then
+            echo "::error::config.example.json 已过期，请执行 make example-config 后提交"
+            exit 1
+          fi
 
   build:
     name: build (${{ matrix.target }})

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"mysearch/internal/config"
 	"mysearch/internal/logx"
@@ -38,6 +39,13 @@ func main() {
 		cfg.Port = *port
 	}
 	config.EnsureDefaultTemplates(cfg, *cfgPath)
+
+	// 配置校验：错误直接退出（避免带病运行），警告打印出来
+	if v := cfg.Validate(); !v.OK() {
+		log.Fatalf("配置校验失败（%s）:\n  - %s", *cfgPath, strings.Join(v.Errors, "\n  - "))
+	} else if len(v.Warns) > 0 {
+		log.Printf("配置警告（%s）:\n  - %s", *cfgPath, strings.Join(v.Warns, "\n  - "))
+	}
 
 	// 记忆层
 	dbPath := cfg.Memory.DBPath

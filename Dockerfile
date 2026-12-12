@@ -31,5 +31,8 @@ COPY --from=build /out/mysearch /app/mysearch
 COPY config.example.json /app/config.example.json
 VOLUME ["/app/data"]
 EXPOSE 8788
+# 健康检查：进程内置 /healthz（不查上游，只确认进程与配置可用）
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8788/healthz || exit 1
 ENTRYPOINT ["/app/mysearch"]
 CMD ["-config", "/app/config.json"]

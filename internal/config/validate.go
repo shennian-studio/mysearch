@@ -1,0 +1,182 @@
+package config
+
+// 配置校验：把"配置写错"变成明确的错误提示，而不是运行期静默失效。
+//
+// 校验分两级：
+//   Error —— 必然出问题（端口非法、实例指向不存在的模板、代理池缺失…），启动/保存即拒绝
+//   Warn  —— 可能有问题（模板被禁用但默认指向它、moli 源没配 moli_bin…），只提示不阻断
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"sort"
+	"strings"
+)
+
+// ValidationResult 校验结果
+type ValidationResult struct {
+	Errors []string `json:"errors"`
+	Warns  []string `json:"warns"`
+}
+
+// OK 无错误时为 true
+func (v ValidationResult) OK() bool { return len(v.Errors) == 0 }
+
+// Summary 汇总成一行（用于日志）
+func (v ValidationResult) Summary() string {
+	if v.OK() && len(v.Warns) == 0 {
+		return "配置校验通过"
+	}
+	parts := []string{}
+	if !v.OK() {
+		parts = append(parts, fmt.Sprintf("%d 个错误", len(v.Errors)))
+	}
+	if len(v.Warns) > 0 {
+		parts = append(parts, fmt.Sprintf("%d 个警告", len(v.Warns)))
+	}
+	return strings.Join(parts, "，")
+}
+
+// Validate 校验配置（不修改配置）
+func (c *Config) Validate() ValidationResult {
+	var res ValidationResult
+	addErr := func(format string, a ...any) {
+		res.Errors = append(res.Errors, fmt.Sprintf(format, a...))
+	}
+	addWarn := func(format string, a ...any) {
+		res.Warns = append(res.Warns, fmt.Sprintf(format, a...))
+	}
+
+	// —— 基础字段 ——
+	if c.Port < 0 || c.Port > 65535 {
+		addErr("port 非法: %d（应为 1-65535）", c.Port)
+	}
+	switch c.Strategy {
+	case "sticky", "round-robin", "":
+	default:
+		addErr("strategy 非法: %q（应为 sticky / round-robin）", c.Strategy)
+	}
+	if c.Bind == "" {
+		addWarn("bind 为空，将监听所有网卡")
+	}
+
+	// —— 模板 ——
+	for name, tpl := range c.Templates {
+		if tpl == nil {
+			addErr("模板 %q 为空", name)
+			continue
+		}
+		if tpl.Type == "" {
+			addErr("模板 %q 缺少 type", name)
+		}
+		switch tpl.Kind {
+		case "scrape", "api", "moli", "":
+		default:
+			addErr("模板 %q 的 kind 非法: %q（应为 scrape / api / moli）", name, tpl.Kind)
+		}
+		if tpl.Kind == "moli" && !tpl.NoAuth {
+			addWarn("模板 %q 是 moli 源但标记为需要 key（通常不需要）", name)
+		}
+		if tpl.KeyURL != "" && !strings.HasPrefix(tpl.KeyURL, "http") {
+			addWarn("模板 %q 的 keyUrl 不是 URL: %q", name, tpl.KeyURL)
+		}
+	}
+
+	// —— 实例 ——
+	instIDs := map[string]bool{}
+	for _, inst := range c.Instances {
+		if inst == nil {
+			addErr("存在空实例")
+			continue
+		}
+		if inst.ID == "" {
+			addErr("实例缺少 id")
+			continue
+		}
+		if instIDs[inst.ID] {
+			addErr("实例 id 重复: %q", inst.ID)
+		}
+		instIDs[inst.ID] = true
+
+		if inst.Template == "" {
+			addErr("实例 %q 缺少 template", inst.ID)
+		} else if tpl, ok := c.Templates[inst.Template]; !ok {
+			addErr("实例 %q 指向不存在的模板 %q", inst.ID, inst.Template)
+		} else if tpl != nil && tpl.Enabled == false {
+			addWarn("实例 %q 的模板 %q 已禁用", inst.ID, inst.Template)
+		}
+
+		// 出口
+		if inst.ProxyPool != "" {
+			pool, ok := c.ProxyPools[inst.ProxyPool]
+			if !ok {
+				addErr("实例 %q 引用不存在的代理池 %q", inst.ID, inst.ProxyPool)
+			} else if pool != nil {
+				if pool.ProxyURL == "" {
+					addErr("代理池 %q 的 proxyUrl 为空", inst.ProxyPool)
+				} else if !strings.HasPrefix(pool.ProxyURL, "http") && !strings.HasPrefix(pool.ProxyURL, "socks5") && !strings.HasPrefix(pool.ProxyURL, "local:") {
+					addWarn("代理池 %q 的 proxyUrl 协议异常: %q（应 http/socks5/local:）", inst.ProxyPool, pool.ProxyURL)
+				} else if strings.HasPrefix(pool.ProxyURL, "http") {
+					if _, err := url.Parse(pool.ProxyURL); err != nil {
+						addErr("代理池 %q 的 proxyUrl 不是合法 URL: %v", inst.ProxyPool, err)
+					}
+				}
+			}
+		}
+		if inst.Proxy != "" && !strings.HasPrefix(inst.Proxy, "http") && !strings.HasPrefix(inst.Proxy, "socks5") {
+			addWarn("实例 %q 的 proxy 协议异常: %q", inst.ID, inst.Proxy)
+		}
+
+		// extra 里的出口映射应为 JSON
+		if raw, ok := inst.Extra["egress"]; ok && strings.TrimSpace(raw) != "" {
+			var m map[string]string
+			if err := json.Unmarshal([]byte(raw), &m); err != nil {
+				addErr("实例 %q 的 extra.egress 不是合法 JSON: %v", inst.ID, err)
+			}
+		}
+	}
+
+	// —— 默认供应商 ——
+	if c.Default != "" {
+		if tpl, ok := c.Templates[c.Default]; !ok {
+			addErr("default 指向不存在的模板 %q", c.Default)
+		} else if tpl != nil && tpl.Enabled == false {
+			addWarn("default 模板 %q 已禁用", c.Default)
+		}
+	}
+
+	// —— 代理池 ——
+	for name, pool := range c.ProxyPools {
+		if pool == nil {
+			addErr("代理池 %q 为空", name)
+			continue
+		}
+		if pool.IsActive && pool.ProxyURL == "" {
+			addErr("代理池 %q 已启用但 proxyUrl 为空", name)
+		}
+	}
+	// 没有任何启用实例
+	enabled := 0
+	for _, inst := range c.Instances {
+		if inst != nil && inst.Enabled {
+			enabled++
+		}
+	}
+	if enabled == 0 {
+		addWarn("没有任何启用的实例，搜索会返回 no enabled provider")
+	}
+
+	sort.Strings(res.Errors)
+	sort.Strings(res.Warns)
+	return res
+}
+
+// ValidateOrError 校验并在有错误时返回 error（用于启动与保存配置）
+func (c *Config) ValidateOrError() error {
+	v := c.Validate()
+	if v.OK() {
+		return nil
+	}
+	return fmt.Errorf("配置校验失败:\n  - %s", strings.Join(v.Errors, "\n  - "))
+}

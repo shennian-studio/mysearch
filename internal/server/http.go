@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/searxng/instances", s.handleSearxngInstances)
 	mux.HandleFunc("/api/searxng/test", s.handleSearxngTest)
 	mux.HandleFunc("/api/service/status", s.handleServiceStatus)
+	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/api/service/reload", s.handleServiceReload)
 	mux.HandleFunc("/api/service/restart", s.handleServiceRestart)
 	mux.HandleFunc("/mcp", s.mcpH)
@@ -76,6 +77,27 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("/", fallbackSPA(fileServer, s.web))
 	}
 	return mux
+}
+
+// handleHealthz 健康检查（给 Docker HEALTHCHECK / systemd / 负载均衡用）。
+// 轻量：不查上游、不查数据库，只确认进程活着且配置可用。
+// 返回 200 + JSON；配置有错误时返回 503。
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	info := map[string]any{
+		"ok":         true,
+		"version":    BuildVersion,
+		"uptime_sec": int64(time.Since(s.started).Seconds()),
+		"pid":        os.Getpid(),
+	}
+	if v := s.cfg.Validate(); !v.OK() {
+		info["ok"] = false
+		info["errors"] = v.Errors
+		jsonResp(w, 503, info)
+		return
+	}
+	info["templates"] = len(s.cfg.Templates)
+	info["instances"] = len(s.cfg.Instances)
+	jsonResp(w, 200, info)
 }
 
 func jsonResp(w http.ResponseWriter, status int, v any) {
@@ -101,6 +123,11 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 		var next config.Config
 		if json.NewDecoder(r.Body).Decode(&next) != nil {
 			jsonResp(w, 400, map[string]any{"error": "invalid json"})
+			return
+		}
+		// 校验新配置：有错误则拒绝保存并返回明细（不静默接受坏配置）
+		if v := next.Validate(); !v.OK() {
+			jsonResp(w, 400, map[string]any{"error": "配置校验失败", "errors": v.Errors, "warns": v.Warns})
 			return
 		}
 		// 就地合并，保留同一指针，Gateway 才能立刻读到新配置
