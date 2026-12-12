@@ -110,13 +110,16 @@ func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
 		{Key: "ech_ca", Label: "echproxy CA 路径", Help: "如 /tmp/echproxy/ca.pem；与 ech_proxy 连用"},
 	}
 	defs := []templateDef{
-		{"baidu-moli", "baidu-moli", "百度 (Moli)", "", "https://www.baidu.com", "无头浏览器抓百度（百度 SERP 是 JS 渲染页，纯 HTTP 拿不到结果；需本机装 moli）", true, false, 0, "scrape", fieldsMoli},
-		{"bing-moli", "bing-moli", "Bing (Moli)", "", "https://www.bing.com", "无头浏览器抓 Bing（CLI 一次性 fetch，需本机装 moli；适合 plain HTTP 被挑战时）", true, false, 0, "scrape", fieldsMoli},
+		{"baidu-moli", "baidu-moli", "百度 (Moli)", "", "https://www.baidu.com", "无头浏览器抓百度（百度 SERP 是 JS 渲染页，纯 HTTP 拿不到结果；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
+		{"bing-moli", "bing-moli", "Bing (Moli)", "", "https://www.bing.com", "无头浏览器抓 Bing（CLI 一次性 fetch，需本机装 moli；适合 plain HTTP 被挑战时）", true, false, 0, "moli", fieldsMoli},
 		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		// SearXNG 公共实例 429 频繁，冷却学 SearXNG 自身的 suspended_times：1 小时
 		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索，双 feed 实例池（长冷却 1h）", true, false, 3600000, "scrape", fieldsInstances},
-		{"searxng-moli", "searxng-moli", "SearXNG (Moli)", "", "https://priv.au", "无头浏览器抓 SearXNG HTML 结果页（经 echproxy 出口过 DoH+ECH+PoW；需本机装 moli 与 echproxy）", true, false, 3600000, "scrape", fieldsSearXNGMoli},
+		{"searxng-moli", "searxng-moli", "SearXNG (Moli)", "", "https://priv.au", "无头浏览器抓 SearXNG HTML 结果页（经 echproxy 出口过 DoH+ECH+PoW；需本机装 moli 与 echproxy）", true, false, 3600000, "moli", fieldsSearXNGMoli},
+		{"so360-moli", "so360-moli", "360搜索 (Moli)", "", "https://www.so.com", "无头浏览器抓 360 结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
+		{"sogou-moli", "sogou-moli", "搜狗搜索 (Moli)", "", "https://www.sogou.com", "无头浏览器抓搜狗结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
+		{"toutiao-moli", "toutiao-moli", "头条搜索 (Moli)", "", "https://www.toutiao.com", "无头浏览器抓头条结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		{"firecrawl", "firecrawl", "Firecrawl", "", "https://firecrawl.dev", "keyless 免 key（每 IP 每日限额）", true, true, 0, "api", nil},
 		{"tavily", "tavily", "Tavily", "", "https://tavily.com", "keyless 免 key / 有 key 1000 credits/月", true, true, 0, "api", nil},
 		{"exa", "exa", "Exa", "", "https://exa.ai", "匿名 MCP 免 key / 有 key RESTful 语义搜索", true, true, 0, "api", nil},
@@ -129,7 +132,12 @@ func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
 	}
 	changed := false
 	for _, d := range defs {
-		if _, ok := cfg.Templates[d.name]; ok {
+		if existing, ok := cfg.Templates[d.name]; ok {
+			// 已有模板：刷新 kind（如 baidu/bing/searxng-moli 从 scrape 升级到 moli 专区）
+			if existing.Kind != d.sourceKind {
+				existing.Kind = d.sourceKind
+				changed = true
+			}
 			continue
 		}
 		cfg.Templates[d.name] = &config.Template{

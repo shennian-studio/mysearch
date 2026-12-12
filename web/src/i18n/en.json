@@ -216,7 +216,10 @@
       "idle": "idle (one-shot)",
       "tutorial": "Moli is a headless browser (one-shot CLI fetch; process exits after run, no resident service). Install: download prebuilt release to /usr/local/bin/moli. Fetch command:",
       "tutorialCmd": "moli fetch --dump html --wait domcontentloaded <url>"
-    }
+    },
+    "moliTitle": "Headless browser sources (Moli)",
+    "moliDesc": "Real-browser rendering (passes JS/PoW challenges); domestic sources direct, blocked overseas via echproxy egress (DoH+ECH)",
+    "kindMoli": "Headless browser (Moli)"
   },
   "monitor": {
     "title": "Monitor",

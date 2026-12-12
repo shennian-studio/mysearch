@@ -216,7 +216,10 @@
       "idle": "空闲（一次性进程）",
       "tutorial": "Moli 是无头浏览器（CLI 一次性 fetch，进程跑完即退，无常驻服务）。本机安装：下载 prebuilt release 到 /usr/local/bin/moli。抓取命令：",
       "tutorialCmd": "moli fetch --dump html --wait domcontentloaded <url>"
-    }
+    },
+    "moliTitle": "无头浏览器源（Moli 真浏览器）",
+    "moliDesc": "真浏览器渲染结果页（JS/PoW 挑战可过）；国内源直连，境外被封站经 echproxy 出口（DoH+ECH）",
+    "kindMoli": "无头浏览器源（Moli）"
   },
   "monitor": {
     "title": "运行监控",

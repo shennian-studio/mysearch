@@ -734,7 +734,7 @@ function ConfigPage() {
   // Moli（无头浏览器，CLI 一次性 fetch）检测
   const [moliBusy, setMoliBusy] = useState(false)
   const [moliRes, setMoliRes] = useState<any>(null)
-  const isMoliTpl = instForm.template === 'baidu-moli' || instForm.template === 'bing-moli'
+  const isMoliTpl = instForm.template.endsWith('-moli')
   const testMoli = async () => {
     setMoliBusy(true); setMoliRes(null)
     try {
@@ -858,7 +858,7 @@ function ConfigPage() {
     .filter(([name, tp]) => match(name, tp.label, tp.type, tp.help))
   const instancesFiltered = instancesState.filter(i => match(i.id, i.name, i.template))
 
-  const kindOf = (tp: any) => (tp?.kind || 'api') as 'scrape' | 'api'
+  const kindOf = (tp: any) => (tp?.kind || 'api') as 'scrape' | 'api' | 'moli'
   if (sortBy === 'kind') templateList = [...templateList].sort((a, b) => kindOf(a[1]).localeCompare(kindOf(b[1])) || a[0].localeCompare(b[0]))
   else if (sortBy === 'status') templateList = [...templateList].sort((a, b) => Number(!!a[1].noAuth) - Number(!!b[1].noAuth) || a[0].localeCompare(b[0]))
   else templateList = [...templateList].sort((a, b) => a[0].localeCompare(b[0]))
@@ -950,19 +950,21 @@ function ConfigPage() {
       <Section title={t('config.templatesTitle')} icon={<Layers className="h-4 w-4 text-blue-400" />}
         count={templateList.length} open={tplOpen.__all !== false} onToggle={() => setTplOpen({ ...tplOpen, __all: tplOpen.__all === false })}>
         <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
-          {(['scrape', 'api'] as const).map(kind => {
+          {(['scrape', 'moli', 'api'] as const).map(kind => {
             const list = templateList.filter(([, tp]) => kindOf(tp) === kind)
             if (list.length === 0) return null
             const isScrape = kind === 'scrape'
-            const Icon = isScrape ? Globe : Zap
+            const isMoli = kind === 'moli'
+            const Icon = isScrape ? Globe : isMoli ? MonitorIcon : Zap
+            const titleKey = isScrape ? 'config.scrapeTitle' : isMoli ? 'config.moliTitle' : 'config.apiTitle'
             const open = tplOpen[kind] !== false
             return (
               <div key={kind}>
                 <button onClick={() => setTplOpen({ ...tplOpen, [kind]: !open })}
                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left">
                   <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? '' : '-rotate-90'}`} style={{ color: 'var(--text-dim)' }} />
-                  <div className={`rounded p-1 ${isScrape ? 'bg-blue-500/10 text-blue-400' : 'bg-emerald-500/10 text-emerald-400'}`}><Icon className="h-3.5 w-3.5" /></div>
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-sub)' }}>{isScrape ? t('config.scrapeTitle') : t('config.apiTitle')}</span>
+                  <div className={`rounded p-1 ${isScrape ? 'bg-blue-500/10 text-blue-400' : isMoli ? 'bg-cyan-500/10 text-cyan-400' : 'bg-emerald-500/10 text-emerald-400'}`}><Icon className="h-3.5 w-3.5" /></div>
+                  <span className="text-xs font-semibold" style={{ color: 'var(--text-sub)' }}>{t(titleKey)}</span>
                   <span className="ml-auto text-xs font-mono" style={{ color: 'var(--text-dim)' }}>{list.length}</span>
                 </button>
                 {open && (
