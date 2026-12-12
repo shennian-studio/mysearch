@@ -161,55 +161,11 @@ echproxy 节点（127.0.0.1:10090，Go 单二进制）
 
 ## 四点五、Anubis 挑战分型与分工求解（2026-12-12 更新）
 
-### 背景
+> **本节正本在 echproxy 仓库**：`github.com/chentianxiong123/echproxy` README 的「Anubis 挑战分型」一节（原理/分型/两道门/实测链路）。此处只留结论索引，避免两边双写不一致。
 
-SearXNG 公共实例里不少站挂了 **Anubis**（TecharoHQ 的开源反爬，proof-of-work 挑战）。实测发现 Anubis 不是一种挑战，是一个**挑战框架**，按 `algorithm` 字段分型，求解难度天差地别。此前把 oloke 的 429 误判为"实例限流"，实际是**两个独立的门**叠加，拆开看才清楚。
+**一句话结论**：Anubis 分 metarefresh（纯 HTTP 三步拿 cookie）与 PoW（真浏览器算哈希）两型；拿到 cookie 还须真浏览器指纹过内容门，curl 带 cookie 仍 429。求解分工：挑战层纯 HTTP 预处理（search 层做），内容层交 moli。
 
-### 原理：Anubis 的三类挑战
-
-Anubis 在反向代理层拦截"像浏览器的请求"（UA 含 `Mozilla`），下发挑战，过关后发签名 JWT cookie（`techaro.lol-anubis-auth`，默认 7 天，Ed25519 签名，绑定 IP 与规则 hash）。三种算法：
-
-| 类型 | 机制 | 难度 | 需要什么客户端 |
-|------|------|------|---------------|
-| **metarefresh** | 挑战页带 `Refresh: 2; url=...pass-challenge?challenge=...&id=...`，客户端**等 2 秒后**跳过去拿 cookie | 极低（无任何计算） | 纯 HTTP 即可，连 JS 都不需要 |
-| **fast / slow (PoW)** | 浏览器用 Web Worker 并行暴破 `SHA256(randomData+nonce)`，找到前导零达标的 nonce（难度 4 ≈ 6.5 万次哈希，6 ≈ 1670 万次） | 秒~分钟级 | 必须能跑 JS + Web Crypto 的浏览器 |
-
-**关键**：metarefresh 的慢不是计算，是设计——它就是个定时器。等满 2 秒访问 pass-challenge 就发 cookie，**不需要浏览器、不需要算力**。
-
-### 原理：为什么 curl 带上 cookie 还是 429
-
-cookie 只是第一道门。SearXNG 实例本身对**请求指纹**有第二道门：
-
-- curl / python 的 TLS ClientHello 是 OpenSSL/Go 的形状，和 UA 声明的浏览器对不上
-- 任何 SearXNG 公共实例对裸 curl 都直接 429（实测 79 个里的抽样全部如此，与有没有 Anubis 无关）
-- **必须用真浏览器指纹（moli 的 V8 + echproxy 的 uTLS Chrome）发请求**，cookie 只是入场券
-
-所以完整链路是**两步分工**：
-
-```
-第 1 步（过挑战）: 纯 HTTP 客户端 → 202 + Refresh 头 → 等 2s → pass-challenge → 拿到 auth cookie
-第 2 步（过内容门）: moli 带 --cookie <auth> 搜目标页 → 真浏览器指纹 → 拿到真实结果
-```
-
-第 1 步不需要 moli（也不该用 moli，moli 等的是 JS 结果页，会一直等不到）；第 2 步不需要算挑战（cookie 已在手），但**必须用 moli**（指纹门）。
-
-### 实测证据（searx.oloke.xyz，2026-12-12）
-
-```
-1) GET /search → 202，Refresh: 2; url=/.within.website/x/cmd/anubis/api/pass-challenge?challenge=...&id=...&redir=...
-2) 等 2s → GET pass-challenge → Set-Cookie: techaro.lol-anubis-auth-... ✅
-3) curl 带 cookie 再请求 → 429（TLS 指纹被识别）
-4) moli --cookie <auth> fetch /search → 10 条真实结果 ✅
-```
-
-对照组：priv.au 用的是 Portico PoW（另一套），moli 里能直接算完（SHA-256 暴破），不需要第 1 步分离。
-
-### 方法论（下次别再重走）
-
-1. **429 先分层**：先看是挑战层（202/Refresh）还是内容层（指纹 429）。两个 429 长得一样，解法完全不同。
-2. **metarefresh 不要等浏览器**：它就是个 2 秒定时器，moli 的 `--wait-script` 等结果页永远等不到（页面永远停在挑战页）。纯 HTTP 三步走（GET→等→pass-challenge）10 秒搞定。
-3. **cookie 不是通行证，是入场券**：拿到 cookie 后仍须真浏览器指纹发请求。curl/python 永远过不了第二道门。
-4. **挑战参数在页面里，不在文档里**：`#anubis_challenge` JSON（`rules.algorithm` / `difficulty`）+ 响应头 `Refresh`，是唯二可信来源。不要背公开教程里的拼写（CSDN 等二手资料经常写错参数名）。
+**对本项目的增强点**：`searxngmoli` provider 增加 metarefresh 预处理（遇 202 先过挑战拿 cookie，再带 `--cookie` 交 moli 搜），oloke 这类站即可直接当搜索源用；PoW 型（priv.au）不走此路。详见决策清单第 6 条④。
 
 ---
 
