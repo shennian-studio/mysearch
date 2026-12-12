@@ -20,3 +20,7 @@ mysearch-run.log
 
 # 发布产物（release.sh 交叉编译输出；不要入库）
 dist/
+
+# 交叉编译产物（CI/本地模拟产生）
+mysearch-linux-*
+echproxy-linux-*
