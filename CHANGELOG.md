@@ -25,6 +25,10 @@
 - `ipFamily` 出口配置真正生效（此前是死代码，填了没效果）：`ipv4` / `ipv6` / `any`
 - 发布职责统一：`release.sh` 只做本地构建 + 打 tag，产物与 GitHub Release 由 CI workflow 负责
 
+### 安全（Security）
+- **依赖漏洞清理**：govulncheck 扫描发现 21 个漏洞（Go 标准库 `net/http`/`crypto/x509` 在 go1.26.5 有公开漏洞）→ 工具链锁定 `go1.26.12+`；`klauspost/compress` 升到 1.20.2。两仓库现为 **No vulnerabilities found**，CI 里 govulncheck 改为阻断式
+- **前端 TDZ 崩溃**：`tplFields` 在 `templateList` 声明前计算 → 配置页一打开就 ReferenceError 白屏（类型检查抓出，浏览器实测确认修复）
+
 ### 工程（Engineering）
 - 首个正式 tag `v0.1.0`（相对 `v1.1.0-legacy` 的重写实现）
 - CI 修复：`matrix` 的 GOOS/GOARCH 拆分、`systemd` 校验不再要求 ExecStart 二进制已存在、版本号注入校验（防 `-X main.version` 静默失效）
