@@ -1,0 +1,31 @@
+# 构建产物与依赖（镜像内会重新安装/构建）
+web/node_modules/
+cmd/mysearch/web/node_modules/
+web/dist/
+cmd/mysearch/web/dist/
+
+# 运行时数据与配置（含密钥）
+config.json
+data/
+logs/
+*.db
+*.db-shm
+*.db-wal
+
+# 版本控制与 CI
+.git/
+.github/
+.gitignore
+
+# 本地产物
+mysearch
+mysearch.new
+dist/
+deploy/
+docs/
+*.md
+!README.md
+
+# 编辑器
+.vscode/
+.idea/

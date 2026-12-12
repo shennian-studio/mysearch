@@ -70,13 +70,17 @@ jobs:
           exit $missing
 
   build:
-    name: build (${{ matrix.target }})
+    name: build (${{ matrix.goos }}-${{ matrix.goarch }})
     needs: check
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-amd64, linux-arm64]
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -104,16 +108,16 @@ jobs:
           cp -r web/dist/. cmd/mysearch/web/dist/
       - name: build binary
         env:
-          GOOS: ${{ matrix.target }}
-          GOARCH: ${{ matrix.target }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: '0'
         run: |
           go build -ldflags "-X main.version=${{ github.sha }}" \
-            -o mysearch-${{ matrix.target }} ./cmd/mysearch
+            -o mysearch-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/mysearch
       - uses: actions/upload-artifact@v4
         with:
-          name: mysearch-${{ matrix.target }}
-          path: mysearch-${{ matrix.target }}
+          name: mysearch-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: mysearch-${{ matrix.goos }}-${{ matrix.goarch }}
 
   docker:
     name: docker image
@@ -128,5 +132,8 @@ jobs:
           context: .
           push: false
           tags: mysearch:ci
+          # 国内构建用 Go module 镜像（proxy.golang.org 在国内常超时）
+          build-args: |
+            GOPROXY=https://goproxy.cn,direct
           cache-from: type=gha
           cache-to: type=gha,mode=max

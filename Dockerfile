@@ -10,13 +10,17 @@
 # 两者需宿主机自行安装（见 docs/部署指南.md）；容器内可用 extra 指向宿主地址。
 FROM node:22-alpine AS web
 WORKDIR /web
-COPY web/package.json web/pnpm-lock.yaml* ./
-RUN corepack enable && (pnpm install --frozen-lockfile || npm install)
+# 用 npm（Alpine 上 corepack/pnpm 可能因签名或网络问题失败，npm 更稳）
+COPY web/package.json web/package-lock.json* ./
+RUN npm install --no-audit --no-fund
 COPY web/ ./
-RUN (pnpm build || npm run build)
+RUN npm run build
 
 FROM golang:1.26-alpine AS build
 WORKDIR /src
+# 默认走国内 Go module 镜像（proxy.golang.org 在国内常超时）；可用 --build-arg 覆盖
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
