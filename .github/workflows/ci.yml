@@ -34,7 +34,7 @@ jobs:
             echo "::error::config.example.json 已过期，请执行 make example-config 后提交"
             exit 1
           fi
-      - name: systemd 单元模板可渲染（占位符替换后能被 systemd 解析）
+      - name: systemd 单元模板语法正确
         run: |
           tmp=$(mktemp -d)
           sed -e "s/%i/$(id -un)/g" \
@@ -42,7 +42,12 @@ jobs:
               -e "s|@ECH_DIR@|$PWD|g" \
               deploy/systemd/mysearch.service > "$tmp/mysearch.service"
           if command -v systemd-analyze >/dev/null 2>&1; then
+            # 只校验单元本身语法；ExecStart 指向的二进制此时可能还不存在，
+            # systemd-analyze 会因 "not executable" 失败 —— 故先造一个可执行占位。
+            printf '#!/bin/sh\nexit 0\n' > "$PWD/mysearch"
+            chmod +x "$PWD/mysearch"
             systemd-analyze verify "$tmp/mysearch.service"
+            rm -f "$PWD/mysearch"
           else
             echo "systemd-analyze 不可用，跳过"
           fi

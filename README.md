@@ -118,3 +118,7 @@ raw_payload 供应商特化原始响应、confidence、created_at、last_hit_at�
 - 代理池/供应商/MCP：照搬 `myrelay` 设计
 - 搜索内核/HTTP 指纹：复用 `mycast` 的 `internal/search` + `internal/httptool`
 - 旧版归档：`old` 分支 / `v1.1.0-legacy` tag
+
+## License
+
+当前**未指定开源许可证**（私有自用项目）。如需分发或二次使用，请先与作者确认授权。
