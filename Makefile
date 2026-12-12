@@ -18,7 +18,7 @@ EMBED_DIR   := cmd/mysearch/web/dist
 GO          ?= go
 GOFLAGS     ?=
 
-.PHONY: all build build-web build-go test typecheck backup vuln e2e vet fmt fmt-check check clean install release example-config docker help
+.PHONY: all build build-web build-go test typecheck backup vuln e2e verify-deploy verify-deploy-clone vet fmt fmt-check check clean install release example-config docker help
 
 all: build
 
@@ -49,6 +49,14 @@ backup: build-go
 	@mkdir -p backups
 	$(GO) run ./cmd/mysearch-backup -db data/mysearch.db \
 	  -out "backups/mysearch-$(shell date +%Y%m%d-%H%M%S).db" -verify -keep 20
+
+## verify-deploy: 部署链路验收（clone/复制 → 构建 → systemd 拉起 → 崩溃恢复）
+verify-deploy:
+	./deploy/scripts/verify-deploy.sh
+
+## verify-deploy-clone: 同上，但从 GitHub 重新克隆（最接近新机器）
+verify-deploy-clone:
+	./deploy/scripts/verify-deploy.sh --clone
 
 ## e2e: 前端冒烟测试（需先启动服务 + playwright 浏览器）
 e2e:
