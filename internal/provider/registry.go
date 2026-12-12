@@ -43,9 +43,11 @@ func init() {
 	Register("bing-moli", func(i *config.Instance, _ string) search.Provider { return bfm.New() })
 	Register("baidu-moli", func(i *config.Instance, _ string) search.Provider { return bdf.New() })
 	Register("searxng", func(i *config.Instance, upstream string) search.Provider {
-		return sf.New(upstream, i.Extra["instances"])
+		return sf.NewWithEgress(upstream, i.Extra["instances"], i.Extra["egress"])
 	})
-	Register("searxng-moli", func(i *config.Instance, _ string) search.Provider { return sfm.New() })
+	Register("searxng-moli", func(i *config.Instance, _ string) search.Provider {
+		return sfm.NewWithEgress(i.Extra["egress"])
+	})
 	Register("so360-moli", func(i *config.Instance, _ string) search.Provider { return so360.New() })
 	Register("sogou-moli", func(i *config.Instance, _ string) search.Provider { return sg.New() })
 	Register("toutiao-moli", func(i *config.Instance, _ string) search.Provider { return tt.New() })

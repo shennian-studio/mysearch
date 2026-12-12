@@ -219,7 +219,12 @@
     },
     "moliTitle": "无头浏览器源（Moli 真浏览器）",
     "moliDesc": "真浏览器渲染结果页（JS/PoW 挑战可过）；国内源直连，境外被封站经 echproxy 出口（DoH+ECH）",
-    "kindMoli": "无头浏览器源（Moli）"
+    "kindMoli": "无头浏览器源（Moli）",
+    "sxAggTitle": "SearXNG 聚合实例（searx.space）",
+    "sxAggDesc": "从 searx.space 官方注册表拉取实例，按每站标注推荐访问方式：direct=直连，mihomo=代理节点出口，ech+moli=echproxy(DoH+ECH)出口+浏览器渲染。点测试可对该站真探一次。",
+    "sxAggFilter": "筛选实例域名…",
+    "sxTest": "测试",
+    "sxAggEmpty": "暂无实例（注册表拉取失败时回落内置清单）"
   },
   "monitor": {
     "title": "运行监控",

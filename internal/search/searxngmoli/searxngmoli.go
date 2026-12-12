@@ -9,6 +9,7 @@
 package searxngmoli
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -18,12 +19,16 @@ import (
 
 	"mysearch/internal/moli"
 	"mysearch/internal/search"
+	"mysearch/internal/search/searxng"
 )
 
 type Provider struct {
 	bin     string
 	wait    time.Duration
 	timeout time.Duration
+	// egress 出口映射：mode -> 代理地址（如 mihomo: "http://192.168.31.213:10020"）。
+	// 来自实例 extra.egress（JSON）。ech 模式走 echproxy（DoH+ECH），mihomo 模式走代理节点。
+	egress map[string]string
 }
 
 func New() *Provider {
@@ -31,7 +36,28 @@ func New() *Provider {
 		bin:     "moli",
 		wait:    15 * time.Second,
 		timeout: 90 * time.Second,
+		egress:  map[string]string{},
 	}
+}
+
+// NewWithEgress 构造带出口映射的 provider
+func NewWithEgress(egressJSON string) *Provider {
+	p := New()
+	p.egress = parseEgress(egressJSON)
+	return p
+}
+
+// parseEgress 解析 extra.egress（JSON 字符串）
+func parseEgress(s string) map[string]string {
+	out := map[string]string{}
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return out
+	}
+	if json.Unmarshal([]byte(s), &out) != nil {
+		return map[string]string{}
+	}
+	return out
 }
 
 func (p *Provider) ID() string    { return "searxng-moli" }
@@ -64,9 +90,19 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	proxy := ctx.Extra["ech_proxy"]
 	caCert := ctx.Extra["ech_ca"]
 
-	instances := pool(ctx.Extra["instances"])
-	if len(instances) == 0 {
-		instances = []string{"https://priv.au"}
+	// 实例池：手填覆盖 > 聚合表（按每站标注的访问方式选出口）
+	infos := searxng.Registry(ctx)
+	if raw := strings.TrimSpace(ctx.Extra["instances"]); raw != "" {
+		infos = nil
+		for _, u := range strings.Split(raw, ",") {
+			u = strings.TrimSpace(strings.TrimRight(u, "/"))
+			if u != "" {
+				infos = append(infos, searxng.InstanceInfo{URL: u, Mode: "ech"})
+			}
+		}
+	}
+	if len(infos) == 0 {
+		infos = []searxng.InstanceInfo{{URL: "https://priv.au", Mode: "ech"}}
 	}
 
 	// PoW 站（priv.au）需要等 JS 算完才出结果：优先 wait-script；
@@ -81,7 +117,22 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	}
 
 	var lastErr error
-	for _, inst := range instances {
+	for _, info := range infos {
+		inst := info.URL
+		opts.Proxy = proxy
+		switch info.Mode {
+		case "mihomo":
+			if v := p.egress["mihomo"]; v != "" {
+				opts.Proxy = v
+				opts.CACert = "" // 走 mihomo 时不需要本地 CA
+			}
+		case "ech":
+			opts.Proxy = proxy
+			opts.CACert = caCert
+		case "direct":
+			opts.Proxy = ""
+			opts.CACert = ""
+		}
 		params := url.Values{"q": {query}}
 		rawURL := strings.TrimRight(inst, "/") + "/search?" + params.Encode()
 

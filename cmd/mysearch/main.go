@@ -95,11 +95,16 @@ type templateDef struct {
 // ensureDefaultTemplates 首次启动时写入默认供应商模板
 // 来源分两批：scrape = 自己发 HTTP 抓取搜索引擎（bing/ddg/searxng）；api = 调搜索服务商 API/MCP
 func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
-	fieldsInstances := []config.Field{{Key: "instances", Label: "实例覆盖（逗号分隔）", Help: "留空用默认双 feed 实例池"}}
 	fieldsCX := []config.Field{{Key: "cx", Label: "搜索引擎 ID (cx)", Required: true}}
 	fieldsMoli := []config.Field{
 		{Key: "moli_bin", Label: "moli 路径", Help: "如 /usr/local/bin/moli；留空用 PATH 里的 moli"},
 		{Key: "moli_wait_ms", Label: "等待毫秒", Help: "页面加载等待，默认 15000"},
+	}
+	// SearXNG 出口映射：mode -> 代理地址。聚合表按每站标注自动选出口。
+	egressHelp := `JSON：{"mihomo":"http://192.168.31.213:10020","ech":"http://127.0.0.1:10090"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口`
+	fieldsSearXNG := []config.Field{
+		{Key: "instances", Label: "实例覆盖（逗号分隔）", Help: "留空则用 searx.space 聚合表（按每站标注自动选出口）"},
+		{Key: "egress", Label: "出口映射", Help: egressHelp},
 	}
 	// SearXNG (Moli) 专用字段：实例池 + echproxy 出口节点（境外被封站必备）
 	fieldsSearXNGMoli := []config.Field{
@@ -108,6 +113,7 @@ func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
 		{Key: "moli_wait_ms", Label: "等待毫秒", Help: "页面加载等待，默认 15000"},
 		{Key: "ech_proxy", Label: "echproxy 出口地址", Help: "如 http://127.0.0.1:10090；留空直连（境外被封站需填）"},
 		{Key: "ech_ca", Label: "echproxy CA 路径", Help: "如 /tmp/echproxy/ca.pem；与 ech_proxy 连用"},
+		{Key: "egress", Label: "出口映射", Help: egressHelp},
 	}
 	defs := []templateDef{
 		{"baidu-moli", "baidu-moli", "百度 (Moli)", "", "https://www.baidu.com", "无头浏览器抓百度（百度 SERP 是 JS 渲染页，纯 HTTP 拿不到结果；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
@@ -115,7 +121,7 @@ func ensureDefaultTemplates(cfg *config.Config, cfgPath string) {
 		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		// SearXNG 公共实例 429 频繁，冷却学 SearXNG 自身的 suspended_times：1 小时
-		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索，双 feed 实例池（长冷却 1h）", true, false, 3600000, "scrape", fieldsInstances},
+		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索，双 feed 实例池（长冷却 1h）", true, false, 3600000, "scrape", fieldsSearXNG},
 		{"searxng-moli", "searxng-moli", "SearXNG (Moli)", "", "https://priv.au", "无头浏览器抓 SearXNG HTML 结果页（经 echproxy 出口过 DoH+ECH+PoW；需本机装 moli 与 echproxy）", true, false, 3600000, "moli", fieldsSearXNGMoli},
 		{"so360-moli", "so360-moli", "360搜索 (Moli)", "", "https://www.so.com", "无头浏览器抓 360 结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		{"sogou-moli", "sogou-moli", "搜狗搜索 (Moli)", "", "https://www.sogou.com", "无头浏览器抓搜狗结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli},

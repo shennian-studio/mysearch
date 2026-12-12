@@ -219,7 +219,12 @@
     },
     "moliTitle": "Headless browser sources (Moli)",
     "moliDesc": "Real-browser rendering (passes JS/PoW challenges); domestic sources direct, blocked overseas via echproxy egress (DoH+ECH)",
-    "kindMoli": "Headless browser (Moli)"
+    "kindMoli": "Headless browser (Moli)",
+    "sxAggTitle": "SearXNG aggregate instances (searx.space)",
+    "sxAggDesc": "Instances pulled from the official searx.space registry, each labeled with the recommended access path: direct, mihomo (proxy egress), ech+moli (echproxy DoH+ECH egress + browser). Click test to probe that instance for real.",
+    "sxAggFilter": "filter instance domains…",
+    "sxTest": "Test",
+    "sxAggEmpty": "no instances (fell back to built-in list)"
   },
   "monitor": {
     "title": "Monitor",

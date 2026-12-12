@@ -17,15 +17,16 @@ import (
 	"mysearch/internal/logx"
 	msmcp "mysearch/internal/mcp"
 )
+
 // Server HTTP 服务器
 type Server struct {
-	gw       *Gateway
-	cfg      *config.Config
-	cfgPath  string // 实际配置文件路径，保存时用它而不是硬编码 "config.json"
-	log      *logx.Logger
-	started  time.Time
-	mcpH     http.HandlerFunc
-	web      fs.FS
+	gw      *Gateway
+	cfg     *config.Config
+	cfgPath string // 实际配置文件路径，保存时用它而不是硬编码 "config.json"
+	log     *logx.Logger
+	started time.Time
+	mcpH    http.HandlerFunc
+	web     fs.FS
 }
 
 // BuildVersion 构建版本，由 main 注入（发行时 -ldflags）。
@@ -62,6 +63,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/proxy/", s.handleProxy)
 	mux.HandleFunc("/api/logs", s.handleLogs)
 	mux.HandleFunc("/api/moli/status", s.handleMoliStatus)
+	mux.HandleFunc("/api/searxng/instances", s.handleSearxngInstances)
+	mux.HandleFunc("/api/searxng/test", s.handleSearxngTest)
 	mux.HandleFunc("/api/service/status", s.handleServiceStatus)
 	mux.HandleFunc("/api/service/reload", s.handleServiceReload)
 	mux.HandleFunc("/api/service/restart", s.handleServiceRestart)
@@ -146,7 +149,9 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleKnowledge(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	if q == "" && r.Method == http.MethodPost {
-		var req struct{ Query string `json:"query"` }
+		var req struct {
+			Query string `json:"query"`
+		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		q = req.Query
 	}
@@ -361,19 +366,19 @@ func (s *Server) handleServiceStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResp(w, 200, map[string]any{
-		"pid":         os.Getpid(),
-		"started_at":  s.started.Format(time.RFC3339),
-		"uptime_sec":  int64(time.Since(s.started).Seconds()),
-		"version":     BuildVersion,
-		"go_version":  runtime.Version(),
-		"listen":      fmt.Sprintf("%s:%d", s.cfg.Bind, s.cfg.Port),
-		"cfg_path":    s.cfgPath,
-		"log_dir":     s.logDir(),
-		"db_path":     s.cfg.Memory.DBPath,
-		"log_level":   s.log.Level().String(),
-		"templates":   len(s.cfg.Templates),
-		"instances":   len(s.cfg.Instances),
-		"pools":       len(s.cfg.ProxyPools),
+		"pid":        os.Getpid(),
+		"started_at": s.started.Format(time.RFC3339),
+		"uptime_sec": int64(time.Since(s.started).Seconds()),
+		"version":    BuildVersion,
+		"go_version": runtime.Version(),
+		"listen":     fmt.Sprintf("%s:%d", s.cfg.Bind, s.cfg.Port),
+		"cfg_path":   s.cfgPath,
+		"log_dir":    s.logDir(),
+		"db_path":    s.cfg.Memory.DBPath,
+		"log_level":  s.log.Level().String(),
+		"templates":  len(s.cfg.Templates),
+		"instances":  len(s.cfg.Instances),
+		"pools":      len(s.cfg.ProxyPools),
 	})
 }
 

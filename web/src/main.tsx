@@ -73,6 +73,16 @@ const api = {
   moli: {
     status: async (bin?: string): Promise<any> => (await fetch(`/api/moli/status${bin ? `?bin=${encodeURIComponent(bin)}` : ''}`)).json(),
   },
+  searxng: {
+    instances: async (): Promise<any> => (await fetch('/api/searxng/instances')).json(),
+    test: async (url: string, mode: string, query?: string): Promise<any> => {
+      const r = await fetch('/api/searxng/test', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, mode, query: query || 'test' }),
+      })
+      return r.json()
+    },
+  },
   service: {
     status: async (): Promise<any> => (await fetch('/api/service/status')).json(),
     reload: async (): Promise<any> => (await fetch('/api/service/reload', { method: 'POST' })).json(),
@@ -734,6 +744,25 @@ function ConfigPage() {
   // Moli（无头浏览器，CLI 一次性 fetch）检测
   const [moliBusy, setMoliBusy] = useState(false)
   const [moliRes, setMoliRes] = useState<any>(null)
+  // SearXNG 聚合实例（searx.space 注册表 + 每站推荐访问方式 + 单站测试）
+  const [sxAgg, setSxAgg] = useState<any>(null)
+  const [sxBusy, setSxBusy] = useState(false)
+  const [sxTest, setSxTest] = useState<Record<string, any>>({})
+  const [sxFilter, setSxFilter] = useState('')
+  const loadSxAgg = useCallback(async () => {
+    setSxBusy(true)
+    try { setSxAgg(await api.searxng.instances()) } catch { /* ignore */ } finally { setSxBusy(false) }
+  }, [])
+  useEffect(() => { loadSxAgg() }, [loadSxAgg])
+  const testSx = async (u: string, mode: string) => {
+    setSxTest((p) => ({ ...p, [u]: { busy: true } }))
+    try {
+      const res = await api.searxng.test(u, mode)
+      setSxTest((p) => ({ ...p, [u]: res }))
+    } catch (e: any) {
+      setSxTest((p) => ({ ...p, [u]: { ok: false, detail: String(e) } }))
+    }
+  }
   const isMoliTpl = instForm.template.endsWith('-moli')
   const testMoli = async () => {
     setMoliBusy(true); setMoliRes(null)
@@ -999,6 +1028,56 @@ function ConfigPage() {
             )
           })}
           {templateList.length === 0 && <div className="p-6 text-center text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.noMatch')}</div>}
+        </div>
+      </Section>
+
+      {/* SearXNG 聚合实例：来自 searx.space 注册表，标注每站推荐访问方式，可逐站测试 */}
+      <Section title={t('config.sxAggTitle')} icon={<Globe className="h-4 w-4 text-cyan-400" />}
+        count={sxAgg?.count ?? '—'} open={tplOpen.__sxagg !== false}
+        onToggle={() => setTplOpen({ ...tplOpen, __sxagg: tplOpen.__sxagg === false })}
+        right={
+          <button onClick={loadSxAgg} disabled={sxBusy}
+            className="rounded border px-2 py-1 text-[11px] outline-none transition disabled:opacity-40"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-sub)' }}>
+            {sxBusy ? '…' : t('common.refresh')}
+          </button>
+        }>
+        <div className="space-y-2 p-3">
+          <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-dim)' }}>{t('config.sxAggDesc')}</p>
+          <div className="flex items-center gap-2">
+            <input value={sxFilter} onChange={e => setSxFilter(e.target.value)} placeholder={t('config.sxAggFilter')}
+              className="flex-1 rounded border px-2.5 py-1.5 text-xs outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+          </div>
+          <div className="max-h-96 overflow-y-auto divide-y" style={{ borderColor: 'var(--border)' }}>
+            {(sxAgg?.instances || []).filter((i: any) => !sxFilter || (i.url + (i.note || '')).toLowerCase().includes(sxFilter.toLowerCase())).map((i: any) => {
+              const tr = sxTest[i.url]
+              const mode = i.mode || 'direct'
+              return (
+                <div key={i.url} className="flex flex-wrap items-center gap-2 py-1.5 text-xs">
+                  <span className="truncate font-mono" style={{ color: 'var(--text)' }}>{i.url.replace(/^https?:\/\//, '')}</span>
+                  {i.grade && <Badge tone={i.grade === 'A+' ? 'green' : i.grade === 'A' ? 'blue' : 'gray'}>{i.grade}</Badge>}
+                  <Badge tone={mode === 'ech+moli' ? 'blue' : mode === 'mihomo' ? 'amber' : 'gray'}>{mode}</Badge>
+                  {i.note && <span className="truncate text-[11px]" style={{ color: 'var(--text-dim)' }}>{i.note}</span>}
+                  <div className="ml-auto flex items-center gap-1.5">
+                    {tr && (
+                      <span className="text-[11px]" style={{ color: tr.ok ? 'var(--text-sub)' : 'var(--text-dim)' }}>
+                        {tr.busy ? '…' : tr.ok ? `${tr.results} ✓ ${tr.elapsed_ms}ms` : (tr.detail || '✗').slice(0, 40)}
+                      </span>
+                    )}
+                    <button onClick={() => testSx(i.url, mode)} disabled={tr?.busy}
+                      className="rounded border px-2 py-1 text-[11px] outline-none transition disabled:opacity-40"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-sub)' }}>
+                      {tr?.busy ? '…' : t('config.sxTest')}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+            {sxAgg && sxAgg.instances?.length === 0 && (
+              <div className="py-4 text-center text-xs" style={{ color: 'var(--text-dim)' }}>{t('config.sxAggEmpty')}</div>
+            )}
+          </div>
         </div>
       </Section>
 

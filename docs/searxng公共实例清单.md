@@ -165,3 +165,25 @@ CSDN 那篇《Python爬虫 绕过Anubis PoW反爬》正文被安全验证挡住�
 | Perplexity | 空壳（纯 SPA） | — | ❌ 服务端零内容 |
 
 **规律**：服务端渲染的（SearXNG/Margialia/国内三站）能过；纯前端 SPA 或验证码墙过不了，与走 ECH 还是 mihomo 无关。
+
+## 聚合机制（mysearch 内置）
+
+mysearch 的 SearXNG 源不再用写死的实例清单，而是**从 searx.space 官方注册表拉取**（6 小时缓存）：
+
+- `GET /api/searxng/instances` → 聚合表（当前 63 个：A+ 61 / B 2），每条带**推荐访问方式**标注
+- `POST /api/searxng/test` → 单站真探一次（`{url, mode, query}`，mode = direct / mihomo / ech+moli）
+- **按标注自动选出口**：provider 逐站读标注，`mihomo` 的走代理节点，`ech+moli` 的走 echproxy（DoH+ECH），`direct` 走直连
+- 出口映射配在实例 `extra.egress`（JSON）：`{"mihomo":"http://192.168.31.213:10020","ech":"http://127.0.0.1:10090"}`
+- 注册表源本身在境外，拉取时用 `egress.mihomo`（否则 204 直连不通，会回落内置清单）
+- 前端配置页有「SearXNG 聚合实例」区块：列表 + 标注 + 逐站测试按钮
+
+### 嗅探器（echproxy 仓库 cmd/sniff）
+
+把上述判断做成可复用工具，输出每站推荐方式 + 挑战类型：
+
+```bash
+cd /mnt/shared/echproxy && go build -o run/sniff ./cmd/sniff
+./run/sniff -list instances.txt -proxy http://127.0.0.1:10090 -ca /mnt/shared/echproxy/run/ca.pem -json out.json
+```
+
+判定逻辑：直连 200 → `direct`；代理 200 且有 ECH → `ech+moli`；代理 200 → `mihomo`；有 ECH 记录 → `ech+moli`（需自行配出口）；否则 `blocked`。202/429/403 视为"连上但被拒"，不算可用。
