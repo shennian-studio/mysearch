@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -53,6 +55,65 @@ var knownModes = map[string]struct {
 	"https://paulgo.io":                {"direct", "429/超时，不可用"},
 }
 
+// externalAnnotations 外部标注（来自嗅探器 sniff -annotations 的输出）。
+// 优先于内置 knownModes —— 站点可达性会变，改标注不该改代码重新编译。
+var (
+	annoMu       sync.RWMutex
+	annoFile     string
+	annoLoadedAt time.Time
+	annoCache    map[string]annotation
+)
+
+// annotation 单站的访问方式标注
+type annotation struct {
+	mode string
+	note string
+}
+
+// SetAnnotationsFile 指定标注文件路径（实例 extra.annotations_file 或环境变量 MYSEARCH_ANNOTATIONS）
+func SetAnnotationsFile(path string) {
+	annoMu.Lock()
+	annoFile = path
+	annoLoadedAt = time.Time{}
+	annoMu.Unlock()
+}
+
+// loadAnnotations 读取外部标注文件（5 分钟缓存；文件不存在或解析失败则忽略）
+func loadAnnotations() map[string]annotation {
+	annoMu.RLock()
+	path := annoFile
+	loadedAt := annoLoadedAt
+	cached := annoCache
+	annoMu.RUnlock()
+
+	if path == "" {
+		return nil
+	}
+	if cached != nil && time.Since(loadedAt) < 5*time.Minute {
+		return cached
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var raw map[string]struct {
+		Mode string `json:"mode"`
+		Note string `json:"note"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		log.Printf("searxng: 标注文件解析失败 %s: %v", path, err)
+		return nil
+	}
+	out := make(map[string]annotation, len(raw))
+	for u, v := range raw {
+		out[strings.TrimRight(u, "/")] = annotation{v.Mode, v.Note}
+	}
+	annoMu.Lock()
+	annoCache, annoLoadedAt = out, time.Now()
+	annoMu.Unlock()
+	return out
+}
+
 type registry struct {
 	mu   sync.Mutex
 	at   time.Time
@@ -77,7 +138,7 @@ func Registry(ctx search.Ctx) []InstanceInfo {
 			ttl = 5 * time.Minute // 回落清单（负缓存）：短 TTL
 		}
 		if now.Sub(regAt) < ttl {
-			return append([]InstanceInfo(nil), regList...)
+			return applyAnnotations(append([]InstanceInfo(nil), regList...))
 		}
 	}
 
@@ -85,7 +146,7 @@ func Registry(ctx search.Ctx) []InstanceInfo {
 	if len(list) > 0 {
 		regList = list
 		regAt = now
-		return append([]InstanceInfo(nil), list...)
+		return applyAnnotations(append([]InstanceInfo(nil), list...))
 	}
 	// 回落：默认清单 + 已知标注（缓存 5 分钟，见上）
 	out := make([]InstanceInfo, 0, len(defaultInstances))
@@ -94,7 +155,7 @@ func Registry(ctx search.Ctx) []InstanceInfo {
 	}
 	regList = out
 	regAt = now
-	return out
+	return applyAnnotations(out)
 }
 
 var (
@@ -106,6 +167,14 @@ var (
 // annotate 给实例补上推荐访问方式（已知表优先）
 func annotate(u string, info InstanceInfo) InstanceInfo {
 	info.URL = strings.TrimRight(u, "/")
+	// 外部标注（嗅探器输出）优先，其次内置已知表
+	if ext := loadAnnotations(); ext != nil {
+		if a, ok := ext[info.URL]; ok && a.mode != "" {
+			info.Mode = a.mode
+			info.Note = a.note
+			return info
+		}
+	}
 	if km, ok := knownModes[info.URL]; ok {
 		info.Mode = km.mode
 		info.Note = km.note
@@ -113,6 +182,23 @@ func annotate(u string, info InstanceInfo) InstanceInfo {
 		info.Mode = "direct"
 	}
 	return info
+}
+
+// applyAnnotations 对（可能是缓存的）实例列表重新套用外部标注。
+// 必须每次返回前都做：Registry 缓存 6h，若只在首次 annotate，
+// 外部标注文件（嗅探器输出）改了也不会生效。
+func applyAnnotations(list []InstanceInfo) []InstanceInfo {
+	ext := loadAnnotations()
+	if ext == nil {
+		return list
+	}
+	for i := range list {
+		if a, ok := ext[list[i].URL]; ok && a.mode != "" {
+			list[i].Mode = a.mode
+			list[i].Note = a.note
+		}
+	}
+	return list
 }
 
 // fetchRegistryList 拉 searx.space 注册表并按真实字段过滤。

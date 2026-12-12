@@ -26,9 +26,11 @@ func defaultFields() (cx, moli, searxng, searxngMoli []Field) {
 	searxng = []Field{
 		{Key: "instances", Label: "实例覆盖（逗号分隔）", Help: "留空则用 searx.space 聚合表（按每站标注自动选出口）"},
 		{Key: "egress", Label: "出口映射", Help: egressHelp},
+		{Key: "annotations_file", Label: "标注文件", Help: "嗅探器输出的 JSON（echproxy run/sniff -annotations）；填了就用它覆盖内置标注"},
 	}
 	searxngMoli = []Field{
 		{Key: "instances", Label: "实例覆盖（逗号分隔）", Help: "留空则用 searx.space 聚合表（按每站标注自动选出口）"},
+		{Key: "annotations_file", Label: "标注文件", Help: "嗅探器输出的 JSON（echproxy run/sniff -annotations）；填了就用它覆盖内置标注"},
 		{Key: "moli_bin", Label: "moli 路径", Help: "如 /usr/local/bin/moli；留空用 PATH 里的 moli"},
 		{Key: "moli_wait_ms", Label: "等待毫秒", Help: "页面加载等待，默认 15000"},
 		{Key: "ech_proxy", Label: "echproxy 出口地址", Help: "如 http://127.0.0.1:10090；留空直连（境外被封站需填）"},

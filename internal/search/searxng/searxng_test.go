@@ -1,6 +1,8 @@
 package searxng
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -94,5 +96,55 @@ func TestRegistryNegativeCacheShortTTL(t *testing.T) {
 			t.Fatalf("fallback list should have no grade, got %q", in.Grade)
 			break
 		}
+	}
+}
+
+func TestExternalAnnotationsOverride(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "anno.json")
+	body := `{"https://priv.au":{"mode":"mihomo","note":"外部标注优先"},"https://x.example":{"mode":"ech+moli","note":"n"}}`
+	if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	SetAnnotationsFile(path)
+	t.Cleanup(func() { SetAnnotationsFile("") })
+
+	// 内置 knownModes 里 priv.au 是 ech+moli，外部标注应覆盖它
+	got := annotate("https://priv.au", InstanceInfo{URL: "https://priv.au"})
+	if got.Mode != "mihomo" {
+		t.Errorf("external annotation should win, got mode=%q", got.Mode)
+	}
+	if got.Note != "外部标注优先" {
+		t.Errorf("note = %q", got.Note)
+	}
+	// 未在外部标注里的站仍走内置表
+	got2 := annotate("https://searx.tiekoetter.com", InstanceInfo{URL: "https://searx.tiekoetter.com"})
+	if got2.Mode != "mihomo" {
+		t.Errorf("builtin mode should apply, got %q", got2.Mode)
+	}
+}
+
+func TestExternalAnnotationsMissingFileIgnored(t *testing.T) {
+	SetAnnotationsFile(filepath.Join(t.TempDir(), "nope.json"))
+	t.Cleanup(func() { SetAnnotationsFile("") })
+	got := annotate("https://priv.au", InstanceInfo{URL: "https://priv.au"})
+	if got.Mode != "ech+moli" {
+		t.Errorf("missing annotations file should fall back to builtin, got %q", got.Mode)
+	}
+}
+
+func TestApplyAnnotationsOnCachedList(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "anno.json")
+	body := `{"https://priv.au":{"mode":"mihomo","note":"外部"}}`
+	os.WriteFile(path, []byte(body), 0644)
+	SetAnnotationsFile(path)
+	t.Cleanup(func() { SetAnnotationsFile("") })
+
+	// 模拟已缓存的列表（Grade 非空，走 6h 缓存分支）
+	list := []InstanceInfo{{URL: "https://priv.au", Grade: "A+", Mode: "ech+moli", Note: "内置"}}
+	got := applyAnnotations(list)
+	if got[0].Mode != "mihomo" || got[0].Note != "外部" {
+		t.Errorf("cached list should be re-annotated, got %+v", got[0])
 	}
 }

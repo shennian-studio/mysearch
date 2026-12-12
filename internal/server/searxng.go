@@ -18,9 +18,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
+	"mysearch/internal/config"
 	"mysearch/internal/moli"
 	"mysearch/internal/search"
 	sx "mysearch/internal/search/searxng"
@@ -102,12 +104,26 @@ func (s *Server) handleSearxngTest(w http.ResponseWriter, r *http.Request) {
 	jsonResp(w, 200, res)
 }
 
+// initAnnotations 设置标注文件路径（环境变量优先，其次实例 extra.annotations_file）
+func initAnnotations(inst *config.Instance) {
+	if v := strings.TrimSpace(os.Getenv("MYSEARCH_ANNOTATIONS")); v != "" {
+		sx.SetAnnotationsFile(v)
+		return
+	}
+	if inst != nil {
+		if v := strings.TrimSpace(inst.Extra["annotations_file"]); v != "" {
+			sx.SetAnnotationsFile(v)
+		}
+	}
+}
+
 // searxngCtx 构造带实例出口的 ctx（用 searxng 实例的代理配置）
 func (s *Server) searxngCtx() search.Ctx {
 	proxy, noProxy, ipFamily := "", "", ""
 	extra := map[string]string{}
 	for _, inst := range s.cfg.InstancesFor("searxng") {
 		proxy, noProxy, ipFamily = s.cfg.EgressOf(inst)
+		initAnnotations(inst)
 		for k, v := range inst.Extra {
 			extra[k] = v
 		}

@@ -182,6 +182,38 @@ mysearch 的 SearXNG 源不再用写死的实例清单，而是**从 searx.space
 - **`searxng-moli`（浏览器通道）走聚合表可用**：63 站按标注自动选出口，实测命中 `search.banke.cloud` 拿到真实结果。
 - **`searxng`（HTTP/JSON 通道）对这些站无效**：多数实例禁用了 `format=json`（403），且即使 HTML 通道也因 curl 指纹被 429 —— **只有真浏览器能过**。HTTP 通道只对少数开放 API 的实例有效。
 
+### 嗅探器 → 标注文件（闭环，不用改代码）
+
+嗅探器可以直接输出 **mysearch 可直接消费的标注文件**：
+
+```bash
+cd /mnt/shared/echproxy
+./run/sniff -list instances.txt -proxy http://127.0.0.1:10090 -ca run/ca.pem \
+             -annotations /mnt/shared/mysearch/data/annotations.json
+```
+
+mysearch 侧指定该文件（两种方式，二选一）：
+
+```bash
+# 1) 环境变量（全局生效）
+MYSEARCH_ANNOTATIONS=/path/to/annotations.json ./mysearch -config config.json
+
+# 2) 实例 extra（推荐，可按实例配）
+#    instances[*].extra.annotations_file = "/path/to/annotations.json"
+```
+
+优先级：**外部标注 > 内置 knownModes**。标注文件改动 **5 分钟内生效**（无需重启、无需重新编译），
+因为外部标注会在每次返回聚合表时重新套用（包括命中 6 小时缓存的情况）。
+
+标注格式：
+
+```json
+{
+  "https://priv.au": { "mode": "ech+moli", "note": "none；直连: fail...；代理: 200 (8187 bytes)" },
+  "https://xka.cz":  { "mode": "direct",   "note": "none；直连: 200 (8026 bytes)；代理: 200 (8026 bytes)" }
+}
+```
+
 ### 嗅探器（echproxy 仓库 cmd/sniff）
 
 把上述判断做成可复用工具，输出每站推荐方式 + 挑战类型：

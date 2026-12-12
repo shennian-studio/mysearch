@@ -207,6 +207,11 @@
           "key": "egress",
           "label": "出口映射",
           "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10020\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口"
+        },
+        {
+          "key": "annotations_file",
+          "label": "标注文件",
+          "help": "嗅探器输出的 JSON（echproxy run/sniff -annotations）；填了就用它覆盖内置标注"
         }
       ],
       "enabled": true,
@@ -225,6 +230,11 @@
           "key": "instances",
           "label": "实例覆盖（逗号分隔）",
           "help": "留空则用 searx.space 聚合表（按每站标注自动选出口）"
+        },
+        {
+          "key": "annotations_file",
+          "label": "标注文件",
+          "help": "嗅探器输出的 JSON（echproxy run/sniff -annotations）；填了就用它覆盖内置标注"
         },
         {
           "key": "moli_bin",
