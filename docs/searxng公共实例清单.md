@@ -8,16 +8,17 @@
 
 - 官方 yml 共 **79** 个，注册表 http 共 **91** 个（含 12 个 .onion 隐藏服务）
 - 支持 ECH（HTTPS 记录含 ech 参数）的只有 **3 个**
-- 其中 echproxy 实测双通（ECH 握手成功）的 **2 个**：priv.au、searx.tiekoetter.com
-- searxng.eshnetwork.space 有 ECH 记录但 IP 直连超时
+- 其中 echproxy 实测 ECH 握手成功的 **3 个**（含 eshnetwork 记录层），但真正能完整搜索的只有 **priv.au**
+- searx.tiekoetter.com：ECH 通、首页可开，但 PoW（Web Crypto）在 moli 里算不完
+- searxng.eshnetwork.space：IP 直连超时，**任何客户端都打不开**（用户浏览器直连同样失败）
 
 ## ECH 可用实例（优先）
 
 | 实例 | ECH | echproxy 实测 |
 |------|-----|--------------|
 | https://priv.au | ✅ | ECH=true；curl 429（非浏览器）；**moli 过 PoW 拿到真实结果** |
-| https://searx.tiekoetter.com | ✅ | ECH=true；curl 429 |
-| https://searxng.eshnetwork.space | ✅(记录) | IP 173.66.2.41:443 直连超时 502 |
+| https://searx.tiekoetter.com | ✅ | ECH=true；首页 moli 可打开，但 Portico PoW（Web Crypto）在 moli 里算不完（`Working on the proof` 一直转），搜索拿不到结果 |
+| https://searxng.eshnetwork.space | ✅(记录) | ❌ **不可用**：DoH 有 ECH 记录，但真实 IP `173.66.2.41:443` 直连超时（502），任何客户端都打不开 |
 
 ## 全部官方实例（79）
 
