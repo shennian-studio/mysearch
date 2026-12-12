@@ -7,7 +7,7 @@ toolchain go1.26.12
 
 require (
 	github.com/North-web-dev/impersonate-http v0.6.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
