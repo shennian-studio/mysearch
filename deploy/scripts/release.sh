@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# 发布：打 tag + 构建带版本号的二进制 + 推 tag
+# 发布：构建 + 打 tag + 推 tag（release 由 CI 自动创建）
 #
 #   ./deploy/scripts/release.sh v1.2.3
 #
-# 产物：mysearch（版本已注入）、dist/ 里的 linux-amd64 / linux-arm64 二进制
+# 职责划分（不要两处都发）：
+#   本脚本 —— 本地构建验证 + 打 tag + 推 tag
+#   CI（.github/workflows/release.yml）—— tag 推送后自动构建 4 平台产物并创建 GitHub Release
+#
+# 本地产物（仅供本地验证，不入库）：mysearch、dist/mysearch-<os>-<arch>
 set -euo pipefail
 
 VER="${1:-}"
@@ -13,10 +17,15 @@ VER="${1:-}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-echo "==> 构建 $VER"
+if git rev-parse -q --verify "refs/tags/$VER" >/dev/null; then
+  echo "tag $VER 已存在，先删除或换版本号" >&2
+  exit 1
+fi
+
+echo "==> 构建 $VER（本地验证）"
 make build VERSION="$VER"
 
-echo "==> 交叉编译"
+echo "==> 交叉编译（本地验证产物）"
 mkdir -p dist
 for target in linux/amd64 linux/arm64; do
   GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 \
@@ -26,9 +35,12 @@ done
 
 echo "==> 打 tag"
 git tag -a "$VER" -m "release $VER"
+
+echo "==> 推 tag（CI 会自动构建 4 平台产物并创建 Release）"
 git push origin "$VER"
 
 echo
 echo "完成：$VER"
-echo "  二进制: ./mysearch, dist/mysearch-linux-{amd64,arm64}"
-echo "  发布 release: gh release create $VER dist/mysearch-linux-* --title '$VER'"
+echo "  本地验证产物: ./mysearch, dist/mysearch-linux-{amd64,arm64}（dist/ 已 gitignore，不入库）"
+echo "  Release: https://github.com/$(git config --get remote.origin.url | sed 's|.*github.com[:/]||; s|\.git$||')/releases/tag/$VER"
+echo "  （CI 跑完后 Release 页面可下载 darwin/linux 产物）"

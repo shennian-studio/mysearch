@@ -26,7 +26,9 @@
 ### 安全（Security）
 - **echproxy 仓库曾误提交 CA 私钥**：已停止跟踪 + `git filter-repo` 清历史 + 强推 + **轮换 CA**
 
-## [0.1.0] — 2026-12-08
+## [0.1.0] — 2026-12-13
+
+首个完整版本（相对 `v1.1.0-legacy` 的重写实现，73 个提交）。
 
 ### 新增（Added）
 - 带记忆的多 provider 元搜索网关：模板/实例模型、SQLite FTS5 记忆层、可信度评分
@@ -34,6 +36,9 @@
 - React 前端（搜索 / 总览 / 知识库 / 配置 / 代理池 / 日志 / 设置）
 - 监控：请求计数、状态块、供应商分布、进程内存
 - 代理池与 mihomo 配置导入
+- **moli 真浏览器专区**：9 个浏览器类源（百度/Bing/SearXNG/360/搜狗/头条/神马/夸克/Marginalia）
+- **SearXNG 聚合实例源**：从 searx.space 注册表拉取（63 个），逐站标注访问方式并自动选出口
+- **配套 echproxy 节点**：DoH + ECH + 浏览器指纹（独立仓库 `chentianxiong123/echproxy`）
 
 [Unreleased]: https://github.com/shennian-studio/mysearch/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/shennian-studio/mysearch/releases/tag/v0.1.0
