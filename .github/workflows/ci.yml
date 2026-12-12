@@ -34,6 +34,16 @@ jobs:
             echo "::error::config.example.json 已过期，请执行 make example-config 后提交"
             exit 1
           fi
+      - name: README 引用的文件都存在
+        run: |
+          missing=0
+          for p in $(grep -oE '\`(docs/[^\`]+|deploy/[^\`]+|Makefile|Dockerfile|docker-compose\.yml|config\.example\.json)\`' README.md | tr -d '\`' | sort -u); do
+            if [ ! -e "$p" ]; then
+              echo "::error::README 引用了不存在的路径: $p"
+              missing=1
+            fi
+          done
+          exit $missing
 
   build:
     name: build (${{ matrix.target }})
