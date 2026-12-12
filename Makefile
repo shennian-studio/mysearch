@@ -18,7 +18,7 @@ EMBED_DIR   := cmd/mysearch/web/dist
 GO          ?= go
 GOFLAGS     ?=
 
-.PHONY: all build build-web build-go test vet fmt fmt-check check clean install release docker help
+.PHONY: all build build-web build-go test vet fmt fmt-check check clean install release example-config docker help
 
 all: build
 
@@ -71,6 +71,11 @@ release:
 	@test -n "$(VERSION)" || (echo "need VERSION=v1.2.3"; exit 1)
 	$(MAKE) build VERSION=$(VERSION)
 	@echo "==> built $(BIN) $(VERSION)"
+
+## example-config: 重新生成 config.example.json（与内置默认模板同源）
+example-config:
+	@go run ./cmd/mysearch-example > config.example.json
+	@echo "==> config.example.json regenerated"
 
 ## docker: 构建镜像
 docker:

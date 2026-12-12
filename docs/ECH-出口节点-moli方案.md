@@ -117,6 +117,13 @@ window.__sc__ = {h:'...', s:function(){
 
 ### 4.3 踩过的坑（都有价值）
 
+> **2026-12-13 补记（单元测试抓出的两个潜伏 bug）**：
+> 1. **DNS 压缩指针循环 → 栈溢出崩溃节点**：`readDNSName` 的 `visited` map 原来在**每次递归调用内新建**，自检形同虚设；畸形 DNS 响应（指针自指）会无限递归 → `fatal error: stack overflow` → 节点进程崩溃。修复：`visited` 跨递归共享（`readDNSNameVisited`）。
+> 2. **SVCB 压缩指针 → ECH 漏检**：解析 HTTPS(SVCB) 记录时只把 `rdata` 切片传给 name 解析器，而 SVCB 的 target name 若是压缩指针，其偏移**相对整个 DNS 消息** → 在切片内解析越界 → 整条记录被静默跳过 → **拿不到 ECH 配置**（节点会降级成明文 SNI，随即被 SNI 阻断）。修复：以整个响应为缓冲区解析 name，再把位置换算回 rdata 内偏移。
+>
+> 这两个 bug 都是**单元测试当场抓出来的**（`echproxy_test.go`），此前生产环境没暴露：priv.au 的 SVCB target 是内联编码才没触发。
+
+
 | 坑 | 现象 | 解法 |
 |----|------|------|
 | DNS 解析偏移错 | 拿到 IP 列表为空 | 跳过 question 段是 `off += 4`（qtype 2 + qclass 2），不是 2 |

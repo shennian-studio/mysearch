@@ -6,6 +6,28 @@
   "strategy": "round-robin",
   "cooldownMs": 30000,
   "templates": {
+    "baidu-moli": {
+      "name": "baidu-moli",
+      "type": "baidu-moli",
+      "label": "百度 (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://www.baidu.com",
+      "help": "无头浏览器抓百度（百度 SERP 是 JS 渲染页，纯 HTTP 拿不到结果；需本机装 moli）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
+    },
     "bing": {
       "name": "bing",
       "type": "bing",
@@ -15,6 +37,28 @@
       "help": "Bing HTML 搜索，免 key",
       "enabled": true,
       "kind": "scrape"
+    },
+    "bing-moli": {
+      "name": "bing-moli",
+      "type": "bing-moli",
+      "label": "Bing (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://www.bing.com",
+      "help": "无头浏览器抓 Bing（CLI 一次性 fetch，需本机装 moli；适合 plain HTTP 被挑战时）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
     },
     "brave": {
       "name": "brave",
@@ -82,6 +126,37 @@
       "enabled": true,
       "kind": "api"
     },
+    "local": {
+      "name": "local",
+      "type": "local",
+      "label": "本地搜索库",
+      "noAuth": true,
+      "help": "基于 SQLite FTS5 的本地搜索历史库，只查不抓，不依赖外网",
+      "enabled": true,
+      "kind": "scrape"
+    },
+    "marginalia-moli": {
+      "name": "marginalia-moli",
+      "type": "marginalia-moli",
+      "label": "Marginalia (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://search.marginalia.nu",
+      "help": "无头浏览器抓 Marginalia 结果页（有等待墙；经 echproxy 或 mihomo 代理均可；需本机装 moli）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
+    },
     "parallel": {
       "name": "parallel",
       "type": "parallel",
@@ -93,23 +168,93 @@
       "enabled": true,
       "kind": "api"
     },
+    "quark-moli": {
+      "name": "quark-moli",
+      "type": "quark-moli",
+      "label": "夸克搜索 (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://so.quark.cn",
+      "help": "无头浏览器抓夸克结果页（国内源，JS 渲染需等结果块；需本机装 moli）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
+    },
     "searxng": {
       "name": "searxng",
       "type": "searxng",
       "label": "SearXNG",
       "noAuth": true,
       "keyUrl": "https://searx.space",
-      "help": "元搜索，双 feed 实例池，429 多",
+      "help": "元搜索：默认从 searx.space 聚合表拉实例，按每站标注自动选出口（长冷却 1h）",
       "fields": [
         {
           "key": "instances",
           "label": "实例覆盖（逗号分隔）",
-          "help": "留空用默认双 feed 实例池"
+          "help": "留空则用 searx.space 聚合表（按每站标注自动选出口）"
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10020\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口"
         }
       ],
       "enabled": true,
-      "cooldownMs": 3600000,
-      "kind": "scrape"
+      "kind": "scrape",
+      "cooldownMs": 3600000
+    },
+    "searxng-moli": {
+      "name": "searxng-moli",
+      "type": "searxng-moli",
+      "label": "SearXNG (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://priv.au",
+      "help": "无头浏览器抓 SearXNG HTML 结果页（经 echproxy 出口过 DoH+ECH+PoW；需本机装 moli 与 echproxy）",
+      "fields": [
+        {
+          "key": "instances",
+          "label": "实例覆盖（逗号分隔）",
+          "help": "留空则用 searx.space 聚合表（按每站标注自动选出口）"
+        },
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "ech_proxy",
+          "label": "echproxy 出口地址",
+          "help": "如 http://127.0.0.1:10090；留空直连（境外被封站需填）"
+        },
+        {
+          "key": "ech_ca",
+          "label": "echproxy CA 路径",
+          "help": "如 /tmp/echproxy/ca.pem；与 ech_proxy 连用"
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10020\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli",
+      "cooldownMs": 3600000
     },
     "serper": {
       "name": "serper",
@@ -119,6 +264,72 @@
       "help": "Google 结果 JSON，需 key，注册送 2500 次",
       "enabled": true,
       "kind": "api"
+    },
+    "shenma-moli": {
+      "name": "shenma-moli",
+      "type": "shenma-moli",
+      "label": "神马搜索 (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://m.sm.cn",
+      "help": "无头浏览器抓神马结果页（国内源，夸克系；需本机装 moli）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
+    },
+    "so360-moli": {
+      "name": "so360-moli",
+      "type": "so360-moli",
+      "label": "360搜索 (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://www.so.com",
+      "help": "无头浏览器抓 360 结果页（国内源直连；需本机装 moli）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
+    },
+    "sogou-moli": {
+      "name": "sogou-moli",
+      "type": "sogou-moli",
+      "label": "搜狗搜索 (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://www.sogou.com",
+      "help": "无头浏览器抓搜狗结果页（国内源直连；需本机装 moli）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
     },
     "tavily": {
       "name": "tavily",
@@ -130,9 +341,85 @@
       "help": "keyless 免 key / 有 key 1000 credits/月",
       "enabled": true,
       "kind": "api"
+    },
+    "toutiao-moli": {
+      "name": "toutiao-moli",
+      "type": "toutiao-moli",
+      "label": "头条搜索 (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://www.toutiao.com",
+      "help": "无头浏览器抓头条结果页（国内源直连；需本机装 moli）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
     }
   },
   "instances": [
+    {
+      "id": "baidu-moli-1",
+      "template": "baidu-moli",
+      "name": "百度 (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "bing-moli-1",
+      "template": "bing-moli",
+      "name": "Bing (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "searxng-moli-1",
+      "template": "searxng-moli",
+      "name": "SearXNG (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "so360-moli-1",
+      "template": "so360-moli",
+      "name": "360搜索 (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "sogou-moli-1",
+      "template": "sogou-moli",
+      "name": "搜狗搜索 (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "toutiao-moli-1",
+      "template": "toutiao-moli",
+      "name": "头条搜索 (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "shenma-moli-1",
+      "template": "shenma-moli",
+      "name": "神马搜索 (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "quark-moli-1",
+      "template": "quark-moli",
+      "name": "夸克搜索 (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "marginalia-moli-1",
+      "template": "marginalia-moli",
+      "name": "Marginalia (Moli)",
+      "enabled": true
+    },
     {
       "id": "duckduckgo-1",
       "template": "duckduckgo",
@@ -149,6 +436,12 @@
       "id": "searxng-1",
       "template": "searxng",
       "name": "SearXNG",
+      "enabled": true
+    },
+    {
+      "id": "local-1",
+      "template": "local",
+      "name": "本地搜索库",
       "enabled": true
     },
     {
@@ -206,5 +499,22 @@
     "confidenceMin": 80,
     "maxResults": 10,
     "scoreThreshold": 60
+  },
+  "log": {
+    "dir": "data/logs",
+    "level": "info"
+  },
+  "mihomoSync": {
+    "mode": "local",
+    "path": "/etc/mihomo/config.yaml",
+    "host": "127.0.0.1",
+    "prefix": "",
+    "overwrite": false
+  },
+  "moli": {
+    "mode": "cli",
+    "bin": "moli",
+    "url": "http://127.0.0.1:9222",
+    "waitMs": 15000
   }
 }
