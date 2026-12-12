@@ -2,6 +2,9 @@ module mysearch
 
 go 1.26.0
 
+// 工具链：1.26.5 有 net/http / crypto/x509 漏洞（govulncheck: GO-2026-7052 等），最低需 1.26.12
+toolchain go1.26.12
+
 require (
 	github.com/North-web-dev/impersonate-http v0.6.0
 	modernc.org/sqlite v1.62.0
@@ -11,7 +14,7 @@ require (
 	github.com/andybalholm/brotli v1.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/klauspost/compress v1.19.0 // indirect
+	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect

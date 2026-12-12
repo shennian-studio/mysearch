@@ -24,3 +24,6 @@ dist/
 # 交叉编译产物（CI/本地模拟产生）
 mysearch-linux-*
 echproxy-linux-*
+
+# 记忆库备份
+backups/

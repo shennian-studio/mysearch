@@ -99,8 +99,9 @@ const api = {
 }
 
 // ---------- 通用组件（套用 myapi/myrelay 风格，改用 CSS 变量支持双主题） ----------
-function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <div className={`rounded-2xl border shadow-lg ${className}`} style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}>{children}</div>
+function Card({ children, className = '', style }: { children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
+  return <div className={`rounded-2xl border shadow-lg ${className}`}
+    style={{ background: 'var(--panel)', borderColor: 'var(--border)', ...style }}>{children}</div>
 }
 
 function StatCard({ icon: Icon, label, value, sub, color = '#10b981' }: {
@@ -120,7 +121,7 @@ function StatCard({ icon: Icon, label, value, sub, color = '#10b981' }: {
   )
 }
 
-function Badge({ children, tone = 'gray' }: { children: React.ReactNode; tone?: string }) {
+function Badge({ children, tone = 'gray', style }: { children: React.ReactNode; tone?: string; style?: React.CSSProperties }) {
   const map: Record<string, { bg: string; fg: string }> = {
     gray: { bg: 'rgba(128,128,128,.12)', fg: 'var(--text-sub)' },
     green: { bg: 'rgba(16,185,129,.12)', fg: '#10b981' },
@@ -130,7 +131,8 @@ function Badge({ children, tone = 'gray' }: { children: React.ReactNode; tone?: 
     violet: { bg: 'rgba(139,92,246,.12)', fg: '#8b5cf6' },
   }
   const s = map[tone] || map.gray
-  return <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium" style={{ background: s.bg, color: s.fg, borderColor: s.bg }}>{children}</span>
+  return <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+    style={{ background: s.bg, color: s.fg, borderColor: s.bg, ...style }}>{children}</span>
 }
 
 // 通用弹窗：所有编辑类内容都走这里，不占用页面固定位置
@@ -774,7 +776,6 @@ function ConfigPage() {
       setMoliBusy(false)
     }
   }
-  const tplFields: any[] = (templateList.find(([tn]) => tn === instForm.template)?.[1] as any)?.fields || []
   // 视图状态
   const [filter, setFilter] = useState('')
   const [sortBy, setSortBy] = useState<'name' | 'kind' | 'status'>('name')
@@ -891,6 +892,9 @@ function ConfigPage() {
   if (sortBy === 'kind') templateList = [...templateList].sort((a, b) => kindOf(a[1]).localeCompare(kindOf(b[1])) || a[0].localeCompare(b[0]))
   else if (sortBy === 'status') templateList = [...templateList].sort((a, b) => Number(!!a[1].noAuth) - Number(!!b[1].noAuth) || a[0].localeCompare(b[0]))
   else templateList = [...templateList].sort((a, b) => a[0].localeCompare(b[0]))
+
+  // 注意：必须在 templateList 声明之后计算（此前放在前面会触发 TDZ ReferenceError，配置页白屏）
+  const tplFields: any[] = (templateList.find(([tn]) => tn === instForm.template)?.[1] as any)?.fields || []
 
   const visibleInstances = prefs.showDisabled ? instancesFiltered : instancesFiltered.filter(i => i.enabled !== false)
   const groups = new Map<string, any[]>()

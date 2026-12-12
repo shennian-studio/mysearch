@@ -18,7 +18,7 @@ EMBED_DIR   := cmd/mysearch/web/dist
 GO          ?= go
 GOFLAGS     ?=
 
-.PHONY: all build build-web build-go test vet fmt fmt-check check clean install release example-config docker help
+.PHONY: all build build-web build-go test typecheck backup vuln vet fmt fmt-check check clean install release example-config docker help
 
 all: build
 
@@ -40,6 +40,20 @@ build-go:
 ## test: 跑单元测试
 test:
 	$(GO) test ./...
+
+## typecheck: 前端类型检查（tsc --noEmit）
+typecheck:
+	cd $(WEB_DIR) && (command -v pnpm >/dev/null 2>&1 && pnpm install --frozen-lockfile && pnpm typecheck || (npm ci && npm run typecheck))
+
+## backup: 备份记忆库（data/mysearch.db → backups/）
+backup: build-go
+	@mkdir -p backups
+	$(GO) run ./cmd/mysearch-backup -db data/mysearch.db \
+	  -out "backups/mysearch-$(shell date +%Y%m%d-%H%M%S).db" -verify -keep 20
+
+## vuln: 依赖漏洞扫描（govulncheck）
+vuln:
+	$(GO) run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 ## vet: 静态检查
 vet:
