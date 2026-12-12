@@ -18,7 +18,7 @@
 | https://searxng.website | 无 | ✅ | ✅ **22 条结果** | 无 PoW，直连 429（非浏览器）/ moli 正常 |
 | https://xka.cz | 无 | ✅ | ✅ **10 条结果** | 无 PoW |
 | https://searxng.jaydenha.uk | 无 | ✅ | ✅ **10 条结果** | 无 PoW |
-| https://searx.oloke.xyz | 无 | ✅ | ✅ **10 条结果**（纯 HTTP 过 metarefresh 拿 cookie → moli 带 cookie 搜） | Anubis metarefresh 弱挑战可纯 HTTP 解；后续必须用真浏览器（moli）带 cookie 访问，curl/python 的 TLS 指纹会被 SearXNG 层以 429 拒绝 |
+| https://searx.oloke.xyz | 无 | ✅ | ✅ **10 条结果**（纯 HTTP 过 metarefresh 拿 cookie → moli 带 cookie 搜） | Anubis metarefresh 弱挑战纯 HTTP 三步可解；后续必须真浏览器指纹，curl 带 cookie 仍 429。原理见沉淀文档《四点五》 |
 
 > 注：这 4 站的 HTTPS 记录均无 ech 参数（ECH 探测为"无"），但经 echproxy（DoH 解析真实 IP + 普通 TLS 上游）+ moli 均可打开。前 3 站搜索直接可用。
 
