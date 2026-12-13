@@ -19,10 +19,11 @@ type Provider struct {
 	bin     string
 	wait    time.Duration
 	timeout time.Duration
+	pool    *moli.CookiePool // 按 key（域名+出口模式）缓存 cookie，避免每次重新过挑战
 }
 
 func New() *Provider {
-	return &Provider{bin: "moli", wait: 10 * time.Second, timeout: 30 * time.Second}
+	return &Provider{bin: "moli", wait: 10 * time.Second, timeout: 30 * time.Second, pool: moli.DefaultCookiePool}
 }
 
 func (p *Provider) ID() string    { return "baidu-moli" }
@@ -42,10 +43,31 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	}
 	params := url.Values{"wd": {query}}
 	rawURL := "https://www.baidu.com/s?" + params.Encode()
-	html, err := moli.FetchHTML(bin, rawURL, wait, p.timeout)
+	key := moli.HostOf(rawURL) + ":direct"
+
+	opts := moli.Opts{Wait: wait, Timeout: p.timeout}
+	html, challenge, err := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("baidu-moli: %w", err)
 	}
+
+	// 挑战页（Anubis metarefresh）：纯 HTTP 过挑战拿 cookie，写回池，再带 cookie 重取。
+	if challenge != nil && challenge.Kind == "metarefresh" {
+		cookie, cerr := moli.SolveMetaRefresh(rawURL, challenge.Refresh, opts.Proxy, opts.CACert, search.DefaultUA, p.timeout)
+		if cerr != nil {
+			return search.Outcome{}, fmt.Errorf("baidu-moli challenge(%s): %w", rawURL, cerr)
+		}
+		p.pool.Set(key, cookie, 0)
+		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
+		opts.WaitScript = ""
+		opts.WaitSelector = ""
+		html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+		if err2 == nil {
+			return ParseBaidu(html2, max), nil
+		}
+		return search.Outcome{}, fmt.Errorf("baidu-moli challenge solved but no results: %w", err2)
+	}
+
 	return ParseBaidu(html, max), nil
 }
 

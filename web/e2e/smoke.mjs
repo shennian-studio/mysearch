@@ -4,11 +4,22 @@
 //   node web/e2e/smoke.mjs http://127.0.0.1:8788
 //   BASE=http://127.0.0.1:8788 node web/e2e/smoke.mjs
 //
-// 依赖：playwright（npx playwright install chromium 装浏览器）
+// 依赖：playwright（仅 npm 包，不下载浏览器二进制）
+// 浏览器：直接使用系统已安装的 Chrome（/usr/bin/google-chrome），不调用 playwright install
 // 退出码：0=全通过，1=有页面报错/白屏
 import { chromium } from 'playwright';
 
 const BASE = process.argv[2] || process.env.BASE || 'http://127.0.0.1:8788';
+
+// 系统已安装的浏览器路径，按优先级尝试（不下载任何浏览器二进制）
+const SYSTEM_BROWSERS = [
+  '/opt/google/chrome/chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/microsoft-edge',
+];
 
 const PAGES = [
   { path: '/search',     name: 'Search' },
@@ -24,7 +35,19 @@ const results = [];
 let failed = 0;
 let skipped = 0;
 
-const browser = await chromium.launch();
+let browser;
+for (const exe of SYSTEM_BROWSERS) {
+  try {
+    browser = await chromium.launch({ executablePath: exe });
+    break;
+  } catch (_) {
+    // 继续尝试下一个
+  }
+}
+if (!browser) {
+  console.error('✗ 未找到系统可用的 Chrome/Chromium 浏览器，请检查是否安装了 google-chrome 或 chromium');
+  process.exit(1);
+}
 const ctx = await browser.newContext();
 const page = await ctx.newPage();
 

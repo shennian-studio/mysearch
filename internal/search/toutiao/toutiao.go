@@ -19,10 +19,11 @@ type Provider struct {
 	bin     string
 	wait    time.Duration
 	timeout time.Duration
+	pool    *moli.CookiePool // 按 key（域名+出口模式）缓存 cookie，避免每次重新过挑战
 }
 
 func New() *Provider {
-	return &Provider{bin: "moli", wait: 10 * time.Second, timeout: 60 * time.Second}
+	return &Provider{bin: "moli", wait: 10 * time.Second, timeout: 60 * time.Second, pool: moli.DefaultCookiePool}
 }
 
 func (p *Provider) ID() string    { return "toutiao-moli" }
@@ -49,15 +50,37 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	}
 	params := url.Values{"keyword": {query}}
 	rawURL := "https://www.toutiao.com/search/?" + params.Encode()
+	mode := "direct"
+	if ctx.Extra["ech_proxy"] != "" {
+		mode = "ech"
+	}
+	key := moli.HostOf(rawURL) + ":" + mode
 
-	html, err := moli.FetchHTMLOpts(bin, rawURL, moli.Opts{
+	opts := moli.Opts{
 		Wait: wait, Timeout: p.timeout,
 		Proxy: ctx.Extra["ech_proxy"], CACert: ctx.Extra["ech_ca"],
 		WaitSelector: ".result-content",
-	})
+	}
+	html, challenge, err := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("toutiao-moli: %w", err)
 	}
+
+	if challenge != nil && challenge.Kind == "metarefresh" {
+		cookie, cerr := moli.SolveMetaRefresh(rawURL, challenge.Refresh, opts.Proxy, opts.CACert, search.DefaultUA, p.timeout)
+		if cerr != nil {
+			return search.Outcome{}, fmt.Errorf("toutiao-moli challenge(%s): %w", rawURL, cerr)
+		}
+		p.pool.Set(key, cookie, 0)
+		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
+		opts.WaitScript = ""
+		html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+		if err2 == nil {
+			return parseToutiao(html2, max), nil
+		}
+		return search.Outcome{}, fmt.Errorf("toutiao-moli challenge solved but no results: %w", err2)
+	}
+
 	return parseToutiao(html, max), nil
 }
 

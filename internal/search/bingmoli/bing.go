@@ -20,6 +20,7 @@ type Provider struct {
 	bin     string
 	wait    time.Duration
 	timeout time.Duration
+	pool    *moli.CookiePool // 按 key（域名+出口模式）缓存 cookie，避免每次重新过挑战
 }
 
 func New() *Provider {
@@ -27,6 +28,7 @@ func New() *Provider {
 		bin:     "moli",
 		wait:    10 * time.Second,
 		timeout: 30 * time.Second,
+		pool:    moli.DefaultCookiePool,
 	}
 }
 
@@ -61,11 +63,30 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	}
 	params := url.Values{"q": {query}, "ensearch": {"0"}}
 	rawURL := base + "?" + params.Encode()
+	key := moli.HostOf(rawURL) + ":direct"
 
-	html, err := moli.FetchHTML(bin, rawURL, wait, p.timeout)
+	opts := moli.Opts{Wait: wait, Timeout: p.timeout}
+	html, challenge, err := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("bing-moli: %w", err)
 	}
+
+	if challenge != nil && challenge.Kind == "metarefresh" {
+		cookie, cerr := moli.SolveMetaRefresh(rawURL, challenge.Refresh, opts.Proxy, opts.CACert, search.DefaultUA, p.timeout)
+		if cerr != nil {
+			return search.Outcome{}, fmt.Errorf("bing-moli challenge(%s): %w", rawURL, cerr)
+		}
+		p.pool.Set(key, cookie, 0)
+		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
+		opts.WaitScript = ""
+		opts.WaitSelector = ""
+		html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+		if err2 == nil {
+			return parseBing(html2, max), nil
+		}
+		return search.Outcome{}, fmt.Errorf("bing-moli challenge solved but no results: %w", err2)
+	}
+
 	return parseBing(html, max), nil
 }
 

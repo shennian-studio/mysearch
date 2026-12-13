@@ -16,6 +16,7 @@ import (
 	"mysearch/internal/config"
 	"mysearch/internal/logx"
 	"mysearch/internal/memory"
+	"mysearch/internal/moli"
 	"mysearch/internal/monitor"
 	"mysearch/internal/server"
 )
@@ -60,6 +61,18 @@ func main() {
 		log.Fatalf("open memory: %v", err)
 	}
 	defer store.Close()
+
+	// Cookie 池持久化（data/cookies.json）：进程重启后 cookie 不丢失，
+	// 避免每次重启都重新过 Anubis 挑战或重新获取 vqd。
+	cookiesPath := filepath.Join(filepath.Dir(dbPath), "cookies.json")
+	if err := moli.DefaultCookiePool.Load(cookiesPath); err != nil {
+		log.Printf("加载 cookie 池失败（忽略）: %v", err)
+	}
+	defer func() {
+		if err := moli.DefaultCookiePool.Save(cookiesPath); err != nil {
+			log.Printf("保存 cookie 池失败（忽略）: %v", err)
+		}
+	}()
 
 	// 监控（请求计数 + 状态块 + 进程内存），持久化到 data/counters.json
 	countersPath := filepath.Join(filepath.Dir(dbPath), "counters.json")

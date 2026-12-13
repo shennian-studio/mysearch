@@ -1,0 +1,125 @@
+/**
+ * 共享类型定义：从 main.tsx 中拆分。
+ */
+
+export type Result = {
+  title: string
+  url: string
+  display_url: string
+  snippet: string
+  engine?: string
+  position: number
+  published_at?: string | null
+  score?: number
+}
+
+export type Outcome = {
+  results?: Result[]
+  answer?: string
+  provider?: string
+  from_cache?: boolean
+  confidence?: number
+  error?: string
+  via?: string
+}
+
+export type Status = {
+  templates?: number
+  instances?: number
+  memory_count?: number
+  health?: Record<string, {
+    fails: number
+    success: number
+    failure: number
+    rate: number
+    cooldown: boolean
+    cooldown_left_ms: number
+  }>
+}
+
+export type Overview = {
+  total_requests: number
+  success_count: number
+  error_count: number
+  success_rate: number
+}
+
+export type Block = {
+  state: string
+  success: number
+  failure: number
+  start: number
+}
+
+export type ProviderStat = {
+  name: string
+  status: string
+  total_requests: number
+  error_rate: number
+  errors: number
+}
+
+export type MemInfo = {
+  alloc_mb: number
+  total_alloc: number
+  sys_mb: number
+  rss_mb: number
+  hwm_mb: number
+  num_gc: number
+  goroutines: number
+}
+
+export type MemSample = {
+  at: number
+  rss_mb: number
+}
+
+export type Settings = {
+  bind: string
+  port: number
+  token: string
+  default: string
+  strategy: string
+  cooldownMs: number
+  memory: {
+    dbPath: string
+    confidenceMin: number
+    maxResults: number
+    scoreThreshold: number
+  }
+}
+
+export type Tab =
+  | 'search'
+  | 'overview'
+  | 'knowledge'
+  | 'config'
+  | 'proxy-pool'
+  | 'logs'
+  | 'settings'
+
+export type ProviderPrefs = {
+  density: 'compact' | 'normal' | 'relaxed'
+  groupInstances: boolean
+  expandTemplates: boolean
+  expandInstances: boolean
+  showCooldown: boolean
+  showUpstream: boolean
+  showDisabled: boolean
+}
+
+export const DEFAULT_PREFS: ProviderPrefs = {
+  density: 'normal',
+  groupInstances: true,
+  expandTemplates: true,
+  expandInstances: false,
+  showCooldown: true,
+  showUpstream: true,
+  showDisabled: true,
+}
+
+export const DENSITY_PAD: Record<ProviderPrefs['density'], string> = {
+  compact: 'px-3 py-2.5',
+  normal: 'px-4 py-3',
+  relaxed: 'px-5 py-4',
+}

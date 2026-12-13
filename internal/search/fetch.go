@@ -91,7 +91,29 @@ func NewPlainHTTPClient(ctx Ctx) (*http.Client, error) {
 	return &http.Client{Timeout: time.Duration(ctx.TimeoutMs) * time.Millisecond}, nil
 }
 
-// FetchText GET 文本
+// FetchHTML GET HTML，对 4xx 不返回错误（保留正文），供 HTML 回退解析用。
+// 参考 searxng 的 fetchHTML：很多实例禁用 format=json 返回 403/429，
+// 但正文里仍有可解析的结果块，不应因状态码丢弃。
+func FetchHTML(hc *http.Client, ctx Ctx, rawURL, referer string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx.Ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", DefaultUA)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	if referer != "" {
+		req.Header.Set("Referer", referer)
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return string(b), err
+}
+
+// FetchText GET 文本（对 >=300 返回错误，适合 JSON/API 通道）。
 func FetchText(hc *http.Client, ctx Ctx, rawURL, referer string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx.Ctx, http.MethodGet, rawURL, nil)
 	if err != nil {

@@ -21,10 +21,11 @@ type Provider struct {
 	bin     string
 	wait    time.Duration
 	timeout time.Duration
+	pool    *moli.CookiePool // 按 key（域名+出口模式）缓存 cookie，避免每次重新过挑战
 }
 
 func New() *Provider {
-	return &Provider{bin: "moli", wait: 15 * time.Second, timeout: 120 * time.Second}
+	return &Provider{bin: "moli", wait: 15 * time.Second, timeout: 120 * time.Second, pool: moli.DefaultCookiePool}
 }
 
 func (p *Provider) ID() string    { return "marginalia-moli" }
@@ -49,17 +50,40 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	}
 	params := url.Values{"query": {query}}
 	rawURL := "https://search.marginalia.nu/search?" + params.Encode()
+	mode := "direct"
+	if ctx.Extra["ech_proxy"] != "" {
+		mode = "ech"
+	}
+	key := moli.HostOf(rawURL) + ":" + mode
 
 	// "Wait A Moment" 墙：脚本等到外链足够多（真实结果已渲染）再 dump；
 	// 墙消失的条件是等待页被替换，这里用外链计数近似（结果页有几十个外链，等待页只有 ~个位数）。
-	html, err := moli.FetchHTMLOpts(bin, rawURL, moli.Opts{
+	opts := moli.Opts{
 		Wait: wait, Timeout: p.timeout,
 		Proxy: ctx.Extra["ech_proxy"], CACert: ctx.Extra["ech_ca"],
 		WaitScript: "document.querySelectorAll('a[href^=\"https://\"]').length > 20",
-	})
+	}
+	html, challenge, err := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("marginalia-moli: %w", err)
 	}
+
+	if challenge != nil && challenge.Kind == "metarefresh" {
+		cookie, cerr := moli.SolveMetaRefresh(rawURL, challenge.Refresh, opts.Proxy, opts.CACert, search.DefaultUA, p.timeout)
+		if cerr != nil {
+			return search.Outcome{}, fmt.Errorf("marginalia-moli challenge(%s): %w", rawURL, cerr)
+		}
+		p.pool.Set(key, cookie, 0)
+		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
+		opts.WaitScript = ""
+		opts.WaitSelector = ""
+		html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+		if err2 == nil {
+			return parseMarginalia(html2, max), nil
+		}
+		return search.Outcome{}, fmt.Errorf("marginalia-moli challenge solved but no results: %w", err2)
+	}
+
 	return parseMarginalia(html, max), nil
 }
 

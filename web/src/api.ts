@@ -1,0 +1,127 @@
+/**
+ * API 客户端：所有对后端 HTTP 接口的 fetch 封装。
+ * 从 main.tsx 中拆分，保持与原 api 对象一致的调用签名。
+ */
+
+type Outcome = {
+  results?: any[]
+  answer?: string
+  provider?: string
+  from_cache?: boolean
+  confidence?: number
+  error?: string
+  via?: string
+}
+
+const api = {
+  search: async (q: string, provider: string, fresh: boolean): Promise<Outcome> => {
+    const r = await fetch('/api/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: q, provider, max_results: 10, fresh }),
+    })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  knowledge: async (q: string) => (await fetch('/api/knowledge?q=' + encodeURIComponent(q))).json(),
+  status: async (): Promise<any> => (await fetch('/api/status')).json(),
+  config: {
+    get: async (): Promise<any> => (await fetch('/api/config')).json(),
+    save: async (v: any): Promise<{ ok: boolean }> => {
+      const r = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(v),
+      })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return r.json()
+    },
+  },
+  overview: async (): Promise<any> => (await fetch('/api/monitor/overview')).json(),
+  blocks: async (): Promise<{ blocks: any[] }> => (await fetch('/api/monitor/blocks')).json(),
+  providers: async (): Promise<any[]> => (await fetch('/api/monitor/providers')).json(),
+  memory: async (): Promise<{ current: any; history: any[] }> =>
+    (await fetch('/api/monitor/memory')).json(),
+  import: async (items: any[]): Promise<{ imported: number }> => {
+    const r = await fetch('/api/memory/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+    })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  proxy: {
+    preview: async (body: any): Promise<any> => {
+      const r = await fetch('/api/proxy/mihomo/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      return r.json()
+    },
+    import: async (body: any): Promise<any> => {
+      const r = await fetch('/api/proxy/mihomo/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      return r.json()
+    },
+    test: async (proxyUrl: string, timeoutMs = 8000): Promise<any> => {
+      const r = await fetch('/api/proxy/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proxyUrl, timeoutMs }),
+      })
+      return r.json()
+    },
+  },
+  logs: {
+    get: async (file = 'search', lines = 200): Promise<any> =>
+      (await fetch(`/api/logs?file=${file}&lines=${lines}`)).json(),
+    post: async (body: any): Promise<any> => {
+      const r = await fetch('/api/logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      return r.json()
+    },
+  },
+  moli: {
+    status: async (bin?: string): Promise<any> =>
+      (await fetch(`/api/moli/status${bin ? `?bin=${encodeURIComponent(bin)}` : ''}`)).json(),
+  },
+  searxng: {
+    instances: async (): Promise<any> => (await fetch('/api/searxng/instances')).json(),
+    test: async (url: string, mode: string, query?: string): Promise<any> => {
+      const r = await fetch('/api/searxng/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, mode, query: query || 'test' }),
+      })
+      return r.json()
+    },
+  },
+  service: {
+    status: async (): Promise<any> => (await fetch('/api/service/status')).json(),
+    reload: async (): Promise<any> => (await fetch('/api/service/reload', { method: 'POST' })).json(),
+    restart: async (): Promise<any> => (await fetch('/api/service/restart', { method: 'POST' })).json(),
+  },
+  settings: {
+    get: async (): Promise<any> => (await fetch('/api/settings')).json(),
+    save: async (v: any): Promise<{ ok: boolean }> => {
+      const r = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(v),
+      })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return r.json()
+    },
+  },
+}
+
+export default api
+export type { Outcome }
