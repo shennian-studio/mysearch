@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"os"
 	"strings"
 
 	"mysearch/internal/search"
@@ -113,10 +112,17 @@ func strToMilli(s string) int64 {
 	return 0
 }
 
-// ensureDir 确保目录存在。
-func ensureDir(dir string) error {
-	if dir == "" || dir == "." {
-		return nil
+// ToResult 把 Item 转成 search.Result，供 gateway 构造返回。
+func (it *Item) ToResult(rank int) search.Result {
+	return search.Result{
+		Title:       it.Title,
+		URL:         it.URL,
+		DisplayURL:  it.DisplayURL,
+		Snippet:     it.Snippet,
+		Position:    it.Position,
+		PublishedAt: it.PublishedAtString(),
+		Score:       it.Score,
+		SourceType:  it.MetaSourceType,
+		Engine:      it.CiteProvider,
 	}
-	return os.MkdirAll(dir, 0o755)
 }

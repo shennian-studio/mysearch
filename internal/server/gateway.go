@@ -22,12 +22,14 @@ import (
 
 // Gateway 搜索网关
 type Gateway struct {
-	cfg     *config.Config
-	store   *memory.Store
-	lib     *searchlib.LibService
-	monitor *monitor.Monitor
-	mu      sync.Mutex
-	health  map[string]*healthEntry
+	cfg         *config.Config
+	store       *memory.Store
+	lib         *searchlib.LibService
+	monitor     *monitor.Monitor
+	mu          sync.Mutex
+	health      map[string]*healthEntry
+	nextIndex   int
+	nextIndexMu sync.Mutex
 }
 
 type healthEntry struct {
@@ -59,72 +61,140 @@ func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor, l
 	}
 }
 
-// Search 核心搜索：先查自建搜索库，命中直接返回；不命中再走外网源轮询 → 结果沉淀到本地库与搜索库
+// Search 核心搜索：轮询批量搜所有启用源（包括自建搜索库），合并去重后返回。
+// 任何外网搜过的都入库；搜索库自己查询的不再入库（避免自循环）。
+// Search 核心搜索：轮询所有启用源（包括自建搜索库），按顺序挨个搜，
+// 第一个有结果的就返回，不并行。
+// 任何外网搜过的都入库；搜索库自己查询的不再入库（避免自循环）。
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	ctx := context.Background()
 	if max <= 0 {
 		max = g.cfg.Memory.MaxResults
 	}
 
-	// 1. 先查自建搜索库（轻量摘要，不存全文）
-	if g.lib != nil {
-		items, err := g.lib.Search(query, max)
-		if err == nil && len(items) > 0 {
-			results := make([]search.Result, 0, len(items))
-			for _, it := range items {
-				results = append(results, search.Result{
-					Title:       it.Title,
-					URL:         it.URL,
-					DisplayURL:  it.DisplayURL,
-					Snippet:     it.Snippet,
-					Position:    it.Position,
-					PublishedAt: it.PublishedAtString(),
-					Score:       it.Score,
-					SourceType:  it.MetaSourceType,
-					Engine:      it.CiteProvider,
-				})
-				// 记录命中
-				_ = g.lib.RecordHit(it.ID)
-			}
-			return search.Outcome{
-				Results:   results,
-				Provider:  "searchlib",
-				FromLib:   true,
-				Confidence: 100,
-			}, nil
-		}
-	}
-
-	// 2. 不命中，走外网源轮询
-	key := memory.SemanticKey(query, map[string]string{"t": tmpl})
-
 	templates := g.selectTemplates(tmpl)
 	if len(templates) == 0 {
 		return search.Outcome{}, fmt.Errorf("no enabled provider")
 	}
 
-	var lastErr error
-	for _, name := range templates {
-		out, err := g.searchTemplate(ctx, name, query, max, nil)
+	// 把自建搜索库作为一个源参与轮询
+	allTemplates := make([]string, 0, len(templates)+1)
+	allTemplates = append(allTemplates, templates...)
+	if g.lib != nil {
+		allTemplates = append(allTemplates, "searchlib")
+	}
+
+	// 轮询：从 nextIndex 开始，循环遍历所有源
+	g.nextIndexMu.Lock()
+	startIdx := g.nextIndex % len(allTemplates)
+	g.nextIndex++
+	g.nextIndexMu.Unlock()
+
+	ordered := make([]string, 0, len(allTemplates))
+	for i := 0; i < len(allTemplates); i++ {
+		ordered = append(ordered, allTemplates[(startIdx+i)%len(allTemplates)])
+	}
+
+	// 串行搜索每个源，第一个有结果的就返回
+	for _, name := range ordered {
+		var out search.Outcome
+		var err error
+		if name == "searchlib" && g.lib != nil {
+			items, err := g.lib.Search(query, max)
+			if err == nil && len(items) > 0 {
+				results := make([]search.Result, 0, len(items))
+				for _, it := range items {
+					results = append(results, it.ToResult(0))
+				}
+				out = search.Outcome{
+					Results:   results,
+					Provider:  "searchlib",
+					FromLib:   true,
+					Confidence: 100,
+				}
+			}
+		} else {
+			out, err = g.searchTemplate(ctx, name, query, max, nil)
+		}
 		if err != nil {
-			lastErr = err
 			continue
 		}
-		// 沉淀记忆（只增不减）；本地库结果不再回写入库
-		if g.store != nil && out.Provider != "local" {
+		if len(out.Results) == 0 {
+			continue
+		}
+
+		// 外网搜过的都入库；搜索库自己查询的不再入库（避免自循环）
+		if g.store != nil && name != "searchlib" {
+			key := memory.SemanticKey(query, map[string]string{"t": tmpl})
 			understanding, _ := json.Marshal(out)
 			raw, _ := json.Marshal(out.Raw)
 			conf := score.Rate(out)
 			_ = g.store.Save(key, query, out.Provider, string(understanding), string(raw), conf)
 		}
-		// 沉淀到自建搜索库
-		if g.lib != nil {
+		// 沉淀到自建搜索库（外网源结果）
+		if g.lib != nil && name != "searchlib" {
 			_, _ = g.lib.ImportOutcome(out, out.Provider)
 		}
+
 		out.Confidence = score.Rate(out)
 		return out, nil
 	}
-	return search.Outcome{}, lastErr
+
+	return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
+}
+
+// mergeOutcomes 把多个源的 Outcome 合并：去重（content_hash / URL），跨源排序。
+func mergeOutcomes(outcomes []search.Outcome, max int) search.Outcome {
+	seen := make(map[string]bool)
+	merged := []search.Result{}
+
+	// 收集所有结果
+	for _, out := range outcomes {
+		for _, r := range out.Results {
+			key := r.URL
+			if key == "" {
+				key = r.Title
+			}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			merged = append(merged, r)
+		}
+	}
+
+	// 跨源排序：score DESC, position ASC
+	sort.SliceStable(merged, func(i, j int) bool {
+		if merged[i].Score != merged[j].Score {
+			return merged[i].Score > merged[j].Score
+		}
+		return merged[i].Position < merged[j].Position
+	})
+
+	if len(merged) > max {
+		merged = merged[:max]
+	}
+
+	// 重新编号位置
+	for i := range merged {
+		merged[i].Position = i + 1
+	}
+
+	// 取第一个非空的 provider 作为标识
+	provider := "merged"
+	for _, out := range outcomes {
+		if out.Provider != "" && out.Provider != "searchlib" {
+			provider = out.Provider
+			break
+		}
+	}
+
+	return search.Outcome{
+		Results:   merged,
+		Provider:  provider,
+		FromLib:   false,
+		Confidence: score.Rate(search.Outcome{Results: merged}),
+	}
 }
 
 func (g *Gateway) selectTemplates(tmpl string) []string {

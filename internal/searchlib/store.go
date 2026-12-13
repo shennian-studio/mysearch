@@ -11,25 +11,24 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Store 搜索库存储（单连接 + mutex 串行，与 memory.Store 模式一致）。
+// Store 搜索库存储：SQLite 存元数据 + LIKE 倒排检索。
 type Store struct {
-	db      *sql.DB
-	mu      sync.Mutex
-	hasFTS5 bool
+	db   *sql.DB
+	mu   sync.Mutex
 }
 
 // New 打开/创建搜索库数据库。
-func New(path string) (*Store, error) {
-	if dir := pathDir(path); dir != "" {
+func New(dbPath string) (*Store, error) {
+	if dir := pathDir(dbPath); dir != "" {
 		_ = os.MkdirAll(dir, 0o755)
 	}
-	db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", dbPath+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
-	if err := s.init(); err != nil {
+	if err := s.initSQLite(); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -44,7 +43,7 @@ func pathDir(p string) string {
 	return p[:i+1]
 }
 
-func (s *Store) init() error {
+func (s *Store) initSQLite() error {
 	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS search_lib (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		content_hash TEXT NOT NULL UNIQUE,
@@ -72,14 +71,14 @@ func (s *Store) init() error {
 	if err != nil {
 		return err
 	}
-	_, ferr := s.db.Exec(`CREATE VIRTUAL TABLE IF NOT EXISTS search_lib_fts
-		USING fts5(title, snippet, content='search_lib', content_rowid='id')`)
-	s.hasFTS5 = ferr == nil
-	return nil
+	_, err = s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_search_lib_hash ON search_lib(content_hash)`)
+	return err
 }
 
 // Close 关闭数据库。
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	return s.db.Close()
+}
 
 // importItem 内部导入：不加锁，由调用方负责锁。
 func (s *Store) importItem(it Item) error {
@@ -117,17 +116,6 @@ func (s *Store) importItem(it Item) error {
 			return fmt.Errorf("update search_lib: %w", err)
 		}
 	}
-
-	// FTS5 同步：删除旧记录后重新插入
-	if s.hasFTS5 {
-		var id int64
-		_ = s.db.QueryRow(`SELECT id FROM search_lib WHERE content_hash=?`, it.ContentHash).Scan(&id)
-		if id > 0 {
-			_, _ = s.db.Exec(`DELETE FROM search_lib_fts WHERE rowid=?`, id)
-			_, _ = s.db.Exec(`INSERT INTO search_lib_fts(rowid, title, snippet) VALUES(?,?,?)`,
-				id, it.Title, it.Snippet)
-		}
-	}
 	return nil
 }
 
@@ -162,10 +150,10 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 		limit = 10
 	}
 
+	tokens := normalizeQuery(query)
 	var rows *sql.Rows
 	var err error
 
-	tokens := normalizeQuery(query)
 	if len(tokens) == 0 {
 		// 空查询，返回最近导入的
 		rows, err = s.db.Query(`SELECT id, content_hash, title, url, display_url, snippet,
@@ -174,14 +162,26 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 			cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
 			FROM search_lib ORDER BY created_at DESC LIMIT ?`, limit)
 	} else {
-		// LIKE 查询，对中文单字更友好，避免 FTS5 分词复杂性
-		like := "%" + strings.Join(tokens, "%") + "%"
-		rows, err = s.db.Query(`SELECT id, content_hash, title, url, display_url, snippet,
+		// LIKE 查询：对每个 token 分别构建条件，用 OR 连接，提升中文命中率
+		titleConds := make([]string, 0, len(tokens))
+		snipConds := make([]string, 0, len(tokens))
+		args := make([]interface{}, 0, len(tokens)*2)
+		for _, t := range tokens {
+			like := "%" + t + "%"
+			titleConds = append(titleConds, "title LIKE ?")
+			snipConds = append(snipConds, "snippet LIKE ?")
+			args = append(args, like, like)
+		}
+		titleWhere := strings.Join(titleConds, " OR ")
+		snipWhere := strings.Join(snipConds, " OR ")
+		query := `SELECT id, content_hash, title, url, display_url, snippet,
 			position, score, published_at, favicon_url, meta_author, meta_language,
 			meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
 			cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
-			FROM search_lib WHERE title LIKE ? OR snippet LIKE ?
-			ORDER BY score DESC, hit_count DESC LIMIT ?`, like, like, limit)
+			FROM search_lib WHERE (` + titleWhere + `) OR (` + snipWhere + `)
+			ORDER BY score DESC, hit_count DESC LIMIT ?`
+		args = append(args, limit)
+		rows, err = s.db.Query(query, args...)
 	}
 	if err != nil {
 		return nil, err
