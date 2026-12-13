@@ -28,7 +28,7 @@ func newGateway(t *testing.T) (*Gateway, *config.Config) {
 	}
 	t.Cleanup(func() { store.Close() })
 	mon := monitor.New(filepath.Join(dir, "counters.json"), 10, 20)
-	return NewGateway(cfg, store, mon), cfg
+	return NewGateway(cfg, store, mon, nil), cfg
 }
 
 func TestPickHealthyPrefersHigherRate(t *testing.T) {

@@ -18,6 +18,7 @@ import (
 	"mysearch/internal/memory"
 	"mysearch/internal/moli"
 	"mysearch/internal/monitor"
+	"mysearch/internal/searchlib"
 	"mysearch/internal/server"
 )
 
@@ -74,10 +75,19 @@ func main() {
 		}
 	}()
 
+	// 搜索库（自建搜索库，轻量摘要，不存全文；9router 命名风格）
+	libDbPath := filepath.Join(filepath.Dir(dbPath), "search_lib.db")
+	libStore, err := searchlib.New(libDbPath)
+	if err != nil {
+		log.Fatalf("open search lib: %v", err)
+	}
+	defer libStore.Close()
+	libSvc := searchlib.NewService(libStore)
+
 	// 监控（请求计数 + 状态块 + 进程内存），持久化到 data/counters.json
 	countersPath := filepath.Join(filepath.Dir(dbPath), "counters.json")
 	mon := monitor.New(countersPath, 10, 20) // 20 格 × 10 分钟，照搬 myrelay
-	gw := server.NewGateway(cfg, store, mon)
+	gw := server.NewGateway(cfg, store, mon, libSvc)
 
 	// 内嵌前端：webFS 根是 web/，取 web/dist 子目录
 	var web fs.FS

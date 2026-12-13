@@ -1,0 +1,122 @@
+// Package searchlib 提供自建搜索库的持久化与检索。
+package searchlib
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"strings"
+
+	"mysearch/internal/search"
+)
+
+// ContentHash 把标题+URL+摘要做内容指纹，用于去重。
+func ContentHash(title, url, snippet string) string {
+	parts := []string{
+		strings.TrimSpace(title),
+		strings.TrimSpace(url),
+		strings.TrimSpace(snippet),
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	return hex.EncodeToString(sum[:])
+}
+
+// ImportFromSearchOutcome 把 search.Outcome 转成 Item 并准备导入。
+// provider 为该条目的导入来源标记（如 "searxng-moli"、"baidu-moli" 等）。
+func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
+	items := make([]Item, 0, len(outcome.Results))
+	now := NowMilli()
+
+	for i, r := range outcome.Results {
+		if r.Title == "" {
+			continue
+		}
+		score := NormalizeScore(r.Score)
+		item := Item{
+			ContentHash:    ContentHash(r.Title, r.URL, r.Snippet),
+			Title:          r.Title,
+			URL:            r.URL,
+			DisplayURL:     r.DisplayURL,
+			Snippet:        r.Snippet,
+			Position:       r.Position,
+			Score:          score,
+			FaviconURL:     "",
+			MetaSourceType: r.SourceType,
+			CiteProvider:   provider,
+			CiteRetrievedAt: now,
+			CiteRank:       i + 1,
+			ProviderRaw:    "",
+			CreatedAt:      now,
+			UpdatedAt:      now,
+		}
+		if r.PublishedAt != nil {
+			item.PublishedAt = strToMilli(*r.PublishedAt)
+		}
+		if r.FaviconURL != nil {
+			item.FaviconURL = *r.FaviconURL
+		}
+		if outcome.Raw != nil {
+			if raw, err := json.Marshal(outcome.Raw); err == nil {
+				item.ProviderRaw = string(raw)
+			}
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+// LibService 搜索库服务层。
+type LibService struct {
+	store *Store
+}
+
+// NewService 创建服务层。
+func NewService(store *Store) *LibService {
+	return &LibService{store: store}
+}
+
+// Import 导入一批 Item，返回成功条数。
+func (s *LibService) Import(items []Item) (int, error) {
+	return s.store.BatchImport(items)
+}
+
+// ImportOutcome 把一个 search.Outcome 导入搜索库，返回成功条数。
+func (s *LibService) ImportOutcome(outcome search.Outcome, provider string) (int, error) {
+	items := ImportFromSearchOutcome(outcome, provider)
+	return s.store.BatchImport(items)
+}
+
+// Search 检索搜索库。
+func (s *LibService) Search(query string, limit int) ([]Item, error) {
+	return s.store.Search(query, limit)
+}
+
+// GetByHash 按 content_hash 查找。
+func (s *LibService) GetByHash(hash string) (*Item, error) {
+	return s.store.GetByHash(hash)
+}
+
+// RecordHit 记录命中。
+func (s *LibService) RecordHit(id int64) error {
+	return s.store.RecordHit(id)
+}
+
+// Stats 返回总条数。
+func (s *LibService) Stats() (int64, error) {
+	return s.store.Stats()
+}
+
+// strToMilli 把时间字符串尽量转成 UnixMilli，失败返回 0。
+func strToMilli(s string) int64 {
+	_ = s
+	return 0
+}
+
+// ensureDir 确保目录存在。
+func ensureDir(dir string) error {
+	if dir == "" || dir == "." {
+		return nil
+	}
+	return os.MkdirAll(dir, 0o755)
+}

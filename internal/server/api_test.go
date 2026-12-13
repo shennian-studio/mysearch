@@ -40,7 +40,7 @@ func newTestServer(t *testing.T) (*Server, *httptest.Server) {
 	}
 	t.Cleanup(func() { store.Close() })
 	mon := monitor.New(filepath.Join(dir, "counters.json"), 10, 20)
-	gw := NewGateway(cfg, store, mon)
+	gw := NewGateway(cfg, store, mon, nil)
 	logger := logx.New(filepath.Join(dir, "logs"))
 	s := New(cfg, gw, nil, logger)
 	s.SetConfigPath(cfgPath)
@@ -68,7 +68,7 @@ func newEmptyServer(t *testing.T) (*Server, *httptest.Server) {
 	}
 	t.Cleanup(func() { store.Close() })
 	mon := monitor.New(filepath.Join(dir, "counters.json"), 10, 20)
-	gw := NewGateway(cfg, store, mon)
+	gw := NewGateway(cfg, store, mon, nil)
 	logger := logx.New(filepath.Join(dir, "logs"))
 	s := New(cfg, gw, nil, logger)
 	s.SetConfigPath(cfgPath)

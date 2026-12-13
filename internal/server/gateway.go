@@ -17,12 +17,14 @@ import (
 	"mysearch/internal/provider"
 	"mysearch/internal/score"
 	"mysearch/internal/search"
+	"mysearch/internal/searchlib"
 )
 
 // Gateway 搜索网关
 type Gateway struct {
 	cfg     *config.Config
 	store   *memory.Store
+	lib     *searchlib.LibService
 	monitor *monitor.Monitor
 	mu      sync.Mutex
 	health  map[string]*healthEntry
@@ -50,22 +52,52 @@ func (h *healthEntry) Rate() int {
 	return r
 }
 
-func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor) *Gateway {
+func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor, lib *searchlib.LibService) *Gateway {
 	return &Gateway{
-		cfg: cfg, store: store, monitor: mon,
+		cfg: cfg, store: store, monitor: mon, lib: lib,
 		health: map[string]*healthEntry{},
 	}
 }
 
-// Search 核心搜索：外网源轮询 → 结果沉淀到本地库；本地库作为独立供应商可单独调用
+// Search 核心搜索：先查自建搜索库，命中直接返回；不命中再走外网源轮询 → 结果沉淀到本地库与搜索库
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	ctx := context.Background()
 	if max <= 0 {
 		max = g.cfg.Memory.MaxResults
 	}
+
+	// 1. 先查自建搜索库（轻量摘要，不存全文）
+	if g.lib != nil {
+		items, err := g.lib.Search(query, max)
+		if err == nil && len(items) > 0 {
+			results := make([]search.Result, 0, len(items))
+			for _, it := range items {
+				results = append(results, search.Result{
+					Title:       it.Title,
+					URL:         it.URL,
+					DisplayURL:  it.DisplayURL,
+					Snippet:     it.Snippet,
+					Position:    it.Position,
+					PublishedAt: it.PublishedAtString(),
+					Score:       it.Score,
+					SourceType:  it.MetaSourceType,
+					Engine:      it.CiteProvider,
+				})
+				// 记录命中
+				_ = g.lib.RecordHit(it.ID)
+			}
+			return search.Outcome{
+				Results:   results,
+				Provider:  "searchlib",
+				FromLib:   true,
+				Confidence: 100,
+			}, nil
+		}
+	}
+
+	// 2. 不命中，走外网源轮询
 	key := memory.SemanticKey(query, map[string]string{"t": tmpl})
 
-	// 选模板：指定 > 默认；找不到则遍历所有启用模板
 	templates := g.selectTemplates(tmpl)
 	if len(templates) == 0 {
 		return search.Outcome{}, fmt.Errorf("no enabled provider")
@@ -84,6 +116,10 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 			raw, _ := json.Marshal(out.Raw)
 			conf := score.Rate(out)
 			_ = g.store.Save(key, query, out.Provider, string(understanding), string(raw), conf)
+		}
+		// 沉淀到自建搜索库
+		if g.lib != nil {
+			_, _ = g.lib.ImportOutcome(out, out.Provider)
 		}
 		out.Confidence = score.Rate(out)
 		return out, nil
