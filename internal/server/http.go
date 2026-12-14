@@ -365,10 +365,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				"maxConcurrent": c.Moli.MaxConcurrent,
 			},
 			"memory": map[string]any{
-				"dbPath":         c.Memory.DBPath,
-				"confidenceMin":  c.Memory.ConfidenceMin,
-				"maxResults":     c.Memory.MaxResults,
-				"scoreThreshold": c.Memory.ScoreThreshold,
+				"dbPath":            c.Memory.DBPath,
+				"confidenceMin":     c.Memory.ConfidenceMin,
+				"maxResults":        c.Memory.MaxResults,
+				"scoreThreshold":    c.Memory.ScoreThreshold,
+				"backupIntervalSec": c.Memory.BackupIntervalSec,
+				"backupKeep":        c.Memory.BackupKeep,
 			},
 		})
 	case http.MethodPost:
@@ -384,10 +386,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				MaxConcurrent int `json:"maxConcurrent"`
 			} `json:"moli"`
 			Memory struct {
-				DBPath         string `json:"dbPath"`
-				ConfidenceMin  int    `json:"confidenceMin"`
-				MaxResults     int    `json:"maxResults"`
-				ScoreThreshold int    `json:"scoreThreshold"`
+				DBPath            string `json:"dbPath"`
+				ConfidenceMin     int    `json:"confidenceMin"`
+				MaxResults        int    `json:"maxResults"`
+				ScoreThreshold    int    `json:"scoreThreshold"`
+				BackupIntervalSec int    `json:"backupIntervalSec"`
+				BackupKeep        int    `json:"backupKeep"`
 			} `json:"memory"`
 		}
 		if json.NewDecoder(r.Body).Decode(&req) != nil {
@@ -408,6 +412,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		c.Memory.ConfidenceMin = req.Memory.ConfidenceMin
 		c.Memory.MaxResults = req.Memory.MaxResults
 		c.Memory.ScoreThreshold = req.Memory.ScoreThreshold
+		c.Memory.BackupIntervalSec = req.Memory.BackupIntervalSec
+		c.Memory.BackupKeep = req.Memory.BackupKeep
 		if err := c.Save(s.cfgPath); err != nil {
 			jsonResp(w, 500, map[string]any{"error": err.Error()})
 			return

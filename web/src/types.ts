@@ -93,6 +93,8 @@ export type Settings = {
     confidenceMin: number
     maxResults: number
     scoreThreshold: number
+    backupIntervalSec: number
+    backupKeep: number
   }
 }
 

@@ -73,6 +73,10 @@ type MemoryConfig struct {
 	ConfidenceMin  int    `json:"confidenceMin"` // 高于此分直接返回缓存
 	MaxResults     int    `json:"maxResults"`
 	ScoreThreshold int    `json:"scoreThreshold"`
+	// 自动备份：BackupIntervalSec 秒执行一次 VACUUM INTO 快照到 data/backups/，
+	// 0 表示不启用自动备份（仍可手动运行 mysearch-backup CLI）；BackupKeep 保留最近 N 份。
+	BackupIntervalSec int `json:"backupIntervalSec"`
+	BackupKeep        int `json:"backupKeep"`
 }
 
 // LogConfig 日志配置
@@ -128,6 +132,7 @@ func DefaultConfig() *Config {
 		Memory: MemoryConfig{
 			DBPath: "data/mysearch.db", ConfidenceMin: 80,
 			MaxResults: 10, ScoreThreshold: 60,
+			BackupIntervalSec: 0, BackupKeep: 5,
 		},
 		Log: LogConfig{
 			Dir: "data/logs", Level: "info",
@@ -205,6 +210,9 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Memory.ConfidenceMin == 0 {
 		cfg.Memory.ConfidenceMin = 80
+	}
+	if cfg.Memory.BackupKeep == 0 {
+		cfg.Memory.BackupKeep = 5 // 默认保留最近 5 份自动备份
 	}
 	return cfg, nil
 }
@@ -308,6 +316,13 @@ func (c *Config) EgressOf(i *Instance) (proxy, noProxy, ipFamily string) {
 		return i.Proxy, i.NoProxy, i.IPFamily
 	}
 	return "", i.NoProxy, i.IPFamily
+}
+
+// MemoryBackup 返回自动备份配置（intervalSec>0 表示启用；keep 保留最近 N 份）。
+func (c *Config) MemoryBackup() (intervalSec, keep int) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.Memory.BackupIntervalSec, c.Memory.BackupKeep
 }
 
 func isLocal(u string) bool {

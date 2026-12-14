@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mysearch/internal/backup"
 	"mysearch/internal/config"
 	"mysearch/internal/logx"
 	"mysearch/internal/memory"
@@ -20,6 +21,7 @@ import (
 	"mysearch/internal/monitor"
 	"mysearch/internal/searchlib"
 	"mysearch/internal/server"
+	"time"
 )
 
 //go:embed web
@@ -111,6 +113,33 @@ func main() {
 	srv := server.New(cfg, gw, web, logger)
 	srv.SetConfigPath(*cfgPath)
 	logger.System(logx.Info, "mysearch started", map[string]any{"bind": cfg.Bind, "port": cfg.Port, "pid": os.Getpid()})
+
+	// 自动备份（VACUUM INTO 一致性快照，自动包含 WAL 数据）。
+	// BackupIntervalSec > 0 时启用；每隔该秒数备份一次到 data/backups/，保留最近 BackupKeep 份。
+	// 始终启动后台 goroutine，运行时修改配置即时生效（intervalSec=0 时不执行备份，仅短暂轮询）。
+	backupDir := filepath.Join(filepath.Dir(dbPath), "backups")
+	go func() {
+		var intervalSec, keep int
+		for {
+			intervalSec, keep = cfg.MemoryBackup()
+			if intervalSec > 0 {
+				time.Sleep(time.Duration(intervalSec) * time.Second)
+				ts := time.Now().Format("20060102-150405")
+				out := filepath.Join(backupDir, fmt.Sprintf("mysearch-%s.db", ts))
+				if err := backup.Backup(dbPath, out, keep, true); err != nil {
+					log.Printf("自动备份失败: %v", err)
+				} else {
+					log.Printf("自动备份完成: %s", out)
+				}
+			} else {
+				time.Sleep(time.Second) // 未启用，短暂轮询配置
+			}
+		}
+	}()
+	if intervalSec, _ := cfg.MemoryBackup(); intervalSec > 0 {
+		keep, _ := cfg.MemoryBackup()
+		log.Printf("自动备份已启用: interval=%ds keep=%d dir=%s", intervalSec, keep, backupDir)
+	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Bind, cfg.Port)
 	log.Printf("mysearch listening on %s (memory=%s)", addr, dbPath)

@@ -147,6 +147,26 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
               style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryBackupInterval}</label>
+            <input
+              type="number"
+              min="0"
+              value={s.memory.backupIntervalSec}
+              onChange={(e) => setS({ ...s, memory: { ...s.memory, backupIntervalSec: Number(e.target.value) || s.memory.backupIntervalSec } })}
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+            <span className="text-[10px]" style={{ color: 'var(--text-sub)' }}>{it.memoryBackupIntervalDesc}</span>
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryBackupKeep}</label>
+            <input
+              type="number"
+              min="0"
+              value={s.memory.backupKeep}
+              onChange={(e) => setS({ ...s, memory: { ...s.memory, backupKeep: Number(e.target.value) || s.memory.backupKeep } })}
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+            <span className="text-[10px]" style={{ color: 'var(--text-sub)' }}>{it.memoryBackupKeepDesc}</span>
           </div>
         </div>
         <div className="mt-4 text-xs" style={{ color: 'var(--text-dim)' }}>{it.note}</div>
