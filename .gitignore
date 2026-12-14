@@ -27,3 +27,5 @@ echproxy-linux-*
 
 # 记忆库备份
 backups/
+counters.json
+search_lib.db.bleve/
