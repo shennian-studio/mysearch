@@ -8,11 +8,12 @@
 // 见 docs/ECH-出口节点-moli方案.md。
 //
 // Cookie 池化（参考 searxng tiger.py CACHE.get/set("session")）：
-//   moli 是一次性 CLI 进程不保留 cookie，故在 Go 侧按 key（域名+出口模式）
-//   维护内存 cookie 池（internal/moli.CookiePool）：
-//     - 抓前从池取 cookie 注入 --header "Cookie: ..."
-//     - 遇挑战页：纯 HTTP 过挑战拿新 cookie，写回池，再带新 cookie 重取
-//   统一挑战检测（moli.DetectChallenge / moli.ResolveURL）供所有 moli 源复用。
+//
+//	moli 是一次性 CLI 进程不保留 cookie，故在 Go 侧按 key（域名+出口模式）
+//	维护内存 cookie 池（internal/moli.CookiePool）：
+//	  - 抓前从池取 cookie 注入 --header "Cookie: ..."
+//	  - 遇挑战页：纯 HTTP 过挑战拿新 cookie，写回池，再带新 cookie 重取
+//	统一挑战检测（moli.DetectChallenge / moli.ResolveURL）供所有 moli 源复用。
 package searxngmoli
 
 import (
@@ -54,8 +55,8 @@ type Provider struct {
 	timeout time.Duration
 	// egress 出口映射：mode -> 代理地址（如 mihomo: "http://192.168.31.213:10020"）。
 	// 来自实例 extra.egress（JSON）。ech 模式走 echproxy（DoH+ECH），mihomo 模式走代理节点。
-	egress  map[string]string
-	pool    *moli.CookiePool // 按 key（域名+出口模式）缓存 cookie，避免每次重新过挑战
+	egress map[string]string
+	pool   *moli.CookiePool // 按 key（域名+出口模式）缓存 cookie，避免每次重新过挑战
 }
 
 func New() *Provider {

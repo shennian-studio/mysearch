@@ -67,9 +67,9 @@ func InjectOrReplaceCookie(headers []string, cookie string) []string {
 
 // SolveAndRefetch 是调用方在检测到挑战后的标准流程辅助：
 //
-//   1. 调用 challengeSolver 获取新 cookie
-//   2. 将新 cookie 写入 pool（key 不变，TTL 由 solver 方传入）
-//   3. 带新 cookie 重新抓取 rawURL
+//  1. 调用 challengeSolver 获取新 cookie
+//  2. 将新 cookie 写入 pool（key 不变，TTL 由 solver 方传入）
+//  3. 带新 cookie 重新抓取 rawURL
 //
 // solver 返回的 cookie 字符串；ttl 为 cookie 缓存过期时间（<=0 表示不过期）。
 // 若 pool 为 nil，则仅执行第 3 步重取（不写池）。

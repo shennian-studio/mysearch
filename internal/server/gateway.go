@@ -63,9 +63,9 @@ func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor, l
 }
 
 // Search 核心搜索：
-//  1) 自建搜索库作为第一层缓存（fresh=true 时跳过），命中直接返回；
-//  2) 外网源串行轮询（round-robin / sticky），第一个非空结果返回；
-//  3) 外网结果按 CacheFill 策略沉淀进搜索库，搜索库自己查询的结果绝不入库（无自循环）。
+//  1. 自建搜索库作为第一层缓存（fresh=true 时跳过），命中直接返回；
+//  2. 外网源串行轮询（round-robin / sticky），第一个非空结果返回；
+//  3. 外网结果按 CacheFill 策略沉淀进搜索库，搜索库自己查询的结果绝不入库（无自循环）。
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	ctx := context.Background()
 	if max <= 0 {
@@ -82,9 +82,13 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		items, err := g.lib.Search(query, max)
 		if err == nil && len(items) > 0 {
 			results := make([]search.Result, 0, len(items))
+			ids := make([]int64, 0, len(items))
 			for _, it := range items {
 				results = append(results, it.ToResult(0))
+				ids = append(ids, it.ID)
 			}
+			// 命中计数异步落库，不在热路径上同步等锁
+			go g.lib.RecordHits(ids)
 			return search.Outcome{
 				Results:    results,
 				Provider:   "searchlib",
@@ -94,30 +98,27 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		}
 	}
 
-	// 外网源串行轮询（round-robin / sticky）
-	allTemplates := make([]string, 0, len(templates))
-	allTemplates = append(allTemplates, templates...)
-
 	// 选路：round-robin = 每次从 nextIndex 开始轮转；sticky = 记住上次成功的源，优先从它开始
 	g.nextIndexMu.Lock()
 	var startIdx int
 	if g.cfg.Strategy == "sticky" && g.lastGood != "" {
 		startIdx = 0
-		for i, name := range allTemplates {
+		for i, name := range templates {
 			if name == g.lastGood {
 				startIdx = i
 				break
 			}
 		}
 	} else {
-		startIdx = g.nextIndex % len(allTemplates)
+		startIdx = g.nextIndex % len(templates)
 		g.nextIndex++
 	}
 	g.nextIndexMu.Unlock()
 
-	ordered := make([]string, 0, len(allTemplates))
-	for i := 0; i < len(allTemplates); i++ {
-		ordered = append(ordered, allTemplates[(startIdx+i)%len(allTemplates)])
+	// 外网源串行轮询：从 startIdx 起绕一圈，第一个有结果的源胜出
+	ordered := make([]string, 0, len(templates))
+	for i := 0; i < len(templates); i++ {
+		ordered = append(ordered, templates[(startIdx+i)%len(templates)])
 	}
 
 	// 串行搜索每个源，第一个有结果的就返回
@@ -153,60 +154,6 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 	}
 
 	return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
-}
-
-// mergeOutcomes 把多个源的 Outcome 合并：去重（content_hash / URL），跨源排序。
-func mergeOutcomes(outcomes []search.Outcome, max int) search.Outcome {
-	seen := make(map[string]bool)
-	merged := []search.Result{}
-
-	// 收集所有结果
-	for _, out := range outcomes {
-		for _, r := range out.Results {
-			key := r.URL
-			if key == "" {
-				key = r.Title
-			}
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			merged = append(merged, r)
-		}
-	}
-
-	// 跨源排序：score DESC, position ASC
-	sort.SliceStable(merged, func(i, j int) bool {
-		if merged[i].Score != merged[j].Score {
-			return merged[i].Score > merged[j].Score
-		}
-		return merged[i].Position < merged[j].Position
-	})
-
-	if len(merged) > max {
-		merged = merged[:max]
-	}
-
-	// 重新编号位置
-	for i := range merged {
-		merged[i].Position = i + 1
-	}
-
-	// 取第一个非空的 provider 作为标识
-	provider := "merged"
-	for _, out := range outcomes {
-		if out.Provider != "" && out.Provider != "searchlib" {
-			provider = out.Provider
-			break
-		}
-	}
-
-	return search.Outcome{
-		Results:   merged,
-		Provider:  provider,
-		FromLib:   false,
-		Confidence: score.Rate(search.Outcome{Results: merged}),
-	}
 }
 
 func (g *Gateway) selectTemplates(tmpl string) []string {

@@ -13,7 +13,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Store 搜索库存储：SQLite 存元数据 + bleve（ckj 分词器）做中文全文检索。
+// Store 搜索库存储：SQLite 存元数据 + bleve（cjk 分词器）做中文全文检索。
 // bleve 不可用时自动退回 SQLite LIKE。
 type Store struct {
 	db    *sql.DB
@@ -120,6 +120,7 @@ func (s *Store) Close() error {
 }
 
 // importItem 内部导入：不加锁，由调用方负责锁。
+// 原生 UPSERT 一次写到位：content_hash 冲突则更新字段，但保留 hit_count / last_hit_at / created_at。
 func (s *Store) importItem(it Item) error {
 	now := NowMilli()
 	if it.CreatedAt == 0 {
@@ -127,41 +128,37 @@ func (s *Store) importItem(it Item) error {
 	}
 	it.UpdatedAt = now
 
-	// 先尝试插入，若 content_hash 已存在则走更新路径
 	_, err := s.db.Exec(`INSERT INTO search_lib
 		(content_hash, title, url, display_url, snippet, position, score,
 		 published_at, favicon_url, meta_author, meta_language, meta_source_type,
 		 meta_image_url, cite_provider, cite_retrieved_at, cite_rank,
 		 provider_raw, hit_count, last_hit_at, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?)`,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?)
+		ON CONFLICT(content_hash) DO UPDATE SET
+		 title=excluded.title, url=excluded.url, display_url=excluded.display_url,
+		 snippet=excluded.snippet, position=excluded.position, score=excluded.score,
+		 published_at=excluded.published_at, favicon_url=excluded.favicon_url,
+		 meta_author=excluded.meta_author, meta_language=excluded.meta_language,
+		 meta_source_type=excluded.meta_source_type, meta_image_url=excluded.meta_image_url,
+		 cite_provider=excluded.cite_provider, cite_retrieved_at=excluded.cite_retrieved_at,
+		 cite_rank=excluded.cite_rank, provider_raw=excluded.provider_raw,
+		 updated_at=excluded.updated_at`,
 		it.ContentHash, it.Title, it.URL, it.DisplayURL, it.Snippet, it.Position,
 		it.Score, it.PublishedAt, it.FaviconURL, it.MetaAuthor, it.MetaLanguage,
 		it.MetaSourceType, it.MetaImageURL, it.CiteProvider, it.CiteRetrievedAt,
 		it.CiteRank, it.ProviderRaw, it.CreatedAt, it.UpdatedAt)
 	if err != nil {
-		// content_hash 冲突，走更新路径
-		_, err = s.db.Exec(`UPDATE search_lib SET
-			title=?, url=?, display_url=?, snippet=?, position=?, score=?,
-			published_at=?, favicon_url=?, meta_author=?, meta_language=?,
-			meta_source_type=?, meta_image_url=?, cite_provider=?,
-			cite_retrieved_at=?, cite_rank=?, provider_raw=?, updated_at=?
-			WHERE content_hash=?`,
-			it.Title, it.URL, it.DisplayURL, it.Snippet, it.Position, it.Score,
-			it.PublishedAt, it.FaviconURL, it.MetaAuthor, it.MetaLanguage,
-			it.MetaSourceType, it.MetaImageURL, it.CiteProvider,
-			it.CiteRetrievedAt, it.CiteRank, it.ProviderRaw, it.UpdatedAt,
-			it.ContentHash)
-		if err != nil {
-			return fmt.Errorf("update search_lib: %w", err)
-		}
+		return fmt.Errorf("upsert search_lib: %w", err)
 	}
-	// 同步到 bleve 倒排索引（title/snippet，cjk 分词）
+	// 同步到 bleve 倒排索引（title/snippet，cjk 分词）；失败不阻断导入
 	if s.index != nil {
-		_ = s.index.Index(it.ContentHash, map[string]interface{}{
+		if ierr := s.index.Index(it.ContentHash, map[string]interface{}{
 			"title":   it.Title,
 			"snippet": it.Snippet,
 			"url":     it.URL,
-		})
+		}); ierr != nil {
+			fmt.Printf("searchlib: bleve index %s failed: %v\n", it.ContentHash[:8], ierr)
+		}
 	}
 	return nil
 }
@@ -318,10 +315,24 @@ func (s *Store) GetByHash(hash string) (*Item, error) {
 
 // RecordHit 记录一次命中，hit_count++，last_hit_at=now。
 func (s *Store) RecordHit(id int64) error {
+	return s.RecordHits([]int64{id})
+}
+
+// RecordHits 批量记录命中：一次 SQL 更新多个 id 的 hit_count/last_hit_at。
+func (s *Store) RecordHits(ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE search_lib SET hit_count=hit_count+1, last_hit_at=? WHERE id=?`,
-		NowMilli(), id)
+	placeholders := make([]string, 0, len(ids))
+	args := make([]interface{}, 0, len(ids)+1)
+	args = append(args, NowMilli())
+	for _, id := range ids {
+		placeholders = append(placeholders, "?")
+		args = append(args, id)
+	}
+	_, err := s.db.Exec(`UPDATE search_lib SET hit_count=hit_count+1, last_hit_at=? WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...)
 	return err
 }
 

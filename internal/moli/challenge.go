@@ -4,6 +4,7 @@
 // 见 searx/engines/tiger.py CACHE.get/set("session")）：
 //   - DetectChallenge：识别 Anubis metarefresh / PoW / captcha 挑战
 //   - ResolveURL：相对 URL 绝对化
+//
 // 供所有 moli 源（searxng-moli 等）复用，避免各自重复实现。
 package moli
 

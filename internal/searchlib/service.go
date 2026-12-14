@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"mysearch/internal/search"
 )
@@ -33,21 +34,21 @@ func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
 		}
 		score := NormalizeScore(r.Score)
 		item := Item{
-			ContentHash:    ContentHash(r.Title, r.URL, r.Snippet),
-			Title:          r.Title,
-			URL:            r.URL,
-			DisplayURL:     r.DisplayURL,
-			Snippet:        r.Snippet,
-			Position:       r.Position,
-			Score:          score,
-			FaviconURL:     "",
-			MetaSourceType: r.SourceType,
-			CiteProvider:   provider,
+			ContentHash:     ContentHash(r.Title, r.URL, r.Snippet),
+			Title:           r.Title,
+			URL:             r.URL,
+			DisplayURL:      r.DisplayURL,
+			Snippet:         r.Snippet,
+			Position:        r.Position,
+			Score:           score,
+			FaviconURL:      "",
+			MetaSourceType:  r.SourceType,
+			CiteProvider:    provider,
 			CiteRetrievedAt: now,
-			CiteRank:       i + 1,
-			ProviderRaw:    "",
-			CreatedAt:      now,
-			UpdatedAt:      now,
+			CiteRank:        i + 1,
+			ProviderRaw:     "",
+			CreatedAt:       now,
+			UpdatedAt:       now,
 		}
 		if r.PublishedAt != nil {
 			item.PublishedAt = strToMilli(*r.PublishedAt)
@@ -101,14 +102,34 @@ func (s *LibService) RecordHit(id int64) error {
 	return s.store.RecordHit(id)
 }
 
+// RecordHits 批量记录命中。
+func (s *LibService) RecordHits(ids []int64) error {
+	return s.store.RecordHits(ids)
+}
+
 // Stats 返回总条数。
 func (s *LibService) Stats() (int64, error) {
 	return s.store.Stats()
 }
 
-// strToMilli 把时间字符串尽量转成 UnixMilli，失败返回 0。
+// strToMilli 把时间字符串（RFC3339 或常见格式）尽量转成 UnixMilli，失败返回 0。
 func strToMilli(s string) int64 {
-	_ = s
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	layouts := []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02T15:04:05",
+		"2006-01-02 15:04:05",
+		"2006-01-02",
+	}
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UnixMilli()
+		}
+	}
 	return 0
 }
 
