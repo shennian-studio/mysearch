@@ -72,6 +72,26 @@ const api = {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
   },
+  libIndexStats: async (): Promise<any> => {
+    const r = await fetch('/api/lib/index-stats')
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libIndexDict: async (field: string): Promise<any> => {
+    const r = await fetch('/api/lib/index-dict?field=' + encodeURIComponent(field))
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libIndexDoc: async (id: string): Promise<any> => {
+    const r = await fetch('/api/lib/index-doc?id=' + encodeURIComponent(id))
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libIndexRebuild: async (): Promise<{ ok: boolean }> => {
+    const r = await fetch('/api/lib/index-rebuild', { method: 'POST' })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
   import: async (items: any[]): Promise<{ imported: number }> => {
     const r = await fetch('/api/memory/import', {
       method: 'POST',

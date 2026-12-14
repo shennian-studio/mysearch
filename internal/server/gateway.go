@@ -516,3 +516,35 @@ func (g *Gateway) DedupLib() (int64, error) {
 	}
 	return g.lib.Store().Dedup()
 }
+
+// IndexStats 返回 bleve 倒排索引统计。
+func (g *Gateway) IndexStats() (uint64, []string, error) {
+	if g.lib == nil {
+		return 0, nil, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().IndexStats()
+}
+
+// IndexDict 返回指定字段的分词词典。
+func (g *Gateway) IndexDict(field string) ([]string, error) {
+	if g.lib == nil {
+		return nil, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().IndexDict(field)
+}
+
+// IndexDoc 返回指定 ID 的文档在 bleve 里的字段内容。
+func (g *Gateway) IndexDoc(id string) (map[string]interface{}, error) {
+	if g.lib == nil {
+		return nil, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().IndexDoc(id)
+}
+
+// RebuildIndex 全量重建 bleve 倒排索引。
+func (g *Gateway) RebuildIndex() error {
+	if g.lib == nil {
+		return fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().RebuildIndex()
+}

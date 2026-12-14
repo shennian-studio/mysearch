@@ -501,3 +501,112 @@ func normalizeQuery(s string) []string {
 	}
 	return out
 }
+
+// IndexStats 返回 bleve 倒排索引统计，用于后台管理。
+func (s *Store) IndexStats() (uint64, []string, error) {
+	if s.index == nil {
+		return 0, nil, fmt.Errorf("bleve index not enabled")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	docCount, err := s.index.DocCount()
+	if err != nil {
+		return 0, nil, err
+	}
+	fields, err := s.index.Fields()
+	if err != nil {
+		return 0, nil, err
+	}
+	return docCount, fields, nil
+}
+
+// IndexDict 返回指定字段的分词词典（term 列表）。
+func (s *Store) IndexDict(field string) ([]string, error) {
+	if s.index == nil {
+		return nil, fmt.Errorf("bleve index not enabled")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fd, err := s.index.FieldDict(field)
+	if err != nil {
+		return nil, err
+	}
+	defer fd.Close()
+	var terms []string
+	for {
+		tf, err := fd.Next()
+		if err != nil || tf == nil {
+			break
+		}
+		terms = append(terms, tf.Term)
+	}
+	return terms, nil
+}
+
+// IndexDoc 返回指定 ID 的文档在 bleve 里的字段内容。
+func (s *Store) IndexDoc(id string) (map[string]interface{}, error) {
+	if s.index == nil {
+		return nil, fmt.Errorf("bleve index not enabled")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	doc, err := s.index.Document(id)
+	if err != nil {
+		return nil, err
+	}
+	if doc == nil {
+		return map[string]interface{}{}, nil
+	}
+	return map[string]interface{}{
+		"id": doc.ID,
+	}, nil
+}
+
+// RebuildIndex 全量重建 bleve 倒排索引：先清空 bleve 所有文档，再从 SQLite 重新索引。
+func (s *Store) RebuildIndex() error {
+	if s.index == nil {
+		return fmt.Errorf("bleve index not enabled")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// 1) 取出 bleve 中全部 doc ID，逐个删除
+	q := bleve.NewMatchAllQuery()
+	req := bleve.NewSearchRequestOptions(q, 100000, 0, false)
+	res, err := s.index.Search(req)
+	if err != nil {
+		return err
+	}
+	for _, h := range res.Hits {
+		if derr := s.index.Delete(h.ID); derr != nil {
+			fmt.Printf("searchlib: rebuild delete %s failed: %v\n", h.ID[:8], derr)
+		}
+	}
+	// 2) 从 SQLite 重新索引所有条目
+	rows, err := s.db.Query(`SELECT content_hash FROM search_lib`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var hashes []string
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err == nil {
+			hashes = append(hashes, h)
+		}
+	}
+	for _, h := range hashes {
+		items, err := s.fetchByHashes([]string{h}, 1)
+		if err != nil || len(items) == 0 {
+			continue
+		}
+		it := items[0]
+		if ierr := s.index.Index(it.ContentHash, map[string]interface{}{
+			"title":   it.Title,
+			"snippet": it.Snippet,
+			"url":     it.URL,
+		}); ierr != nil {
+			fmt.Printf("searchlib: rebuild index %s failed: %v\n", h[:8], ierr)
+		}
+	}
+	return nil
+}

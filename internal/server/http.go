@@ -59,6 +59,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/lib", s.handleLibSearch)
 	mux.HandleFunc("/api/lib/import", s.handleLibImport)
 	mux.HandleFunc("/api/lib/dedup", s.handleLibDedup)
+	mux.HandleFunc("/api/lib/index-stats", s.handleLibIndexStats)
+	mux.HandleFunc("/api/lib/index-dict", s.handleLibIndexDict)
+	mux.HandleFunc("/api/lib/index-doc", s.handleLibIndexDoc)
+	mux.HandleFunc("/api/lib/index-rebuild", s.handleLibIndexRebuild)
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/monitor/overview", s.handleOverview)
@@ -290,6 +294,88 @@ func (s *Server) handleLibDedup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResp(w, 200, map[string]any{"ok": true, "deleted": n})
+}
+
+// handleLibIndexStats 返回 bleve 倒排索引统计：GET /api/lib/index-stats
+func (s *Server) handleLibIndexStats(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
+	docCount, fields, err := s.gw.IndexStats()
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{
+		"ok":        true,
+		"doc_count": docCount,
+		"fields":    fields,
+	})
+}
+
+// handleLibIndexDict 返回指定字段的分词词典：GET /api/lib/index-dict?field=title
+func (s *Server) handleLibIndexDict(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
+	field := strings.TrimSpace(r.URL.Query().Get("field"))
+	if field == "" {
+		field = "title"
+	}
+	terms, err := s.gw.IndexDict(field)
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	items := make([]map[string]any, 0, len(terms))
+	for _, term := range terms {
+		items = append(items, map[string]any{
+			"term": term,
+		})
+	}
+	jsonResp(w, 200, map[string]any{
+		"ok":    true,
+		"field": field,
+		"dict":  items,
+	})
+}
+
+// handleLibIndexDoc 返回指定 ID 的文档在 bleve 里的内容：GET /api/lib/index-doc?id=xxx
+func (s *Server) handleLibIndexDoc(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" {
+		jsonResp(w, 400, map[string]any{"error": "id required"})
+		return
+	}
+	fields, err := s.gw.IndexDoc(id)
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{
+		"ok":     true,
+		"id":     id,
+		"fields": fields,
+	})
+}
+
+// handleLibIndexRebuild 全量重建 bleve 倒排索引：POST /api/lib/index-rebuild
+func (s *Server) handleLibIndexRebuild(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	if err := s.gw.RebuildIndex(); err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true})
 }
 
 // handleLibImport 批量侧载搜索结果到搜索库：POST /api/lib/import

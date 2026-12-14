@@ -357,6 +357,24 @@
     "deduping": "Deduplicating…",
     "dedupDesc": "Group by content_hash, keep the earliest entry, delete the rest (manual only, not automatic)",
     "deduped": "Deduplicated {n} entries",
-    "failDedup": "Dedup failed: {err}"
+    "failDedup": "Dedup failed: {err}",
+    "indexTitle": "Index Management",
+    "indexDesc": "bleve inverted index admin: view index stats, field dictionary, document content, or manually rebuild the index.",
+    "indexDocs": "Indexed Docs",
+    "indexFields": "Index Fields",
+    "indexDiskSize": "Disk Size",
+    "rebuilding": "Rebuilding…",
+    "rebuild": "Rebuild Index",
+    "indexDictField": "Field Name",
+    "loadDict": "Load Dictionary",
+    "indexTerm": "Term",
+    "indexFreq": "Freq",
+    "loadingDict": "Loading dictionary…",
+    "indexDocId": "Doc ID",
+    "loadDoc": "Load Document",
+    "loadingDoc": "Loading document…",
+    "indexNoFields": "No fields",
+    "indexRebuilt": "Index rebuilt",
+    "failIndexRebuild": "Rebuild failed: {err}"
   }
 }

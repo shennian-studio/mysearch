@@ -21,6 +21,60 @@ export function LibPage() {
   const [ir, setIr] = useState('')
   const [iloading, setIloading] = useState(false)
 
+  // 索引管理状态
+  const [indexStats, setIndexStats] = useState<any>(null)
+  const [indexDict, setIndexDict] = useState<any>(null)
+  const [indexDoc, setIndexDoc] = useState<any>(null)
+  const [dictField, setDictField] = useState('title')
+  const [docId, setDocId] = useState('')
+  const [dictLoading, setDictLoading] = useState(false)
+  const [docLoading, setDocLoading] = useState(false)
+  const [rebuildLoading, setRebuildLoading] = useState(false)
+
+  const loadIndexStats = async () => {
+    try {
+      const s = await api.libIndexStats()
+      setIndexStats(s)
+    } catch {}
+  }
+
+  const loadIndexDict = async () => {
+    setDictLoading(true)
+    try {
+      const d = await api.libIndexDict(dictField)
+      setIndexDict(d)
+    } catch {
+      setIndexDict(null)
+    } finally {
+      setDictLoading(false)
+    }
+  }
+
+  const loadIndexDoc = async () => {
+    setDocLoading(true)
+    try {
+      const d = await api.libIndexDoc(docId)
+      setIndexDoc(d)
+    } catch {
+      setIndexDoc(null)
+    } finally {
+      setDocLoading(false)
+    }
+  }
+
+  const handleIndexRebuild = async () => {
+    setRebuildLoading(true)
+    try {
+      await api.libIndexRebuild()
+      await loadIndexStats()
+      setImsg({ ok: true, text: t('lib.indexRebuilt') })
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.failIndexRebuild', { err: err.message }) })
+    } finally {
+      setRebuildLoading(false)
+    }
+  }
+
   const run = useCallback(async () => {
     setLoading(true)
     try {
@@ -34,6 +88,7 @@ export function LibPage() {
 
   useEffect(() => {
     run()
+    loadIndexStats()
   }, [run])
 
   const del = async (contentHash: string) => {
@@ -210,6 +265,118 @@ export function LibPage() {
             {imsg.text}
           </div>
         )}
+      </Card>
+
+      {/* 索引管理 */}
+      <Card className="p-6 overflow-hidden">
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+          <Database className="h-4 w-4" />{t('lib.indexTitle')}
+        </div>
+        <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{t('lib.indexDesc')}</p>
+
+        {/* 统计 */}
+        <div className="mb-4 grid gap-3 sm:grid-cols-4">
+          <StatCard
+            icon={Database}
+            label={t('lib.indexDocs')}
+            value={indexStats?.doc_count ?? 0}
+            color="#3b82f6"
+          />
+          <StatCard
+            icon={Search}
+            label={t('lib.indexFields')}
+            value={indexStats?.fields?.length ?? 0}
+            color="#10b981"
+          />
+          <StatCard
+            icon={Info}
+            label={t('lib.indexDiskSize')}
+            value={(indexStats?.stats?.disk_size ?? 0) / 1024 / 1024}
+            sub="MB"
+            color="#8b5cf6"
+          />
+          <div className="flex items-end">
+            <button
+              onClick={handleIndexRebuild}
+              disabled={rebuildLoading}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-500/20 transition disabled:opacity-40"
+            >
+              {rebuildLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              {rebuildLoading ? t('lib.rebuilding') : t('lib.rebuild')}
+            </button>
+          </div>
+        </div>
+
+        {/* 字段词典 */}
+        <div className="mb-4 flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-3 h-4 w-4" style={{ color: 'var(--text-sub)' }} />
+            <input
+              value={dictField}
+              onChange={(e) => setDictField(e.target.value)}
+              placeholder={t('lib.indexDictField')}
+              className="w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+          </div>
+          <button
+            onClick={loadIndexDict}
+            disabled={dictLoading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-500/20 transition disabled:opacity-40"
+          >
+            {dictLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            {dictLoading ? t('lib.loading') : t('lib.loadDict')}
+          </button>
+        </div>
+        {indexDict && (
+          <div className="mb-4 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th className="pb-2" style={{ color: 'var(--text-sub)' }}>{t('lib.indexTerm')}</th>
+                  <th className="pb-2" style={{ color: 'var(--text-sub)' }}>{t('lib.indexFreq')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {indexDict.dict?.map((term: string, idx: number) => (
+                  <tr key={idx} className="border-b" style={{ borderColor: 'var(--border)' }}>
+                    <td className="py-1 font-mono" style={{ color: 'var(--text)' }}>{term}</td>
+                    <td className="py-1 text-right" style={{ color: 'var(--text-sub)' }}>-</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {dictLoading && <div className="mb-2 text-xs" style={{ color: 'var(--text-sub)' }}>{t('lib.loadingDict')}</div>}
+
+        {/* 文档查看 */}
+        <div className="mb-4 flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-3 h-4 w-4" style={{ color: 'var(--text-sub)' }} />
+            <input
+              value={docId}
+              onChange={(e) => setDocId(e.target.value)}
+              placeholder={t('lib.indexDocId')}
+              className="w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+          </div>
+          <button
+            onClick={loadIndexDoc}
+            disabled={docLoading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-500/20 transition disabled:opacity-40"
+          >
+            {docLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            {docLoading ? t('lib.loading') : t('lib.loadDoc')}
+          </button>
+        </div>
+        {indexDoc && (
+          <div className="bg-[var(--panel-2)] rounded-xl p-3 text-xs font-mono text-[var(--text-sub)] max-h-64 overflow-y-auto">
+            {JSON.stringify(indexDoc.fields, null, 2) || t('lib.indexNoFields')}
+          </div>
+        )}
+        {docLoading && <div className="mb-2 text-xs" style={{ color: 'var(--text-sub)' }}>{t('lib.loadingDoc')}</div>}
       </Card>
 
       {/* 列表 */}

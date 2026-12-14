@@ -357,6 +357,24 @@
     "deduping": "去重中…",
     "dedupDesc": "按 content_hash 聚合，保留最早一条，删除其余重复行（仅手动触发，不自动）",
     "deduped": "已去重 {n} 条重复",
-    "failDedup": "去重失败：{err}"
+    "failDedup": "去重失败：{err}",
+    "indexTitle": "索引管理",
+    "indexDesc": "bleve 倒排索引后台管理，查看索引统计、字段词典、文档内容，或手动重建索引。",
+    "indexDocs": "索引文档",
+    "indexFields": "索引字段",
+    "indexDiskSize": "磁盘大小",
+    "rebuilding": "重建中…",
+    "rebuild": "重建索引",
+    "indexDictField": "字段名",
+    "loadDict": "加载词典",
+    "indexTerm": "词项",
+    "indexFreq": "频次",
+    "loadingDict": "加载字典中…",
+    "indexDocId": "文档 ID",
+    "loadDoc": "加载文档",
+    "loadingDoc": "加载文档中…",
+    "indexNoFields": "暂无字段",
+    "indexRebuilt": "索引已重建",
+    "failIndexRebuild": "重建失败：{err}"
   }
 }
