@@ -108,11 +108,13 @@ type MoliConfig struct {
 
 // Config 顶层配置
 type Config struct {
-	Bind       string                `json:"bind"`
-	Port       int                   `json:"port"`
-	Token      string                `json:"token"`
-	Default    string                `json:"default"`
-	Strategy   string                `json:"strategy"` // sticky | round-robin
+	Bind    string `json:"bind"`
+	Port    int    `json:"port"`
+	Token   string `json:"token"`
+	Default string `json:"default"`
+	// Strategy 搜索策略：round-robin / sticky = 轮询（串行问源，第一个有结果的源胜出，起点不同）；
+	// aggregate = 聚合（查询全部启用源，合并去重，上限 MaxResults）。每种策略各有一套独立实现。
+	Strategy   string                `json:"strategy"`
 	CooldownMs int                   `json:"cooldownMs"`
 	CacheFill  bool                  `json:"cacheFill,omitempty"` // 外网搜索结果自动入库搜索库缓存
 	Templates  map[string]*Template  `json:"templates"`

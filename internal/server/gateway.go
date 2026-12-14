@@ -69,7 +69,6 @@ func NewGateway(cfg *config.Config, mon *monitor.Monitor, lib *searchlib.LibServ
 //  2. 外网源串行轮询（round-robin / sticky），第一个非空结果返回；
 //     外网结果按 CacheFill 策略沉淀进搜索库（content_hash 去重 UPSERT，无自循环）。
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
-	ctx := context.Background()
 	if max <= 0 {
 		max = g.cfg.Memory.MaxResults
 	}
@@ -97,35 +96,45 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		g.libMisses.Add(1)
 	}
 
-	// 外网源串行轮询：从 startIdx 起绕一圈，第一个有结果的源胜出
+	// 策略：round-robin / sticky = 轮询（串行问源，首个有结果的源胜出，起点不同）；
+	// aggregate = 聚合（查询全部启用源，合并去重，上限 max）。每种策略各有一套独立实现。
+	switch g.cfg.Strategy {
+	case "aggregate":
+		return g.searchAggregate(query, tmpl, max)
+	default:
+		return g.searchPoll(query, tmpl, max)
+	}
+}
+
+// pickStart 选源起点：sticky = 记住上次成功源优先；round-robin = 轮转。
+func (g *Gateway) pickStart(templates []string) int {
+	g.nextIndexMu.Lock()
+	defer g.nextIndexMu.Unlock()
+	if g.cfg.Strategy == "sticky" && g.lastGood != "" {
+		for i, name := range templates {
+			if name == g.lastGood {
+				return i
+			}
+		}
+	}
+	start := g.nextIndex % len(templates)
+	g.nextIndex++
+	return start
+}
+
+// searchPoll 轮询策略：从 startIdx 起绕一圈，第一个有结果的源胜出，小集合返回。
+// 不合并、不拼装——胜出源自己的结果直接作为响应。
+func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error) {
+	ctx := context.Background()
 	templates := g.selectExternalTemplates(tmpl)
 	if len(templates) == 0 {
 		return search.Outcome{}, fmt.Errorf("no enabled provider")
 	}
-
-	// 选路：round-robin = 每次从 nextIndex 开始轮转；sticky = 记住上次成功的源，优先从它开始
-	g.nextIndexMu.Lock()
-	var startIdx int
-	if g.cfg.Strategy == "sticky" && g.lastGood != "" {
-		startIdx = 0
-		for i, name := range templates {
-			if name == g.lastGood {
-				startIdx = i
-				break
-			}
-		}
-	} else {
-		startIdx = g.nextIndex % len(templates)
-		g.nextIndex++
-	}
-	g.nextIndexMu.Unlock()
-
-	// 外网源串行轮询：从 startIdx 起绕一圈，第一个有结果的源胜出
+	startIdx := g.pickStart(templates)
 	ordered := make([]string, 0, len(templates))
 	for i := 0; i < len(templates); i++ {
 		ordered = append(ordered, templates[(startIdx+i)%len(templates)])
 	}
-
 	// 串行搜索每个源，第一个有结果的就返回
 	for _, name := range ordered {
 		out, err := g.searchTemplate(ctx, name, query, max, nil)
@@ -135,12 +144,10 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		if len(out.Results) == 0 {
 			continue
 		}
-
 		// 沉淀到自建搜索库（外网源结果），可在设置页关闭
 		if g.lib != nil && g.cfg.CacheFill {
 			_, _ = g.lib.ImportOutcome(out, out.Provider)
 		}
-
 		// sticky 策略：记住最后成功的源
 		g.nextIndexMu.Lock()
 		g.lastGood = name
@@ -149,8 +156,104 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		out.Confidence = score.Rate(out)
 		return out, nil
 	}
-
 	return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
+}
+
+// searchAggregate 聚合策略：并发扇出全部启用源，按 URL 合并去重，上限 max。
+//
+// 与 searchPoll 完全独立的实现。三点必须保证：
+//  1. 并发扇出：N 个源并行查，而不是串行（串行最坏 N×超时，会挂死请求）。
+//  2. 总时限：最多 aggregateDeadline 就返回已到的结果——不能 wg.Wait() 死等，
+//     因为不认 ctx 的 provider 会拖到自己的超时（实测 88s），必须靠 select 兜底。
+//  3. 无数据竞争：结果走带缓冲 channel（容量=源数），goroutine 只往 channel 写，
+//     不共享切片；超时后仍在跑的 goroutine 往 buffer 写，永不阻塞，随 ctx 取消退出。
+//
+// 结果有界（≤max）。跨源 Score 不可比（各源归一化口径不同），所以只按源序合并、不重排。
+const aggregateDeadline = 8 * time.Second
+
+func (g *Gateway) searchAggregate(query, tmpl string, max int) (search.Outcome, error) {
+	templates := g.selectExternalTemplates(tmpl)
+	if len(templates) == 0 {
+		return search.Outcome{}, fmt.Errorf("no enabled provider")
+	}
+	startIdx := g.pickStart(templates)
+
+	ctx, cancel := context.WithTimeout(context.Background(), aggregateDeadline)
+	defer cancel()
+
+	type part struct {
+		idx  int
+		name string
+		out  search.Outcome
+		ok   bool
+	}
+	results := make(chan part, len(templates))
+	for i := range templates {
+		name := templates[(startIdx+i)%len(templates)]
+		go func(idx int, n string) {
+			out, err := g.searchTemplate(ctx, n, query, max, nil)
+			if err != nil {
+				results <- part{idx, n, search.Outcome{}, false} // 超时/失败：不贡献结果
+				return
+			}
+			results <- part{idx, n, out, true}
+		}(i, name)
+	}
+
+	// 收结果：全部收到 或 到 deadline（ctx.Done）就停止，不等慢源
+	parts := make([]part, 0, len(templates))
+	received := 0
+	for received < len(templates) {
+		select {
+		case p := <-results:
+			parts = append(parts, p)
+			received++
+		case <-ctx.Done():
+			received = len(templates) // 到点：用已到的，不再等
+		}
+	}
+	// 按源序（round-robin 起点）恢复确定性
+	sort.Slice(parts, func(a, b int) bool { return parts[a].idx < parts[b].idx })
+
+	// 合并去重：结果有界 ≤ max
+	merged := make([]search.Result, 0, max)
+	seen := make(map[string]struct{}, max)
+	providers := []string{}
+	for _, p := range parts {
+		if !p.ok {
+			continue
+		}
+		providers = append(providers, p.name)
+		for _, r := range p.out.Results {
+			if len(merged) >= max {
+				break
+			}
+			key := r.URL
+			if key == "" {
+				key = r.Title
+			}
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			merged = append(merged, r)
+		}
+		if len(merged) >= max {
+			break
+		}
+	}
+	if len(merged) == 0 {
+		return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
+	}
+	out := search.Outcome{Results: merged, Provider: "aggregate"}
+	if len(providers) == 1 {
+		out.Provider = providers[0]
+	}
+	if g.lib != nil && g.cfg.CacheFill {
+		_, _ = g.lib.ImportOutcome(out, out.Provider)
+	}
+	out.Confidence = score.Rate(out)
+	return out, nil
 }
 
 // WebFetch 按需抓正文：moli 渲染抓 HTML → 提取正文 → 返回。

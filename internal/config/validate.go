@@ -53,9 +53,9 @@ func (c *Config) Validate() ValidationResult {
 		addErr("port 非法: %d（应为 1-65535）", c.Port)
 	}
 	switch c.Strategy {
-	case "sticky", "round-robin", "":
+	case "sticky", "round-robin", "aggregate", "":
 	default:
-		addErr("strategy 非法: %q（应为 sticky / round-robin）", c.Strategy)
+		addErr("strategy 非法: %q（应为 sticky / round-robin / aggregate）", c.Strategy)
 	}
 	if c.Bind == "" {
 		addWarn("bind 为空，将监听所有网卡")

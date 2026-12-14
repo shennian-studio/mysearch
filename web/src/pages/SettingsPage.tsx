@@ -76,6 +76,7 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
             >
               <option value="round-robin">{t('settings.strategyRoundRobin')}</option>
               <option value="sticky">{t('settings.strategySticky')}</option>
+              <option value="aggregate">{t('settings.strategyAggregate')}</option>
             </select>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.strategyDesc}</div>
             <label className="flex cursor-pointer items-start gap-2 text-sm" style={{ color: 'var(--text)' }}>
