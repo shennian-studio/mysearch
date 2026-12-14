@@ -18,7 +18,7 @@ EMBED_DIR   := cmd/mysearch/web/dist
 GO          ?= go
 GOFLAGS     ?=
 
-.PHONY: all build build-web build-go test typecheck backup vuln check-docs e2e verify-deploy verify-deploy-clone vet fmt fmt-check check clean install release example-config docker help
+.PHONY: all build build-web build-go test typecheck backup vuln check-docs e2e verify-deploy verify-deploy-clone vet fmt fmt-check check clean install release example-config docker help frontend-check
 
 all: build
 
@@ -35,6 +35,14 @@ build-go:
 	@rm -rf $(EMBED_DIR)/*
 	@cp -r $(DIST_DIR)/. $(EMBED_DIR)/
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/mysearch
+
+## frontend-check: 检查前端是否已同步到 embed（改了前端却裸 go build 会嵌入旧 UI）
+frontend-check:
+	@./deploy/scripts/check-frontend.sh
+
+## build-local: 本地快捷构建（自动同步前端 + go build，build.sh 的 make 版本）
+build-local:
+	@./build.sh
 
 ## test: 跑单元测试
 test:
