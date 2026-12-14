@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { BarChart3, CheckCircle, AlertCircle, Activity, TrendingUp, HardDrive, Cpu, Server, Info, Layers, Activity as ActivityIcon } from 'lucide-react'
 import { Card, StatCard, Badge } from '../components/Card'
 import api from '../api'
-import type { Overview, Block, ProviderStat, MemInfo, MemSample } from '../types'
+import type { Overview, Block, ProviderStat, MemInfo, MemSample, ProcessInfo } from '../types'
 
 function StatusBlocks({ blocks }: { blocks: Block[] }) {
   const { t } = useTranslation()
@@ -64,14 +64,22 @@ export function MonitorPage() {
   const [blocks, setBlocks] = useState<Block[]>([])
   const [provs, setProvs] = useState<ProviderStat[]>([])
   const [mem, setMem] = useState<{ current: MemInfo; history: MemSample[] } | null>(null)
+  const [procs, setProcs] = useState<ProcessInfo[]>([])
 
   const load = useCallback(async () => {
     try {
-      const [o, b, p, m] = await Promise.all([api.overview(), api.blocks(), api.providers(), api.memory()])
+      const [o, b, p, m, pr] = await Promise.all([
+        api.overview(),
+        api.blocks(),
+        api.providers(),
+        api.memory(),
+        api.memoryProcesses(),
+      ])
       setOv(o)
       setBlocks(b.blocks)
       setProvs(p)
       setMem(m)
+      setProcs(pr.processes)
     } catch {}
   }, [])
 
@@ -123,6 +131,28 @@ export function MonitorPage() {
                   <Badge tone={p.status === 'healthy' ? 'green' : p.status === 'error' ? 'red' : 'amber'}>{p.status}</Badge>
                   <span style={{ color: 'var(--text-sub)' }}>{p.total_requests} req · {p.error_rate.toFixed(1)}%</span>
                 </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+      <Card className="overflow-hidden">
+        <div className="border-b px-5 py-4 text-sm font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
+          <Server className="h-4 w-4 mr-2 inline" />{t('monitor.processes')}
+        </div>
+        {procs.length === 0 ? (
+          <div className="px-5 py-10 text-center text-sm" style={{ color: 'var(--text-dim)' }}>{t('monitor.noData')}</div>
+        ) : (
+          <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+            {procs.map((pr) => (
+              <div key={pr.pid} className="flex items-center gap-3 px-5 py-3 text-sm">
+                <span className="font-mono w-24" style={{ color: 'var(--text)' }}>{pr.name}</span>
+                <span className="font-mono w-12" style={{ color: 'var(--text-dim)' }}>{pr.state}</span>
+                <span className="w-16 text-right font-mono" style={{ color: 'var(--text)' }}>{pr.rss_mb.toFixed(1)} MB</span>
+                <span className="w-20 text-right font-mono text-[10px]" style={{ color: 'var(--text-sub)' }}>{pr.vms_mb.toFixed(0)} / {pr.peak_mb.toFixed(0)} MB</span>
+                <span className="w-12 text-right" style={{ color: 'var(--text-sub)' }}>{pr.uptime_sec}s</span>
+                <span className="ml-auto text-[10px] truncate max-w-[34vw]" style={{ color: 'var(--text-dim)' }} title={pr.cmdline}>{pr.cmdline}</span>
+                {pr.self && <span className="ml-2 text-[10px] bg-emerald-500/10 text-emerald-600 px-1.5 py-0.5 rounded">{t('monitor.self')}</span>}
               </div>
             ))}
           </div>

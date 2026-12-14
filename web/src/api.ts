@@ -13,6 +13,8 @@ type Outcome = {
   via?: string
 }
 
+import type { ProcessInfo } from './types'
+
 const api = {
   search: async (q: string, provider: string, fresh: boolean): Promise<Outcome> => {
     const r = await fetch('/api/search', {
@@ -42,6 +44,8 @@ const api = {
   providers: async (): Promise<any[]> => (await fetch('/api/monitor/providers')).json(),
   memory: async (): Promise<{ current: any; history: any[] }> =>
     (await fetch('/api/monitor/memory')).json(),
+  memoryProcesses: async (): Promise<{ processes: ProcessInfo[] }> =>
+    (await fetch('/api/memory/processes')).json(),
   import: async (items: any[]): Promise<{ imported: number }> => {
     const r = await fetch('/api/memory/import', {
       method: 'POST',

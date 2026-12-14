@@ -77,6 +77,10 @@ func buildArgs(rawURL string, o Opts) []string {
 
 // FetchHTMLOpts 用 moli CLI 按 Opts 抓取 rawURL 渲染后 HTML
 func FetchHTMLOpts(bin, rawURL string, o Opts) (string, error) {
+	// 全局并发上限：防止大并发时 moli 进程内存尖峰（docs/moli调研结论-自用定位.md）
+	acquire()
+	defer release()
+
 	if strings.TrimSpace(bin) == "" {
 		bin = "moli"
 	}

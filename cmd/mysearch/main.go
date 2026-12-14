@@ -75,6 +75,11 @@ func main() {
 		}
 	}()
 
+	// moli 全局并发上限（每次抓取起一次性进程，峰值 ~85MB；信号量防大并发内存尖峰）。
+	// <=0 表示不限制；默认 4。
+	moli.SetMaxConcurrent(cfg.Moli.MaxConcurrent)
+	log.Printf("moli maxConcurrent=%d", moli.MaxConcurrent())
+
 	// 搜索库（自建搜索库，轻量摘要，不存全文；9router 命名风格）
 	libDbPath := filepath.Join(filepath.Dir(dbPath), "search_lib.db")
 	libStore, err := searchlib.New(libDbPath)

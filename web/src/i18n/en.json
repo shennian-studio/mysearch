@@ -249,6 +249,8 @@
     "failed": "Failed",
     "succeeded": "OK",
     "noData": "No request data yet",
+    "processes": "Child process memory",
+    "self": "This process",
     "note": "All real data · no fabrication"
   },
   "import": {
@@ -280,6 +282,10 @@
     "cacheFillDesc": "When enabled, external search results are automatically stored in the search library; results found by the library itself are never re-stored",
     "cooldownMs": "Provider failure cooldown (ms)",
     "cooldownDesc": "Isolation time after repeated failures, escalates with count",
+    "moli": "Moli headless browser concurrency limit",
+    "moliMaxConcurrentDesc": "Moli fetch concurrency; each concurrent peaks ~85MB, released after use, suggest 2~8",
+    "concurrent": "concurrent",
+    "moliMaxConcurrentNote": "0 = unlimited, applies immediately",
     "memoryDbPath": "Memory DB path",
     "memoryConfidenceMin": "Min confidence for cache hit",
     "memoryMaxResults": "Max results per query",

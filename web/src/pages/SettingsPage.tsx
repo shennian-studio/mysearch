@@ -98,6 +98,22 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
               style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
+            <label className="flex cursor-pointer items-start gap-2 text-sm" style={{ color: 'var(--text)' }}>
+              <span className="font-medium">{it.moli}</span>
+              <span className="block text-xs leading-relaxed" style={{ color: 'var(--text-sub)' }}>{it.moliMaxConcurrentDesc}</span>
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min="1"
+                max="32"
+                value={s.moli.maxConcurrent}
+                onChange={(e) => setS({ ...s, moli: { ...s.moli, maxConcurrent: Number(e.target.value) || s.moli.maxConcurrent } })}
+                className="w-24 rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+              <span className="text-[10px]" style={{ color: 'var(--text-sub)' }}>{it.concurrent} · {t('settings.moliMaxConcurrentNote')}</span>
+            </div>
           </div>
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryDbPath}</label>

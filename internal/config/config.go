@@ -92,10 +92,11 @@ type MihomoSyncConfig struct {
 
 // MoliConfig 无头浏览器（Moli）配置。
 type MoliConfig struct {
-	Mode   string `json:"mode"`             // cli（默认，一次性 moli fetch）| cdp（常驻 serve）
-	Bin    string `json:"bin,omitempty"`    // cli: moli 可执行文件路径，默认 "moli"（走 PATH）
-	URL    string `json:"url,omitempty"`    // cdp: CDP 地址，如 http://127.0.0.1:9222
-	WaitMs int    `json:"waitMs,omitempty"` // 页面加载等待毫秒
+	Mode          string `json:"mode"`                    // cli（默认，一次性 moli fetch）| cdp（常驻 serve）
+	Bin           string `json:"bin,omitempty"`           // cli: moli 可执行文件路径，默认 "moli"（走 PATH）
+	URL           string `json:"url,omitempty"`           // cdp: CDP 地址，如 http://127.0.0.1:9222
+	WaitMs        int    `json:"waitMs,omitempty"`        // 页面加载等待毫秒
+	MaxConcurrent int    `json:"maxConcurrent,omitempty"` // 全局并发抓取上限（0=默认4；负值=不限制）
 }
 
 // Config 顶层配置
@@ -198,6 +199,9 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Moli.WaitMs == 0 {
 		cfg.Moli.WaitMs = 15000
+	}
+	if cfg.Moli.MaxConcurrent == 0 {
+		cfg.Moli.MaxConcurrent = 4 // 默认并发上限；负值 = 不限制
 	}
 	if cfg.Memory.ConfidenceMin == 0 {
 		cfg.Memory.ConfidenceMin = 80

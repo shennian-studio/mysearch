@@ -82,12 +82,31 @@ export type Settings = {
   strategy: string
   cooldownMs: number
   cacheFill: boolean
+  moli: {
+    mode: string
+    bin: string
+    waitMs: number
+    maxConcurrent: number
+  }
   memory: {
     dbPath: string
     confidenceMin: number
     maxResults: number
     scoreThreshold: number
   }
+}
+
+export type ProcessInfo = {
+  pid: number
+  ppid: number
+  name: string
+  cmdline: string
+  state: string
+  rss_mb: number
+  vms_mb: number
+  peak_mb: number
+  uptime_sec: number
+  self: boolean
 }
 
 export type Tab =

@@ -16,6 +16,7 @@ import (
 	"mysearch/internal/config"
 	"mysearch/internal/logx"
 	msmcp "mysearch/internal/mcp"
+	"mysearch/internal/moli"
 )
 
 // Server HTTP 服务器
@@ -60,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/monitor/blocks", s.handleBlocks)
 	mux.HandleFunc("/api/monitor/providers", s.handleProviderStats)
 	mux.HandleFunc("/api/monitor/memory", s.handleMemory)
+	mux.HandleFunc("/api/memory/processes", s.handleMemoryProcesses)
 	mux.HandleFunc("/api/templates", s.handleTemplates)
 	mux.HandleFunc("/api/proxy/", s.handleProxy)
 	mux.HandleFunc("/api/logs", s.handleLogs)
@@ -259,6 +261,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			"strategy":   c.Strategy,
 			"cooldownMs": c.CooldownMs,
 			"cacheFill":  c.CacheFill,
+			"moli": map[string]any{
+				"mode":          c.Moli.Mode,
+				"bin":           c.Moli.Bin,
+				"waitMs":        c.Moli.WaitMs,
+				"maxConcurrent": c.Moli.MaxConcurrent,
+			},
 			"memory": map[string]any{
 				"dbPath":         c.Memory.DBPath,
 				"confidenceMin":  c.Memory.ConfidenceMin,
@@ -275,7 +283,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			Strategy   string `json:"strategy"`
 			CooldownMs int    `json:"cooldownMs"`
 			CacheFill  bool   `json:"cacheFill"`
-			Memory     struct {
+			Moli       struct {
+				MaxConcurrent int `json:"maxConcurrent"`
+			} `json:"moli"`
+			Memory struct {
 				DBPath         string `json:"dbPath"`
 				ConfidenceMin  int    `json:"confidenceMin"`
 				MaxResults     int    `json:"maxResults"`
@@ -293,6 +304,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		c.Strategy = req.Strategy
 		c.CooldownMs = req.CooldownMs
 		c.CacheFill = req.CacheFill
+		c.Moli.MaxConcurrent = req.Moli.MaxConcurrent
+		// 运行时立即生效
+		moli.SetMaxConcurrent(c.Moli.MaxConcurrent)
 		c.Memory.DBPath = req.Memory.DBPath
 		c.Memory.ConfidenceMin = req.Memory.ConfidenceMin
 		c.Memory.MaxResults = req.Memory.MaxResults
@@ -326,6 +340,10 @@ func (s *Server) handleProviderStats(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) handleMemory(w http.ResponseWriter, r *http.Request) {
 	jsonResp(w, 200, map[string]any{"current": s.gw.MonitorMemory(), "history": s.gw.MonitorMemHistory()})
+}
+
+func (s *Server) handleMemoryProcesses(w http.ResponseWriter, r *http.Request) {
+	jsonResp(w, 200, map[string]any{"processes": Processes()})
 }
 
 // handleLogs 日志页：GET 读日志（?file=search|system&lines=N），POST 管理（clear / level / setLevel）
