@@ -53,6 +53,14 @@ type Opts struct {
 // buildArgs 构造 moli fetch 的命令行参数（抽出便于测试）
 func buildArgs(rawURL string, o Opts) []string {
 	args := []string{"fetch", "--dump", "html"}
+	args = append(args, buildCommonArgs(o)...)
+	args = append(args, rawURL)
+	return args
+}
+
+// buildCommonArgs 构造 dump 格式无关的公共参数（代理/证书/等待条件/请求头）。
+func buildCommonArgs(o Opts) []string {
+	var args []string
 	if o.Proxy != "" {
 		args = append(args, "--http-proxy", o.Proxy)
 	}
@@ -71,7 +79,6 @@ func buildArgs(rawURL string, o Opts) []string {
 	} else {
 		args = append(args, "--wait", "domcontentloaded")
 	}
-	args = append(args, rawURL)
 	return args
 }
 
