@@ -23,6 +23,8 @@ var (
 	hrefRe     = regexp.MustCompile(`(?s)<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
 	snipRe     = regexp.MustCompile(`(?s)<p[^>]*>(.*?)</p>`)
 	base64Re   = regexp.MustCompile(`u=a1([A-Za-z0-9_-]+)`)
+	dateRe     = regexp.MustCompile(`(?s)<span[^>]*class="[^"]*rtime[^"]*"[^>]*>([^<]{0,40})</span>`)
+	yearRe     = regexp.MustCompile(`\d{4}`)
 )
 
 func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome, error) {
@@ -66,7 +68,14 @@ func parseBing(html string, max int) search.Outcome {
 		if sm := snipRe.FindStringSubmatch(li); len(sm) >= 2 {
 			s = search.StripTags(sm[1])
 		}
-		out = append(out, search.MakeResult(t, u, s, "bing", len(out)))
+		res := search.MakeResult(t, u, s, "bing", len(out))
+		if dm := dateRe.FindStringSubmatch(li); len(dm) >= 2 {
+			dateStr := strings.TrimSpace(search.StripTags(dm[1]))
+			if dateStr != "" && yearRe.MatchString(dateStr) {
+				res.PublishedAt = &dateStr
+			}
+		}
+		out = append(out, res)
 		if len(out) >= max {
 			break
 		}
