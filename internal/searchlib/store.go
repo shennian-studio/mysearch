@@ -88,7 +88,7 @@ func pathDir(p string) string {
 func (s *Store) initSQLite() error {
 	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS search_lib (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		content_hash TEXT NOT NULL UNIQUE,
+		content_hash TEXT NOT NULL,
 		title TEXT NOT NULL,
 		url TEXT,
 		display_url TEXT,
@@ -126,7 +126,7 @@ func (s *Store) Close() error {
 }
 
 // importItem 内部导入：不加锁，由调用方负责锁。
-// 原生 UPSERT 一次写到位：content_hash 冲突则更新字段，但保留 hit_count / last_hit_at / created_at。
+// 纯插入，不做去重；同一内容可多次入库，后续若需去重可由后台任务单独处理。
 func (s *Store) importItem(it Item) error {
 	now := NowMilli()
 	if it.CreatedAt == 0 {
@@ -139,22 +139,13 @@ func (s *Store) importItem(it Item) error {
 		 published_at, favicon_url, meta_author, meta_language, meta_source_type,
 		 meta_image_url, cite_provider, cite_retrieved_at, cite_rank,
 		 provider_raw, hit_count, last_hit_at, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?)
-		ON CONFLICT(content_hash) DO UPDATE SET
-		 title=excluded.title, url=excluded.url, display_url=excluded.display_url,
-		 snippet=excluded.snippet, position=excluded.position, score=excluded.score,
-		 published_at=excluded.published_at, favicon_url=excluded.favicon_url,
-		 meta_author=excluded.meta_author, meta_language=excluded.meta_language,
-		 meta_source_type=excluded.meta_source_type, meta_image_url=excluded.meta_image_url,
-		 cite_provider=excluded.cite_provider, cite_retrieved_at=excluded.cite_retrieved_at,
-		 cite_rank=excluded.cite_rank, provider_raw=excluded.provider_raw,
-		 updated_at=excluded.updated_at`,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?)`,
 		it.ContentHash, it.Title, it.URL, it.DisplayURL, it.Snippet, it.Position,
 		it.Score, it.PublishedAt, it.FaviconURL, it.MetaAuthor, it.MetaLanguage,
 		it.MetaSourceType, it.MetaImageURL, it.CiteProvider, it.CiteRetrievedAt,
 		it.CiteRank, it.ProviderRaw, it.CreatedAt, it.UpdatedAt)
 	if err != nil {
-		return fmt.Errorf("upsert search_lib: %w", err)
+		return fmt.Errorf("insert search_lib: %w", err)
 	}
 	// 同步到 bleve 倒排索引（title/snippet，cjk 分词）；失败不阻断导入
 	if s.index != nil {
@@ -169,7 +160,7 @@ func (s *Store) importItem(it Item) error {
 	return nil
 }
 
-// Import 导入或更新一条条目。按 content_hash 去重，已存在则更新字段。
+// Import 导入一批条目，纯插入不去重，返回成功导入条数。
 func (s *Store) Import(it Item) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -345,6 +336,28 @@ func (s *Store) GetByHash(hash string) (*Item, error) {
 		meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
 		cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
 		FROM search_lib WHERE content_hash=?`, hash).Scan(
+		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.DisplayURL, &it.Snippet,
+		&it.Position, &it.Score, &it.PublishedAt, &it.FaviconURL,
+		&it.MetaAuthor, &it.MetaLanguage, &it.MetaSourceType, &it.MetaImageURL,
+		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank, &it.ProviderRaw,
+		&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &it, nil
+}
+
+// GetByID 按 ID 查询单条。
+func (s *Store) GetByID(id int64) (*Item, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var it Item
+	err := s.db.QueryRow(`SELECT id, content_hash, title, url, display_url, snippet,
+		position, score, published_at, favicon_url, meta_author, meta_language,
+		meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
+		cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
+		FROM search_lib WHERE id=?`, id).Scan(
 		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.DisplayURL, &it.Snippet,
 		&it.Position, &it.Score, &it.PublishedAt, &it.FaviconURL,
 		&it.MetaAuthor, &it.MetaLanguage, &it.MetaSourceType, &it.MetaImageURL,

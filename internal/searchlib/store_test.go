@@ -43,7 +43,7 @@ func TestStoreImportAndSearch(t *testing.T) {
 		t.Fatalf("import: %v", err)
 	}
 
-	// 重复导入同一 content_hash，应更新不报错
+	// 重复导入同一 content_hash，不去重，应插入新行
 	it2 := it
 	it2.Score = 0.8
 	it2.Snippet = "更新后的摘要"
@@ -51,41 +51,38 @@ func TestStoreImportAndSearch(t *testing.T) {
 		t.Fatalf("import dup: %v", err)
 	}
 
-	// 检索
+	// 检索：不去重，应返回 2 条
 	results, err := store.Search("测试", 5)
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
-	if len(results) != 1 {
-		t.Fatalf("want 1 result, got %d", len(results))
+	if len(results) != 2 {
+		t.Fatalf("want 2 results, got %d", len(results))
 	}
 	if results[0].Title != "测试标题" {
 		t.Fatalf("title mismatch: %s", results[0].Title)
 	}
-	if results[0].Score != 0.8 {
-		t.Fatalf("score mismatch: %f", results[0].Score)
-	}
 
-	// 按 hash 精确查找
+	// 按 hash 精确查找：不去重后可能返回多行中的任意一条
 	got, err := store.GetByHash(it.ContentHash)
 	if err != nil {
 		t.Fatalf("get by hash: %v", err)
 	}
-	if got.Snippet != "更新后的摘要" {
-		t.Fatalf("snippet not updated: %s", got.Snippet)
+	if got.Title != "测试标题" {
+		t.Fatalf("title mismatch: %s", got.Title)
 	}
 
-	// 命中记录
+	// 命中记录：按 ID 定位
 	if err := store.RecordHit(results[0].ID); err != nil {
 		t.Fatalf("record hit: %v", err)
 	}
 
-	// 统计
+	// 统计：不去重，两条记录
 	n, err := store.Stats()
 	if err != nil {
 		t.Fatalf("stats: %v", err)
 	}
-	if n != 1 {
+	if n != 2 {
 		t.Fatalf("stats count: %d", n)
 	}
 
@@ -198,14 +195,17 @@ func TestRecordHitsBatch(t *testing.T) {
 		t.Fatalf("record hits batch: %v", err)
 	}
 
-	got, err := store.GetByHash(items[0].ContentHash)
-	if err != nil {
-		t.Fatalf("get: %v", err)
-	}
-	if got.HitCount != 1 {
-		t.Fatalf("hit_count want 1, got %d", got.HitCount)
-	}
-	if got.LastHitAt == 0 {
-		t.Fatalf("last_hit_at not set")
+	// 按 ID 查询验证命中计数（不去重后同一 hash 可能多行，按 ID 定位）
+	if len(ids) > 0 {
+		got, err := store.GetByID(ids[0])
+		if err != nil {
+			t.Fatalf("get by id: %v", err)
+		}
+		if got.HitCount != 1 {
+			t.Fatalf("hit_count want 1, got %d", got.HitCount)
+		}
+		if got.LastHitAt == 0 {
+			t.Fatalf("last_hit_at not set")
+		}
 	}
 }
