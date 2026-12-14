@@ -4,7 +4,9 @@ package searchlib
 import (
 	"database/sql"
 	"fmt"
+	"math"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 
@@ -213,12 +215,49 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 			for _, h := range res.Hits {
 				ids = append(ids, h.ID)
 			}
-			return s.fetchByHashes(ids, limit)
+			items, err := s.fetchByHashes(ids, limit)
+			if err != nil {
+				return nil, err
+			}
+			return rankItems(items), nil
 		}
 	}
 
 	// 2) 回退：SQLite LIKE
-	return s.searchLike(query, limit)
+	items, err := s.searchLike(query, limit)
+	if err != nil {
+		return nil, err
+	}
+	return rankItems(items), nil
+}
+
+// rankItems 按“基础相关性分 + 时间衰减后的命中权重”降序排列。
+// hit_count 越高、最近越被命中，分越高；30 天未命中则衰减至 ~37%。
+// 避免旧条目的高 hit_count 长期压过新鲜条目。
+func rankItems(items []Item) []Item {
+	now := NowMilli()
+	const tauDays = 30.0
+	sort.Slice(items, func(i, j int) bool {
+		si := items[i].Score + decayScore(items[i], now, tauDays)
+		sj := items[j].Score + decayScore(items[j], now, tauDays)
+		if si != sj {
+			return si > sj
+		}
+		return items[i].LastHitAt > items[j].LastHitAt
+	})
+	return items
+}
+
+// decayScore 返回基于 hit_count 与距上次命中时间的衰减分。
+func decayScore(it Item, now int64, tauDays float64) float64 {
+	if it.LastHitAt <= 0 {
+		return 0
+	}
+	days := float64(now-it.LastHitAt) / (24.0 * 3600.0 * 1000.0)
+	if days < 0 {
+		days = 0
+	}
+	return math.Exp(-days/tauDays) * float64(it.HitCount) * 0.1
 }
 
 // fetchByHashes 按 content_hash 列表取回完整记录，保持 bleve 命中顺序。
