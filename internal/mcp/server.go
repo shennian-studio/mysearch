@@ -9,12 +9,14 @@ import (
 	"strings"
 
 	"mysearch/internal/search"
+	"mysearch/internal/webfetch"
 )
 
 // Searcher 网关搜索接口（避免 mcp → server 循环依赖）
 type Searcher interface {
 	Search(query, tmpl string, max int, fresh bool) (search.Outcome, error)
 	KnowledgeSearch(query string) (map[string]any, error)
+	WebFetch(rawURL string, waitMs int) (webfetch.Result, error)
 }
 
 // Tool MCP 工具
@@ -157,6 +159,24 @@ func buildTools(gw Searcher, templates []string) []Tool {
 		call: func(args map[string]any) (any, error) {
 			query, _ := args["query"].(string)
 			return gw.KnowledgeSearch(query)
+		},
+	})
+	// 按需抓正文工具：moli 渲染抓取 + 提取，**只返回不存储**
+	tools = append(tools, Tool{
+		Name:        "webfetch",
+		Description: "抓取指定 URL 的正文（moli 真浏览器渲染 + 提取主文本）。只返回，不存储、不入库。",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"url":     map[string]any{"type": "string", "description": "要抓取的页面 URL"},
+				"wait_ms": map[string]any{"type": "number", "description": "页面加载等待毫秒，0=用配置默认"},
+			},
+			"required": []string{"url"},
+		},
+		call: func(args map[string]any) (any, error) {
+			url, _ := args["url"].(string)
+			waitMs := toInt(args["wait_ms"], 0)
+			return gw.WebFetch(url, waitMs)
 		},
 	})
 	return tools

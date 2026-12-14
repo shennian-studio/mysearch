@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"mysearch/internal/search"
+	"mysearch/internal/webfetch"
 )
 
 type fakeSearcher struct {
@@ -31,6 +32,10 @@ func (f *fakeSearcher) Search(query, tmpl string, max int, fresh bool) (search.O
 func (f *fakeSearcher) KnowledgeSearch(query string) (map[string]any, error) {
 	f.lastQuery = query
 	return f.knowledge, nil
+}
+
+func (f *fakeSearcher) WebFetch(rawURL string, waitMs int) (webfetch.Result, error) {
+	return webfetch.Result{URL: rawURL, Title: "T", Text: "body", TextLen: 4}, nil
 }
 
 func rpc(t *testing.T, h http.HandlerFunc, body string) map[string]any {

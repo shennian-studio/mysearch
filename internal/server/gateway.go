@@ -13,11 +13,13 @@ import (
 
 	"mysearch/internal/config"
 	"mysearch/internal/memory"
+	"mysearch/internal/moli"
 	"mysearch/internal/monitor"
 	"mysearch/internal/provider"
 	"mysearch/internal/score"
 	"mysearch/internal/search"
 	"mysearch/internal/searchlib"
+	"mysearch/internal/webfetch"
 )
 
 // Gateway 搜索网关
@@ -154,6 +156,17 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 	}
 
 	return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
+}
+
+// WebFetch 按需抓正文：moli 渲染抓 HTML → 提取正文 → 返回。
+// **不持久化**：正文不入库、不进搜索库，调用方即用即弃。
+func (g *Gateway) WebFetch(rawURL string, waitMs int) (webfetch.Result, error) {
+	bin := g.cfg.Moli.Bin
+	if waitMs <= 0 {
+		waitMs = g.cfg.Moli.WaitMs
+	}
+	o := moli.Opts{Wait: time.Duration(waitMs) * time.Millisecond}
+	return webfetch.Extract(bin, rawURL, o)
 }
 
 func (g *Gateway) selectTemplates(tmpl string) []string {

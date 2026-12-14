@@ -14,6 +14,7 @@ Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜�
 - **多 provider 注册表**：供应商 = 模板（能力定义）+ 实例（凭证/出口），沿用 myrelay 设计
 - **代理池**：命名代理池，实例引用；round-robin + 冷却熔断（复用 mycast httptool 思路）
 - **Moli 真浏览器专区**：9 个浏览器类源（百度/Bing/SearXNG/360/搜狗/头条/神马/夸克/Marginalia），CLI 一次性进程跑完即退；前端按 `kind=moli` 单开专区
+- **按需抓正文（webfetch）**：`moli` 真浏览器渲染 + 提取主文本，**只返回不存储**；正文不进搜索库、不写盘
 - **SearXNG 聚合表**：默认从 searx.space 官方注册表拉实例（当前 63 个），**逐站标注推荐访问方式**（`ech+moli` / `mihomo` / `direct`）并自动选出口；支持单站真探测试
 - **ECH 出口节点**：配套独立项目 [echproxy](https://github.com/chentianxiong123/echproxy)，DoH 解析真实 IP + ECH 加密 SNI + uTLS 浏览器指纹，绕 DNS 污染与 SNI 阻断
 - **SearXNG 作为上游**：不 fork、不继承 AGPL 代码，仅调用其公开接口/页面
@@ -77,6 +78,7 @@ make check       # fmt-check + vet + test
 | 端点 | 方法 | 说明 |
 |---|---|---|
 | `POST /api/search` | POST | `{query, provider?, max_results?, fresh?}` → `Outcome` |
+| `POST /api/webfetch` | POST | `{url, wait_ms?}` → `{title, text, html_len, text_len}`（只抓不存） |
 | `GET /api/knowledge?q=...` | GET | 只查本地知识库（倒排检索） |
 | `GET /api/status` | GET | 网关健康/模板/实例数 |
 | `GET /api/config` | GET | 运行时配置快照 |
@@ -95,6 +97,7 @@ make check       # fmt-check + vet + test
 - `search_all` — 通用搜索（搜索库先行 → 所有启用 provider）
 - `search_<provider>` — 指定供应商搜索（11 个：`bing`/`duckduckgo`/`searxng`/`firecrawl`/`tavily`/`exa`/`parallel`/`brave`/`serper`/`diffbot`/`google-pse`）
 - `knowledge_search` — 本地知识库检索（不访问上游）
+- `webfetch` — 抓取指定 URL 正文（moli 渲染 + 提取，**只返回不存储**）
 
 MCP 客户端配置：
 ```json

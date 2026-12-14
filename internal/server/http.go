@@ -50,6 +50,7 @@ func (s *Server) Handler() http.Handler {
 	// API
 	mux.HandleFunc("/api/config", s.handleConfig)
 	mux.HandleFunc("/api/search", s.handleSearch)
+	mux.HandleFunc("/api/webfetch", s.handleWebFetch)
 	mux.HandleFunc("/api/knowledge", s.handleKnowledge)
 	mux.HandleFunc("/api/memory/recent", s.handleRecent)
 	mux.HandleFunc("/api/memory/import", s.handleMemoryImport)
@@ -171,6 +172,36 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Search(req.Query, out.Provider, 200, ms, "")
 	jsonResp(w, 200, out)
+}
+
+// handleWebFetch 按需抓正文：moli 渲染 + 提取主文本。**只返回不存储**，正文不进搜索库。
+func (s *Server) handleWebFetch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	var req struct {
+		URL    string `json:"url"`
+		WaitMs int    `json:"wait_ms"`
+	}
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		jsonResp(w, 400, map[string]any{"error": "invalid json"})
+		return
+	}
+	if strings.TrimSpace(req.URL) == "" {
+		jsonResp(w, 400, map[string]any{"error": "url required"})
+		return
+	}
+	start := time.Now()
+	res, err := s.gw.WebFetch(req.URL, req.WaitMs)
+	ms := time.Since(start).Milliseconds()
+	if err != nil {
+		s.log.System(logx.Warn, "webfetch failed", map[string]any{"url": req.URL, "err": err.Error()})
+		jsonResp(w, 200, map[string]any{"error": err.Error(), "url": req.URL})
+		return
+	}
+	s.log.System(logx.Info, "webfetch ok", map[string]any{"url": req.URL, "chars": res.TextLen, "ms": ms})
+	jsonResp(w, 200, res)
 }
 
 func (s *Server) handleKnowledge(w http.ResponseWriter, r *http.Request) {
