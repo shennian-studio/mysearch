@@ -77,6 +77,19 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               <option value="round-robin">{t('settings.strategyRoundRobin')}</option>
               <option value="sticky">{t('settings.strategySticky')}</option>
             </select>
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.strategyDesc}</div>
+            <label className="flex cursor-pointer items-start gap-2 text-sm" style={{ color: 'var(--text)' }}>
+              <input
+                type="checkbox"
+                checked={!!s.cacheFill}
+                onChange={(e) => setS({ ...s, cacheFill: e.target.checked })}
+                className="mt-0.5 h-4 w-4 rounded accent-emerald-500"
+              />
+              <span>
+                <span className="font-medium">{it.cacheFill}</span>
+                <span className="block text-xs leading-relaxed" style={{ color: 'var(--text-sub)' }}>{it.cacheFillDesc}</span>
+              </span>
+            </label>
             <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.cooldownMs}</label>
             <input
               type="number"

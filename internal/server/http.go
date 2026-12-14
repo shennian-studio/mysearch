@@ -227,6 +227,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			"default":    c.Default,
 			"strategy":   c.Strategy,
 			"cooldownMs": c.CooldownMs,
+			"cacheFill":  c.CacheFill,
 			"memory": map[string]any{
 				"dbPath":         c.Memory.DBPath,
 				"confidenceMin":  c.Memory.ConfidenceMin,
@@ -242,6 +243,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			Default    string `json:"default"`
 			Strategy   string `json:"strategy"`
 			CooldownMs int    `json:"cooldownMs"`
+			CacheFill  bool   `json:"cacheFill"`
 			Memory     struct {
 				DBPath         string `json:"dbPath"`
 				ConfidenceMin  int    `json:"confidenceMin"`
@@ -259,6 +261,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		c.Default = req.Default
 		c.Strategy = req.Strategy
 		c.CooldownMs = req.CooldownMs
+		c.CacheFill = req.CacheFill
 		c.Memory.DBPath = req.Memory.DBPath
 		c.Memory.ConfidenceMin = req.Memory.ConfidenceMin
 		c.Memory.MaxResults = req.Memory.MaxResults

@@ -30,6 +30,7 @@ type Gateway struct {
 	health      map[string]*healthEntry
 	nextIndex   int
 	nextIndexMu sync.Mutex
+	lastGood    string // sticky 策略：记住上次成功的源，优先从该源开始
 }
 
 type healthEntry struct {
@@ -61,11 +62,10 @@ func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor, l
 	}
 }
 
-// Search 核心搜索：轮询批量搜所有启用源（包括自建搜索库），合并去重后返回。
-// 任何外网搜过的都入库；搜索库自己查询的不再入库（避免自循环）。
-// Search 核心搜索：轮询所有启用源（包括自建搜索库），按顺序挨个搜，
-// 第一个有结果的就返回，不并行。
-// 任何外网搜过的都入库；搜索库自己查询的不再入库（避免自循环）。
+// Search 核心搜索：
+//  1) 自建搜索库作为第一层缓存（fresh=true 时跳过），命中直接返回；
+//  2) 外网源串行轮询（round-robin / sticky），第一个非空结果返回；
+//  3) 外网结果按 CacheFill 策略沉淀进搜索库，搜索库自己查询的结果绝不入库（无自循环）。
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	ctx := context.Background()
 	if max <= 0 {
@@ -77,17 +77,42 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		return search.Outcome{}, fmt.Errorf("no enabled provider")
 	}
 
-	// 把自建搜索库作为一个源参与轮询
-	allTemplates := make([]string, 0, len(templates)+1)
-	allTemplates = append(allTemplates, templates...)
-	if g.lib != nil {
-		allTemplates = append(allTemplates, "searchlib")
+	// 搜索库是第一层缓存（fresh=true 时跳过，直接打外网）：命中就返回，避免重复付出外部请求
+	if !fresh && g.lib != nil {
+		items, err := g.lib.Search(query, max)
+		if err == nil && len(items) > 0 {
+			results := make([]search.Result, 0, len(items))
+			for _, it := range items {
+				results = append(results, it.ToResult(0))
+			}
+			return search.Outcome{
+				Results:    results,
+				Provider:   "searchlib",
+				FromLib:    true,
+				Confidence: 100,
+			}, nil
+		}
 	}
 
-	// 轮询：从 nextIndex 开始，循环遍历所有源
+	// 外网源串行轮询（round-robin / sticky）
+	allTemplates := make([]string, 0, len(templates))
+	allTemplates = append(allTemplates, templates...)
+
+	// 选路：round-robin = 每次从 nextIndex 开始轮转；sticky = 记住上次成功的源，优先从它开始
 	g.nextIndexMu.Lock()
-	startIdx := g.nextIndex % len(allTemplates)
-	g.nextIndex++
+	var startIdx int
+	if g.cfg.Strategy == "sticky" && g.lastGood != "" {
+		startIdx = 0
+		for i, name := range allTemplates {
+			if name == g.lastGood {
+				startIdx = i
+				break
+			}
+		}
+	} else {
+		startIdx = g.nextIndex % len(allTemplates)
+		g.nextIndex++
+	}
 	g.nextIndexMu.Unlock()
 
 	ordered := make([]string, 0, len(allTemplates))
@@ -97,25 +122,7 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 
 	// 串行搜索每个源，第一个有结果的就返回
 	for _, name := range ordered {
-		var out search.Outcome
-		var err error
-		if name == "searchlib" && g.lib != nil {
-			items, err := g.lib.Search(query, max)
-			if err == nil && len(items) > 0 {
-				results := make([]search.Result, 0, len(items))
-				for _, it := range items {
-					results = append(results, it.ToResult(0))
-				}
-				out = search.Outcome{
-					Results:   results,
-					Provider:  "searchlib",
-					FromLib:   true,
-					Confidence: 100,
-				}
-			}
-		} else {
-			out, err = g.searchTemplate(ctx, name, query, max, nil)
-		}
+		out, err := g.searchTemplate(ctx, name, query, max, nil)
 		if err != nil {
 			continue
 		}
@@ -123,18 +130,23 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 			continue
 		}
 
-		// 外网搜过的都入库；搜索库自己查询的不再入库（避免自循环）
-		if g.store != nil && name != "searchlib" {
+		// 外网搜过的都入库到 memory 层
+		if g.store != nil {
 			key := memory.SemanticKey(query, map[string]string{"t": tmpl})
 			understanding, _ := json.Marshal(out)
 			raw, _ := json.Marshal(out.Raw)
 			conf := score.Rate(out)
 			_ = g.store.Save(key, query, out.Provider, string(understanding), string(raw), conf)
 		}
-		// 沉淀到自建搜索库（外网源结果）
-		if g.lib != nil && name != "searchlib" {
+		// 沉淀到自建搜索库（外网源结果），可在设置页关闭
+		if g.lib != nil && g.cfg.CacheFill {
 			_, _ = g.lib.ImportOutcome(out, out.Provider)
 		}
+
+		// sticky 策略：记住最后成功的源
+		g.nextIndexMu.Lock()
+		g.lastGood = name
+		g.nextIndexMu.Unlock()
 
 		out.Confidence = score.Rate(out)
 		return out, nil

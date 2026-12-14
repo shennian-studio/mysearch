@@ -8,13 +8,17 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/blevesearch/bleve/v2"
+	_ "github.com/blevesearch/bleve/v2/analysis/lang/cjk"
 	_ "modernc.org/sqlite"
 )
 
-// Store 搜索库存储：SQLite 存元数据 + LIKE 倒排检索。
+// Store 搜索库存储：SQLite 存元数据 + bleve（ckj 分词器）做中文全文检索。
+// bleve 不可用时自动退回 SQLite LIKE。
 type Store struct {
-	db   *sql.DB
-	mu   sync.Mutex
+	db    *sql.DB
+	index bleve.Index
+	mu    sync.Mutex
 }
 
 // New 打开/创建搜索库数据库。
@@ -32,7 +36,39 @@ func New(dbPath string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := s.initBleve(dbPath + ".bleve"); err != nil {
+		// bleve 初始化失败不阻断：退回 SQLite LIKE 检索
+		fmt.Printf("searchlib: bleve init failed, fallback to LIKE: %v\n", err)
+	}
 	return s, nil
+}
+
+func (s *Store) initBleve(indexPath string) error {
+	mapping := bleve.NewIndexMapping()
+	docMapping := bleve.NewDocumentStaticMapping()
+
+	titleMapping := bleve.NewTextFieldMapping()
+	titleMapping.Analyzer = "cjk" // 中文/中日韩统一 CJK 分词器
+	titleMapping.Store = true
+	docMapping.AddFieldMappingsAt("title", titleMapping)
+
+	snippetMapping := bleve.NewTextFieldMapping()
+	snippetMapping.Analyzer = "cjk"
+	snippetMapping.Store = true
+	docMapping.AddFieldMappingsAt("snippet", snippetMapping)
+
+	mapping.AddDocumentMapping("search_lib", docMapping)
+
+	index, err := bleve.New(indexPath, mapping)
+	if err != nil {
+		// 索引已存在则直接打开
+		index, err = bleve.Open(indexPath)
+		if err != nil {
+			return fmt.Errorf("open bleve index: %w", err)
+		}
+	}
+	s.index = index
+	return nil
 }
 
 func pathDir(p string) string {
@@ -75,8 +111,11 @@ func (s *Store) initSQLite() error {
 	return err
 }
 
-// Close 关闭数据库。
+// Close 关闭数据库和 bleve 索引。
 func (s *Store) Close() error {
+	if s.index != nil {
+		_ = s.index.Close()
+	}
 	return s.db.Close()
 }
 
@@ -116,6 +155,14 @@ func (s *Store) importItem(it Item) error {
 			return fmt.Errorf("update search_lib: %w", err)
 		}
 	}
+	// 同步到 bleve 倒排索引（title/snippet，cjk 分词）
+	if s.index != nil {
+		_ = s.index.Index(it.ContentHash, map[string]interface{}{
+			"title":   it.Title,
+			"snippet": it.Snippet,
+			"url":     it.URL,
+		})
+	}
 	return nil
 }
 
@@ -142,6 +189,7 @@ func (s *Store) BatchImport(items []Item) (int, error) {
 }
 
 // Search 检索搜索库，按 score DESC, hit_count DESC 排序。
+// 优先用 bleve（cjk 分词器，中文友好）；bleve 不可用或查询失败时退回 SQLite LIKE。
 func (s *Store) Search(query string, limit int) ([]Item, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -150,35 +198,78 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 		limit = 10
 	}
 
+	// 1) bleve 检索（中文分词）
+	if s.index != nil {
+		bleveQuery := bleve.NewMatchQuery(query)
+		bleveQuery.SetField("title")
+		snippetQuery := bleve.NewMatchQuery(query)
+		snippetQuery.SetField("snippet")
+		boolQuery := bleve.NewDisjunctionQuery(bleveQuery, snippetQuery)
+		req := bleve.NewSearchRequestOptions(boolQuery, limit, 0, false)
+		res, err := s.index.Search(req)
+		if err == nil && res != nil && len(res.Hits) > 0 {
+			ids := make([]string, 0, len(res.Hits))
+			for _, h := range res.Hits {
+				ids = append(ids, h.ID)
+			}
+			return s.fetchByHashes(ids, limit)
+		}
+	}
+
+	// 2) 回退：SQLite LIKE
+	return s.searchLike(query, limit)
+}
+
+// fetchByHashes 按 content_hash 列表取回完整记录，保持 bleve 命中顺序。
+func (s *Store) fetchByHashes(hashes []string, limit int) ([]Item, error) {
+	if len(hashes) > limit {
+		hashes = hashes[:limit]
+	}
+	out := make([]Item, 0, len(hashes))
+	for _, h := range hashes {
+		var it Item
+		err := s.db.QueryRow(`SELECT id, content_hash, title, url, display_url, snippet,
+			position, score, published_at, favicon_url, meta_author, meta_language,
+			meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
+			cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
+			FROM search_lib WHERE content_hash=?`, h).Scan(
+			&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.DisplayURL, &it.Snippet,
+			&it.Position, &it.Score, &it.PublishedAt, &it.FaviconURL,
+			&it.MetaAuthor, &it.MetaLanguage, &it.MetaSourceType, &it.MetaImageURL,
+			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank, &it.ProviderRaw,
+			&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt)
+		if err == nil {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+// searchLike 回退路径：LIKE 查询（中文按 token 拆分 OR 匹配）。
+func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 	tokens := normalizeQuery(query)
 	var rows *sql.Rows
 	var err error
 
 	if len(tokens) == 0 {
-		// 空查询，返回最近导入的
 		rows, err = s.db.Query(`SELECT id, content_hash, title, url, display_url, snippet,
 			position, score, published_at, favicon_url, meta_author, meta_language,
 			meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
 			cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
 			FROM search_lib ORDER BY created_at DESC LIMIT ?`, limit)
 	} else {
-		// LIKE 查询：对每个 token 分别构建条件，用 OR 连接，提升中文命中率
-		titleConds := make([]string, 0, len(tokens))
-		snipConds := make([]string, 0, len(tokens))
+		conds := make([]string, 0, len(tokens)*2)
 		args := make([]interface{}, 0, len(tokens)*2)
 		for _, t := range tokens {
 			like := "%" + t + "%"
-			titleConds = append(titleConds, "title LIKE ?")
-			snipConds = append(snipConds, "snippet LIKE ?")
+			conds = append(conds, "title LIKE ?", "snippet LIKE ?")
 			args = append(args, like, like)
 		}
-		titleWhere := strings.Join(titleConds, " OR ")
-		snipWhere := strings.Join(snipConds, " OR ")
 		query := `SELECT id, content_hash, title, url, display_url, snippet,
 			position, score, published_at, favicon_url, meta_author, meta_language,
 			meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
 			cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
-			FROM search_lib WHERE (` + titleWhere + `) OR (` + snipWhere + `)
+			FROM search_lib WHERE ` + strings.Join(conds, " OR ") + `
 			ORDER BY score DESC, hit_count DESC LIMIT ?`
 		args = append(args, limit)
 		rows, err = s.db.Query(query, args...)

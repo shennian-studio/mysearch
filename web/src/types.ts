@@ -81,6 +81,7 @@ export type Settings = {
   default: string
   strategy: string
   cooldownMs: number
+  cacheFill: boolean
   memory: {
     dbPath: string
     confidenceMin: number

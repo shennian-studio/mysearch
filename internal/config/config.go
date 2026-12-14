@@ -106,6 +106,7 @@ type Config struct {
 	Default    string                `json:"default"`
 	Strategy   string                `json:"strategy"` // sticky | round-robin
 	CooldownMs int                   `json:"cooldownMs"`
+	CacheFill  bool                  `json:"cacheFill,omitempty"` // 外网搜索结果自动入库搜索库缓存
 	Templates  map[string]*Template  `json:"templates"`
 	Instances  []*Instance           `json:"instances"`
 	ProxyPools map[string]*ProxyPool `json:"proxyPools"`
@@ -119,7 +120,7 @@ type Config struct {
 func DefaultConfig() *Config {
 	return &Config{
 		Bind: "0.0.0.0", Port: DefaultPort, Token: "",
-		Default: "duckduckgo", Strategy: "round-robin", CooldownMs: 30000,
+		Default: "duckduckgo", Strategy: "round-robin", CooldownMs: 30000, CacheFill: true,
 		Templates:  map[string]*Template{},
 		Instances:  []*Instance{},
 		ProxyPools: map[string]*ProxyPool{},
