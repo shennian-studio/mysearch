@@ -211,11 +211,22 @@ func (s *Server) handleWebFetch(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleLibSearch 搜索搜索库（不碰上游）：GET /api/lib?q=...&max=N
+// DELETE /api/lib?content_hash=... 删除一条搜索库条目。
 func (s *Server) handleLibSearch(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		jsonResp(w, 405, map[string]any{"error": "GET required"})
+	switch r.Method {
+	case http.MethodGet:
+		s.handleLibSearchGet(w, r)
+		return
+	case http.MethodDelete:
+		s.handleLibDelete(w, r)
+		return
+	default:
+		jsonResp(w, 405, map[string]any{"error": "GET or DELETE required"})
 		return
 	}
+}
+
+func (s *Server) handleLibSearchGet(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	max := 10
 	if v := r.URL.Query().Get("max"); v != "" {
@@ -243,9 +254,27 @@ func (s *Server) handleLibSearch(w http.ResponseWriter, r *http.Request) {
 			"score":        it.Score,
 			"engine":       it.Engine,
 			"published_at": it.PublishedAt,
+			"content_hash": it.ContentHash,
 		})
 	}
 	jsonResp(w, 200, map[string]any{"query": q, "total": len(out), "results": out})
+}
+
+// handleLibDelete 删除搜索库一条条目：DELETE /api/lib?content_hash=...
+func (s *Server) handleLibDelete(w http.ResponseWriter, r *http.Request) {
+	contentHash := strings.TrimSpace(r.URL.Query().Get("content_hash"))
+	if contentHash == "" {
+		contentHash = strings.TrimSpace(r.URL.Query().Get("id"))
+	}
+	if contentHash == "" {
+		jsonResp(w, 400, map[string]any{"error": "content_hash required"})
+		return
+	}
+	if err := s.gw.DeleteLibItem(contentHash); err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true, "deleted": true})
 }
 
 // handleLibImport 批量侧载搜索结果到搜索库：POST /api/lib/import

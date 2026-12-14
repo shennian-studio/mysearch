@@ -336,6 +336,17 @@ func (s *Store) RecordHits(ids []int64) error {
 	return err
 }
 
+// DeleteByHash 按 content_hash 删除 SQLite 行。bleve 索引因插入时未指定文档 ID，无法直接按
+// content_hash 删除，残留条目会在下次 Search 时因 SQLite 查无此行而被自动过滤；
+// 可定期通过启动时 resync 清理 bleve 残留。
+func (s *Store) DeleteByHash(contentHash string) error {
+	if strings.TrimSpace(contentHash) == "" {
+		return fmt.Errorf("content_hash empty")
+	}
+	_, err := s.db.Exec(`DELETE FROM search_lib WHERE content_hash = ?`, contentHash)
+	return err
+}
+
 // Stats 返回总条数。
 func (s *Store) Stats() (int64, error) {
 	s.mu.Lock()

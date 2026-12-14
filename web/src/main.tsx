@@ -22,6 +22,7 @@ import { ConfigPage } from './pages/ConfigPage'
 import { ProxyPoolPage } from './pages/ProxyPoolPage'
 import { LogPage } from './pages/LogPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { LibPage } from './pages/LibPage'
 
 // ---------- 主应用 ----------
 function App() {
@@ -69,6 +70,7 @@ function App() {
           {tab === 'proxy-pool' && <ProxyPoolPage />}
           {tab === 'logs' && <LogPage />}
           {tab === 'settings' && <SettingsPage s={settings} setS={setSettings} />}
+          {tab === 'lib' && <LibPage />}
         </main>
       </div>
     </div>

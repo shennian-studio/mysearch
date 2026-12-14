@@ -1,0 +1,256 @@
+import React, { useState, useCallback, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Search, Trash2, Database, Plus, Loader2, Info, CheckCircle, AlertCircle } from 'lucide-react'
+import { Card, StatCard, Badge } from '../components/Card'
+import api from '../api'
+
+export function LibPage() {
+  const { t } = useTranslation()
+  const it = t('lib', { returnObjects: true }) as any
+
+  const [q, setQ] = useState('')
+  const [res, setRes] = useState<any>(null)
+  const [loading, setLoading] = useState(false)
+  const [dloading, setDloading] = useState<Set<string>>(new Set())
+  const [imsg, setImsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  // 导入表单
+  const [iq, setIq] = useState('')
+  const [ip, setIp] = useState('')
+  const [ir, setIr] = useState('')
+  const [iloading, setIloading] = useState(false)
+
+  const run = useCallback(async () => {
+    setLoading(true)
+    try {
+      setRes(await api.libSearch(q))
+    } catch {
+      setRes({ results: [], total: 0 })
+    } finally {
+      setLoading(false)
+    }
+  }, [q])
+
+  useEffect(() => {
+    run()
+  }, [run])
+
+  const del = async (contentHash: string) => {
+    setDloading((s) => new Set([...s, contentHash]))
+    try {
+      await api.libDelete(contentHash)
+      setRes((prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          results: prev.results.filter((r: any) => r.content_hash !== contentHash),
+          total: Math.max(0, (prev.total ?? 0) - 1),
+        }
+      })
+      setImsg({ ok: true, text: t('lib.deleted') })
+    } catch {
+      setImsg({ ok: false, text: t('lib.failDelete') })
+    } finally {
+      setDloading((s) => {
+        const n = new Set(s)
+        n.delete(contentHash)
+        return n
+      })
+    }
+  }
+
+  const importRun = async () => {
+    let results: any[] = []
+    try {
+      results = JSON.parse(ir)
+    } catch {
+      setImsg({ ok: false, text: t('lib.importFail', { err: 'results 不是有效的 JSON 数组' }) })
+      return
+    }
+    if (!Array.isArray(results)) {
+      setImsg({ ok: false, text: t('lib.importFail', { err: 'results 不是有效的 JSON 数组' }) })
+      return
+    }
+    setIloading(true)
+    setImsg(null)
+    try {
+      const r = await api.libImport({ query: iq, provider: ip, results })
+      setImsg({ ok: true, text: t('lib.imported', { n: r.imported }) })
+      ir = ''
+      run()
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.importFail', { err: err.message }) })
+    } finally {
+      setIloading(false)
+    }
+  }
+
+  const items = (res?.results ?? []) as any[]
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <Card className="p-6">
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+          <Database className="h-4 w-4" />{t('lib.title')}
+        </div>
+        <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{it.desc}</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="col-span-2 relative">
+            <Search className="absolute left-3 top-3 h-4 w-4" style={{ color: 'var(--text-sub)' }} />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && run()}
+              placeholder={it.placeholder}
+              className="w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+          </div>
+          <button
+            onClick={run}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-7 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition disabled:opacity-40"
+          >
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+            {loading ? t('lib.searching') : t('lib.search')}
+          </button>
+        </div>
+        <div className="mt-4 flex items-center gap-3 text-sm">
+          <StatCard
+            icon={Database}
+            label={t('lib.total')}
+            value={res?.total ?? 0}
+            color="#3b82f6"
+          />
+          {res?.query && (
+            <span className="px-3 py-1 rounded bg-emerald-500/10 text-emerald-600 text-[10px] border border-emerald-500/20">
+              {t('lib.fromLib', { q: res.query })}
+            </span>
+          )}
+        </div>
+      </Card>
+
+      {/* 导入 */}
+      <Card className="p-6 overflow-hidden">
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+          <Plus className="h-4 w-4" />{it.importTitle}
+        </div>
+        <p className="mb-3 text-sm" style={{ color: 'var(--text-sub)' }}>{it.importDesc}</p>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <div>
+            <label className="block text-[10px] mb-1" style={{ color: 'var(--text-sub)' }}>{it.importQuery}</label>
+            <input
+              value={iq}
+              onChange={(e) => setIq(e.target.value)}
+              placeholder="golang regexp"
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] mb-1" style={{ color: 'var(--text-sub)' }}>{it.importProvider}</label>
+            <input
+              value={ip}
+              onChange={(e) => setIp(e.target.value)}
+              placeholder="manual"
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+          </div>
+          <div className="col-span-2">
+            <label className="block text-[10px] mb-1" style={{ color: 'var(--text-sub)' }}>{it.importResults}</label>
+            <textarea
+              value={ir}
+              onChange={(e) => setIr(e.target.value)}
+              rows={3}
+              placeholder='[{"title":"Go Regexp","url":"https://example.com","snippet":"Go regexp syntax","position":1}]'
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none font-mono text-[11px]"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+          </div>
+          <div className="col-span-2 flex items-end">
+            <button
+              onClick={importRun}
+              disabled={iloading}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-7 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition disabled:opacity-40"
+            >
+              {iloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              {iloading ? t('lib.importing') : it.importBtn}
+            </button>
+          </div>
+        </div>
+        {imsg && (
+          <div className={`mt-3 p-3 rounded-xl text-sm ${
+            imsg.ok ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600' : 'border-red-500/30 bg-red-500/5 text-red-600'
+          }`}>
+            {imsg.ok ? <CheckCircle className="h-4 w-4 mr-2" /> : <AlertCircle className="h-4 w-4 mr-2" />}
+            {imsg.text}
+          </div>
+        )}
+      </Card>
+
+      {/* 列表 */}
+      <Card className="overflow-hidden">
+        <div className="border-b px-5 py-4 text-sm font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
+          {t('lib.results')}
+        </div>
+        {items.length === 0 ? (
+          <div className="px-5 py-10 text-center text-sm" style={{ color: 'var(--text-dim)' }}>
+            {t('lib.noData')}
+          </div>
+        ) : (
+          <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+            {items.map((r) => (
+              <div key={r.content_hash || r.url} className="flex items-start gap-3 px-5 py-3 text-sm">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <a
+                      href={r.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono text-sm" style={{ color: 'var(--text)' }}
+                    >
+                      {r.title || r.url}
+                    </a>
+                    <Badge tone={r.engine ? 'green' : 'gray'}>
+                      {r.engine || 'lib'}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] mb-1" style={{ color: 'var(--text-sub)', whiteSpace: 'pre-wrap' }}>
+                    {r.snippet || ''}
+                  </p>
+                  <div className="flex items-center gap-3 text-[10px]" style={{ color: 'var(--text-dim)' }}>
+                    <span className="font-mono truncate max-w-[40vw]" title={r.url}>
+                      {r.url}
+                    </span>
+                    <span className="font-mono truncate max-w-[24vw]" title={r.content_hash}>
+                      hash:{r.content_hash}
+                    </span>
+                    {r.position != null && <span>{`#${r.position}`}</span>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => del(r.content_hash)}
+                    disabled={dloading.has(r.content_hash)}
+                    className="p-1.5 rounded hover:bg-red-500/10 transition"
+                    title={t('lib.delete')}
+                  >
+                    {dloading.has(r.content_hash) ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+      <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-dim)' }}>
+        <Info className="h-3.5 w-3.5" />{t('lib.note')}
+      </div>
+    </div>
+  )
+}

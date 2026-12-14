@@ -48,6 +48,25 @@ const api = {
     (await fetch('/api/memory/processes')).json(),
   libStats: async (): Promise<{ hits: number; misses: number; total: number; hit_rate: number }> =>
     (await fetch('/api/monitor/lib')).json(),
+  libSearch: async (q: string): Promise<any> => {
+    const r = await fetch('/api/lib?q=' + encodeURIComponent(q))
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libDelete: async (contentHash: string): Promise<any> => {
+    const r = await fetch('/api/lib?content_hash=' + encodeURIComponent(contentHash), { method: 'DELETE' })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libImport: async (body: any): Promise<{ ok: boolean; imported: number }> => {
+    const r = await fetch('/api/lib/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
   import: async (items: any[]): Promise<{ imported: number }> => {
     const r = await fetch('/api/memory/import', {
       method: 'POST',

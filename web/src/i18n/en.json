@@ -6,7 +6,8 @@
     "config": "Providers",
     "proxyPool": "Proxy Pool",
     "settings": "Settings",
-    "logs": "Logs"
+    "logs": "Logs",
+    "lib": "Search Library"
   },
   "navDesc": {
     "search": "Memory-first meta search",
@@ -15,7 +16,8 @@
     "config": "Templates / instances",
     "proxyPool": "Proxy pool management",
     "settings": "Global settings (bind/port/default provider/memory thresholds)",
-    "logs": "Request / system logs and service actions"
+    "logs": "Request / system logs and service actions",
+    "lib": "Built-in search library (search/import/delete)"
   },
   "common": {
     "online": "Online",
@@ -322,5 +324,30 @@
     "empty": "No entries",
     "searchStream": "Request log",
     "systemStream": "System log"
+  },
+  "lib": {
+    "title": "Search Library",
+    "desc": "Browse, search, and import into the built-in search library (searchlib). Stores lightweight snippets only; full text fetched on demand via webfetch.",
+    "placeholder": "Search accumulated results…",
+    "search": "Search",
+    "searching": "Searching",
+    "total": "Total entries",
+    "fromLib": {
+      "q": "From search lib: {q}"
+    },
+    "importTitle": "Manual import",
+    "importDesc": "Paste a structured search results array (JSON); each item needs title/url/snippet/position, deduped by content_hash.",
+    "importQuery": "Query",
+    "importProvider": "Source provider",
+    "importResults": "Results array (JSON)",
+    "importBtn": "Import",
+    "importing": "Importing…",
+    "importFail": "Import failed: {err}",
+    "imported": "Imported {n} entries",
+    "deleted": "Deleted",
+    "failDelete": "Delete failed",
+    "results": "Library entries",
+    "noData": "No entries yet. Search once or import manually.",
+    "note": "Deduped by content_hash; deletion removes only this entry, not the upstream cache."
   }
 }

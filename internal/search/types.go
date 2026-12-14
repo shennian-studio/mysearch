@@ -15,6 +15,8 @@ type Result struct {
 	Score       float64 `json:"score,omitempty"`
 	SourceType  string  `json:"source_type,omitempty"`
 	ImageURL    *string `json:"image_url,omitempty"`
+	// ContentHash 搜索库内容指纹，用于去重与删除；外网源命中时为空
+	ContentHash string `json:"content_hash,omitempty"`
 	// Engine 标记来自哪个上游引擎（bing/ddg/searxng...），记忆层特化存储用
 	Engine string `json:"engine,omitempty"`
 }

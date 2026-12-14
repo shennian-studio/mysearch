@@ -97,6 +97,11 @@ func (s *LibService) GetByHash(hash string) (*Item, error) {
 	return s.store.GetByHash(hash)
 }
 
+// Store 底层存储，供上层（如 gateway）直接执行删除等操作。
+func (s *LibService) Store() *Store {
+	return s.store
+}
+
 // RecordHit 记录命中。
 func (s *LibService) RecordHit(id int64) error {
 	return s.store.RecordHit(id)
@@ -145,5 +150,6 @@ func (it *Item) ToResult(rank int) search.Result {
 		Score:       it.Score,
 		SourceType:  it.MetaSourceType,
 		Engine:      it.CiteProvider,
+		ContentHash: it.ContentHash,
 	}
 }

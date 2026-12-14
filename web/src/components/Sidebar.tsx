@@ -1,7 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  Search, Activity, Database, Layers, Globe, FileText, Settings, X, ChevronRight,
+  Search, Activity, Database, Layers, Globe, FileText, Settings, X, ChevronRight, Save,
 } from 'lucide-react'
 import type { Tab } from '../types'
 import { TAB_PATHS } from '../routes'
@@ -20,6 +20,7 @@ export function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setColla
     { id: 'search', label: t('nav.search'), desc: t('navDesc.search'), icon: Search },
     { id: 'overview', label: t('nav.overview'), desc: t('navDesc.overview'), icon: Activity },
     { id: 'knowledge', label: t('nav.knowledge'), desc: t('navDesc.knowledge'), icon: Database },
+    { id: 'lib', label: t('nav.lib'), desc: t('navDesc.lib'), icon: Save },
     { id: 'config', label: t('nav.config'), desc: t('navDesc.config'), icon: Layers },
     { id: 'proxy-pool', label: t('nav.proxyPool'), desc: t('navDesc.proxyPool'), icon: Globe },
     { id: 'logs', label: t('nav.logs'), desc: t('navDesc.logs'), icon: FileText },

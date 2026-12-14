@@ -510,3 +510,14 @@ func (g *Gateway) LibImport(query, provider string, results []search.Result, raw
 	out := search.Outcome{Results: results, Provider: provider}
 	return g.lib.ImportOutcome(out, provider)
 }
+
+// DeleteLibItem 按 content_hash 从搜索库删除一条。
+func (g *Gateway) DeleteLibItem(contentHash string) error {
+	if g.lib == nil {
+		return fmt.Errorf("searchlib not enabled")
+	}
+	if strings.TrimSpace(contentHash) == "" {
+		return fmt.Errorf("content_hash empty")
+	}
+	return g.lib.Store().DeleteByHash(contentHash)
+}

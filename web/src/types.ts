@@ -117,6 +117,7 @@ export type Tab =
   | 'proxy-pool'
   | 'logs'
   | 'settings'
+  | 'lib'
 
 export type ProviderPrefs = {
   density: 'compact' | 'normal' | 'relaxed'

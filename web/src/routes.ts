@@ -13,6 +13,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   'proxy-pool': '/proxy-pool',
   logs: '/logs',
   settings: '/settings',
+  lib: '/lib',
 }
 
 export const PATH_TO_TAB: Record<string, Tab> = (() => {
