@@ -65,21 +65,24 @@ export function MonitorPage() {
   const [provs, setProvs] = useState<ProviderStat[]>([])
   const [mem, setMem] = useState<{ current: MemInfo; history: MemSample[] } | null>(null)
   const [procs, setProcs] = useState<ProcessInfo[]>([])
+  const [lib, setLib] = useState<{ hits: number; misses: number; total: number; hit_rate: number } | null>(null)
 
   const load = useCallback(async () => {
     try {
-      const [o, b, p, m, pr] = await Promise.all([
+      const [o, b, p, m, pr, ls] = await Promise.all([
         api.overview(),
         api.blocks(),
         api.providers(),
         api.memory(),
         api.memoryProcesses(),
+        api.libStats(),
       ])
       setOv(o)
       setBlocks(b.blocks)
       setProvs(p)
       setMem(m)
       setProcs(pr.processes)
+      setLib(ls)
     } catch {}
   }, [])
 
@@ -118,6 +121,29 @@ export function MonitorPage() {
         <StatCard icon={Server} label={t('monitor.sys')} value={`${(m?.sys_mb ?? 0).toFixed(1)} MB`} color="#8b5cf6" />
         <StatCard icon={ActivityIcon} label={t('monitor.goroutines')} value={m?.goroutines ?? 0} sub={`${t('monitor.gc')} ${m?.num_gc ?? 0}`} color="#f59e0b" />
       </div>
+      <Card className="overflow-hidden">
+        <div className="border-b px-5 py-4 text-sm font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
+          <HardDrive className="h-4 w-4 mr-2 inline" />{t('monitor.libTitle')}
+        </div>
+        <div className="px-5 py-3 text-sm">
+          <div className="flex justify-between">
+            <span style={{ color: 'var(--text-sub)' }}>{t('monitor.libHits')}</span>
+            <span className="font-mono" style={{ color: 'var(--text)' }}>{lib?.hits ?? 0}</span>
+          </div>
+          <div className="flex justify-between mt-1">
+            <span style={{ color: 'var(--text-sub)' }}>{t('monitor.libMisses')}</span>
+            <span className="font-mono" style={{ color: 'var(--text)' }}>{lib?.misses ?? 0}</span>
+          </div>
+          <div className="flex justify-between mt-1">
+            <span style={{ color: 'var(--text-sub)' }}>{t('monitor.libTotal')}</span>
+            <span className="font-mono" style={{ color: 'var(--text)' }}>{lib?.total ?? 0}</span>
+          </div>
+          <div className="flex justify-between mt-2">
+            <span className="font-semibold" style={{ color: 'var(--text)' }}>{t('monitor.libRate')}</span>
+            <span className="font-mono font-bold" style={{ color: libRateColor(lib?.hit_rate ?? 0) }}>{(lib?.hit_rate ?? 0).toFixed(1)}%</span>
+          </div>
+        </div>
+      </Card>
       <Card className="overflow-hidden">
         <div className="border-b px-5 py-4 text-sm font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>{t('monitor.providers')}</div>
         {provs.length === 0 ? (
@@ -163,4 +189,10 @@ export function MonitorPage() {
       </div>
     </div>
   )
+}
+
+function libRateColor(rate: number): string {
+  if (rate >= 50) return '#10b981'
+  if (rate >= 20) return '#f59e0b'
+  return '#ef4444'
 }

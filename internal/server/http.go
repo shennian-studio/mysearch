@@ -64,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/monitor/blocks", s.handleBlocks)
 	mux.HandleFunc("/api/monitor/providers", s.handleProviderStats)
 	mux.HandleFunc("/api/monitor/memory", s.handleMemory)
+	mux.HandleFunc("/api/monitor/lib", s.handleMonitorLib)
 	mux.HandleFunc("/api/memory/processes", s.handleMemoryProcesses)
 	mux.HandleFunc("/api/templates", s.handleTemplates)
 	mux.HandleFunc("/api/proxy/", s.handleProxy)
@@ -407,6 +408,20 @@ func (s *Server) handleProviderStats(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) handleMemory(w http.ResponseWriter, r *http.Request) {
 	jsonResp(w, 200, map[string]any{"current": s.gw.MonitorMemory(), "history": s.gw.MonitorMemHistory()})
+}
+
+func (s *Server) handleMonitorLib(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
+	hits, misses := s.gw.LibStats()
+	total := hits + misses
+	rate := 0.0
+	if total > 0 {
+		rate = float64(hits) * 100 / float64(total)
+	}
+	jsonResp(w, 200, map[string]any{"hits": hits, "misses": misses, "total": total, "hit_rate": rate})
 }
 
 func (s *Server) handleMemoryProcesses(w http.ResponseWriter, r *http.Request) {

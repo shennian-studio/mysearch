@@ -276,6 +276,11 @@
     "noData": "暂无请求数据",
     "processes": "子进程内存",
     "self": "本进程",
+    "libTitle": "搜索库首层缓存",
+    "libHits": "命中",
+    "libMisses": "未命中",
+    "libTotal": "总请求",
+    "libRate": "命中率",
     "note": "全部为真实数据 · 不造假"
   },
   "import": {

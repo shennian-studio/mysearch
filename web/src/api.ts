@@ -46,6 +46,8 @@ const api = {
     (await fetch('/api/monitor/memory')).json(),
   memoryProcesses: async (): Promise<{ processes: ProcessInfo[] }> =>
     (await fetch('/api/memory/processes')).json(),
+  libStats: async (): Promise<{ hits: number; misses: number; total: number; hit_rate: number }> =>
+    (await fetch('/api/monitor/lib')).json(),
   import: async (items: any[]): Promise<{ imported: number }> => {
     const r = await fetch('/api/memory/import', {
       method: 'POST',

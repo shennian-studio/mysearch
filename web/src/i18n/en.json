@@ -251,6 +251,11 @@
     "noData": "No request data yet",
     "processes": "Child process memory",
     "self": "This process",
+    "libTitle": "Search library first-layer cache",
+    "libHits": "Hits",
+    "libMisses": "Misses",
+    "libTotal": "Total requests",
+    "libRate": "Hit rate",
     "note": "All real data · no fabrication"
   },
   "import": {
