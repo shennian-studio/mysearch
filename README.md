@@ -7,8 +7,9 @@ Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜�
 
 ## 核心特性
 
-- **记忆层先行**：任何搜索先查本地 SQLite 记忆，高可信直接返回，不碰上游
+- **自建搜索库（searchlib）先行**：任何搜索先查本地搜索库（SQLite + bleve 中文倒排），命中直接返回；`fresh=true` 由调用方显式绕过搜索库直连上游
 - **只积累不消亡**：不设 TTL，只记 `created_at`/`last_hit_at`/`hit_count`；`fresh=true` 由调用方显式绕过缓存
+- **记忆层沉淀**：外网搜索结果按 `cacheFill` 策略沉淀进搜索库；搜索库自身查询结果绝不回写（无自循环）
 - **可信度评分**：结果多/多引擎命中/有 answer → 初始可信度高；同 query 重复搜索直接命中
 - **多 provider 注册表**：供应商 = 模板（能力定义）+ 实例（凭证/出口），沿用 myrelay 设计
 - **代理池**：命名代理池，实例引用；round-robin + 冷却熔断（复用 mycast httptool 思路）
@@ -91,7 +92,7 @@ make check       # fmt-check + vet + test
 
 ## MCP 工具
 
-- `search_all` — 通用搜索（记忆先行 → 所有启用 provider）
+- `search_all` — 通用搜索（搜索库先行 → 所有启用 provider）
 - `search_<provider>` — 指定供应商搜索（11 个：`bing`/`duckduckgo`/`searxng`/`firecrawl`/`tavily`/`exa`/`parallel`/`brave`/`serper`/`diffbot`/`google-pse`）
 - `knowledge_search` — 本地知识库检索（不访问上游）
 
@@ -102,9 +103,16 @@ MCP 客户端配置：
 
 ## 数据结构
 
-记忆表 `memory`（semantic_key 唯一、query、query_cjk、provider、understanding 综合产物、
-raw_payload 供应商特化原始响应、confidence、created_at、last_hit_at、hit_count）
-+ FTS5 虚拟表 `memory_fts`（中文按单字切分，零向量、零嵌入）。
+两层，职责不同：
+
+- **搜索库 `search_lib`**（自建，检索层）：`content_hash` 唯一 + title/snippet/display_url/
+  position/score/published_at/favicon_url + `metadata.*` + `citation.*`（9router 命名风格），
+  配 bleve 中文倒排索引（cjk 分词），SQLite LIKE 兜底。**搜索的第一层缓存**，命中即返回。
+  只存轻量 snippet，**不存全文**（全文抓取另行处理）。
+- **记忆表 `memory`**（沉淀层）：semantic_key 唯一、query、query_cjk、provider、
+  understanding 综合产物、raw_payload 供应商特化原始响应、confidence、created_at、last_hit_at、
+  hit_count + FTS5 虚拟表 `memory_fts`（中文按单字切分，零向量、零嵌入）。
+  外网搜索时写入；查询侧经 `local` 模板或 `/api/knowledge` 读取，**不参与搜索首层判定**。
 
 ## 设计边界
 
