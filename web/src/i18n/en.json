@@ -352,6 +352,11 @@
     "failDelete": "Delete failed",
     "results": "Library entries",
     "noData": "No entries yet. Search once or import manually.",
-    "note": "Deduped by content_hash; deletion removes only this entry, not the upstream cache."
+    "note": "Each search sinks one entry; duplicate content may appear as multiple rows. Use the dedup button below to manually clean up duplicates.",
+    "dedup": "Deduplicate",
+    "deduping": "Deduplicating…",
+    "dedupDesc": "Group by content_hash, keep the earliest entry, delete the rest (manual only, not automatic)",
+    "deduped": "Deduplicated {n} entries",
+    "failDedup": "Dedup failed: {err}"
   }
 }

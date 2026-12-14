@@ -46,6 +46,10 @@ func (f *fakeSearcher) LibImport(query, provider string, results []search.Result
 	return 0, nil
 }
 
+func (f *fakeSearcher) DedupLib() (int64, error) {
+	return 0, nil
+}
+
 func rpc(t *testing.T, h http.HandlerFunc, body string) map[string]any {
 	t.Helper()
 	req := httptest.NewRequest("POST", "/mcp", strings.NewReader(body))

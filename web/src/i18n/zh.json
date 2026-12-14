@@ -352,6 +352,11 @@
     "failDelete": "删除失败",
     "results": "搜索库条目",
     "noData": "暂无条目，先搜索一次或手动导入",
-    "note": "按 content_hash 去重；删除仅移除本条目，不影响上游缓存"
+    "note": "每次搜索沉淀一条，重复内容会多行存在；用下方去重按钮可手动清理重复",
+    "dedup": "去重重复",
+    "deduping": "去重中…",
+    "dedupDesc": "按 content_hash 聚合，保留最早一条，删除其余重复行（仅手动触发，不自动）",
+    "deduped": "已去重 {n} 条重复",
+    "failDedup": "去重失败：{err}"
   }
 }

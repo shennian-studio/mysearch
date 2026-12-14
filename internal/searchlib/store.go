@@ -403,6 +403,20 @@ func (s *Store) DeleteByHash(contentHash string) error {
 	return err
 }
 
+// Dedup 按 content_hash 去重：同一 content_hash 保留 id 最小（最早）的一条，删除其余重复行。
+// 返回删除的行数。不自动调用，仅供后台管理手动触发。
+func (s *Store) Dedup() (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec(`DELETE FROM search_lib WHERE id NOT IN (
+		SELECT MIN(id) FROM search_lib GROUP BY content_hash
+	)`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // Stats 返回总条数。
 func (s *Store) Stats() (int64, error) {
 	s.mu.Lock()

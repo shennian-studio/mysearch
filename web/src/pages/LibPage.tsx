@@ -12,6 +12,7 @@ export function LibPage() {
   const [res, setRes] = useState<any>(null)
   const [loading, setLoading] = useState(false)
   const [dloading, setDloading] = useState<Set<string>>(new Set())
+  const [dedupLoading, setDedupLoading] = useState(false)
   const [imsg, setImsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   // 导入表单
@@ -76,12 +77,26 @@ export function LibPage() {
     try {
       const r = await api.libImport({ query: iq, provider: ip, results })
       setImsg({ ok: true, text: t('lib.imported', { n: r.imported }) })
-      ir = ''
+      setIr('')
       run()
     } catch (err: any) {
       setImsg({ ok: false, text: t('lib.importFail', { err: err.message }) })
     } finally {
       setIloading(false)
+    }
+  }
+
+  const dedupRun = async () => {
+    setDedupLoading(true)
+    setImsg(null)
+    try {
+      const r = await api.libDedup()
+      setImsg({ ok: true, text: t('lib.deduped', { n: r.deleted }) })
+      run()
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.failDedup', { err: err.message }) })
+    } finally {
+      setDedupLoading(false)
     }
   }
 
@@ -113,6 +128,14 @@ export function LibPage() {
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
             {loading ? t('lib.searching') : t('lib.search')}
+          </button>
+          <button
+            onClick={dedupRun}
+            disabled={dedupLoading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-500/20 transition disabled:opacity-40"
+          >
+            {dedupLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            {dedupLoading ? t('lib.deduping') : t('lib.dedup')}
           </button>
         </div>
         <div className="mt-4 flex items-center gap-3 text-sm">

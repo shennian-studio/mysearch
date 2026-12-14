@@ -58,6 +58,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/memory/import", s.handleMemoryImport)
 	mux.HandleFunc("/api/lib", s.handleLibSearch)
 	mux.HandleFunc("/api/lib/import", s.handleLibImport)
+	mux.HandleFunc("/api/lib/dedup", s.handleLibDedup)
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/monitor/overview", s.handleOverview)
@@ -275,6 +276,20 @@ func (s *Server) handleLibDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResp(w, 200, map[string]any{"ok": true, "deleted": true})
+}
+
+// handleLibDedup 后台去重：POST /api/lib/dedup，按 content_hash 聚合保留最早一条，删除其余重复行。
+func (s *Server) handleLibDedup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	n, err := s.gw.DedupLib()
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true, "deleted": n})
 }
 
 // handleLibImport 批量侧载搜索结果到搜索库：POST /api/lib/import

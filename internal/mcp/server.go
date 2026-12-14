@@ -19,6 +19,7 @@ type Searcher interface {
 	WebFetch(rawURL string, waitMs int) (webfetch.Result, error)
 	LibSearch(query string, max int) ([]search.Result, error)
 	LibImport(query, provider string, results []search.Result, raw map[string]any, confidence int) (int, error)
+	DedupLib() (int64, error)
 }
 
 // Tool MCP 工具
@@ -237,6 +238,23 @@ func buildTools(gw Searcher, templates []string) []Tool {
 				return nil, err
 			}
 			return map[string]any{"ok": true, "imported": n}, nil
+		},
+	})
+	// 后台去重：按 content_hash 聚合，保留最早一条，删除其余重复行
+	tools = append(tools, Tool{
+		Name:        "lib_dedup",
+		Description: "按 content_hash 对搜索库去重，保留最早入库的一条，删除其余重复行。仅手动触发，不自动。",
+		InputSchema: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{},
+			"required":   []string{},
+		},
+		call: func(args map[string]any) (any, error) {
+			n, err := gw.DedupLib()
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"ok": true, "deleted": n}, nil
 		},
 	})
 	return tools

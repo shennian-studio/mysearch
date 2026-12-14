@@ -67,6 +67,11 @@ const api = {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
   },
+  libDedup: async (): Promise<{ ok: boolean; deleted: number }> => {
+    const r = await fetch('/api/lib/dedup', { method: 'POST' })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
   import: async (items: any[]): Promise<{ imported: number }> => {
     const r = await fetch('/api/memory/import', {
       method: 'POST',

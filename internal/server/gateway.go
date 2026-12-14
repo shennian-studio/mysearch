@@ -507,3 +507,12 @@ func (g *Gateway) DeleteLibItem(contentHash string) error {
 	}
 	return g.lib.Store().DeleteByHash(contentHash)
 }
+
+// DedupLib 后台去重：按 content_hash 聚合，保留最早一条，删除其余重复行。
+// 返回删除的行数。不自动调用，仅供手动触发。
+func (g *Gateway) DedupLib() (int64, error) {
+	if g.lib == nil {
+		return 0, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().Dedup()
+}
