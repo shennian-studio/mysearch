@@ -67,11 +67,10 @@ func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor, l
 	}
 }
 
-// Search 核心搜索，三层：
+// Search 核心搜索，两层：
 //  1. 搜索库(searchlib) 第一层缓存（fresh=true 时跳过），命中直接返回（FromLib:true）；
-//  2. 记忆层(memory) 第二层：搜索库未命中，查本地记忆（FTS5），命中直接返回（Provider:"memory"）；
-//  3. 外网源串行轮询（round-robin / sticky，不含 local 模板），第一个非空结果返回；
-//     外网结果按 CacheFill 策略沉淀进搜索库，并写入 memory 层；搜索库自己查询的结果绝不入库（无自循环）。
+//  2. 外网源串行轮询（round-robin / sticky），第一个非空结果返回；
+//     外网结果按 CacheFill 策略沉淀进搜索库（content_hash 去重 UPSERT，无自循环）。
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	ctx := context.Background()
 	if max <= 0 {
@@ -101,17 +100,7 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		g.libMisses.Add(1)
 	}
 
-	// 记忆层(memory) 第二层：搜索库未命中，查本地记忆（FTS5 倒排），命中直接返回。
-	// memory 层只存外网搜过的完整结果，不参与外网选路，只在此处作为第二层检索。
-	if !fresh && g.store != nil {
-		if out, err := g.searchLocal(query, max); err == nil && len(out.Results) > 0 {
-			out.Provider = "memory"
-			out.Confidence = score.Rate(out)
-			return out, nil
-		}
-	}
-
-	// 外网源串行轮询（local 模板不参与外网选路；local 只查本地记忆，已在第 2 步完成）
+	// 外网源串行轮询：从 startIdx 起绕一圈，第一个有结果的源胜出
 	templates := g.selectExternalTemplates(tmpl)
 	if len(templates) == 0 {
 		return search.Outcome{}, fmt.Errorf("no enabled provider")
@@ -150,14 +139,6 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 			continue
 		}
 
-		// 外网搜过的都入库到 memory 层
-		if g.store != nil {
-			key := memory.SemanticKey(query, map[string]string{"t": tmpl})
-			understanding, _ := json.Marshal(out)
-			raw, _ := json.Marshal(out.Raw)
-			conf := score.Rate(out)
-			_ = g.store.Save(key, query, out.Provider, string(understanding), string(raw), conf)
-		}
 		// 沉淀到自建搜索库（外网源结果），可在设置页关闭
 		if g.lib != nil && g.cfg.CacheFill {
 			_, _ = g.lib.ImportOutcome(out, out.Provider)
