@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"mysearch/internal/config"
@@ -32,7 +33,9 @@ type Gateway struct {
 	health      map[string]*healthEntry
 	nextIndex   int
 	nextIndexMu sync.Mutex
-	lastGood    string // sticky 策略：记住上次成功的源，优先从该源开始
+	lastGood    string       // sticky 策略：记住上次成功的源，优先从该源开始
+	libHits     atomic.Int64 // searchlib 首层缓存命中数
+	libMisses   atomic.Int64 // searchlib 首层缓存未命中数（落外网）
 }
 
 type healthEntry struct {
@@ -83,6 +86,7 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 	if !fresh && g.lib != nil {
 		items, err := g.lib.Search(query, max)
 		if err == nil && len(items) > 0 {
+			g.libHits.Add(1)
 			results := make([]search.Result, 0, len(items))
 			ids := make([]int64, 0, len(items))
 			for _, it := range items {
@@ -98,6 +102,7 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 				Confidence: 100,
 			}, nil
 		}
+		g.libMisses.Add(1)
 	}
 
 	// 选路：round-robin = 每次从 nextIndex 开始轮转；sticky = 记住上次成功的源，优先从它开始
@@ -470,4 +475,38 @@ func (g *Gateway) Import(items []ImportItem) (int, error) {
 		n++
 	}
 	return n, nil
+}
+
+// LibStats 返回 searchlib 首层缓存命中/未命中数（用于运行状态页命中率）。
+func (g *Gateway) LibStats() (hits, misses int64) {
+	return g.libHits.Load(), g.libMisses.Load()
+}
+
+// LibSearch 搜索搜索库（不碰上游），返回归一化结果。
+func (g *Gateway) LibSearch(query string, max int) ([]search.Result, error) {
+	if g.lib == nil {
+		return nil, fmt.Errorf("searchlib not enabled")
+	}
+	items, err := g.lib.Search(query, max)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]search.Result, 0, len(items))
+	for _, it := range items {
+		results = append(results, it.ToResult(0))
+	}
+	return results, nil
+}
+
+// LibImport 批量侧载搜索结果到搜索库（只追加不覆盖，按 content_hash 去重）。
+// 返回实际写入条数。
+func (g *Gateway) LibImport(query, provider string, results []search.Result, raw map[string]any, confidence int) (int, error) {
+	if g.lib == nil {
+		return 0, fmt.Errorf("searchlib not enabled")
+	}
+	if strings.TrimSpace(query) == "" || len(results) == 0 {
+		return 0, nil
+	}
+	out := search.Outcome{Results: results, Provider: provider}
+	return g.lib.ImportOutcome(out, provider)
 }

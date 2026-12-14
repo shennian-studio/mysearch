@@ -17,6 +17,8 @@ type Searcher interface {
 	Search(query, tmpl string, max int, fresh bool) (search.Outcome, error)
 	KnowledgeSearch(query string) (map[string]any, error)
 	WebFetch(rawURL string, waitMs int) (webfetch.Result, error)
+	LibSearch(query string, max int) ([]search.Result, error)
+	LibImport(query, provider string, results []search.Result, raw map[string]any, confidence int) (int, error)
 }
 
 // Tool MCP 工具
@@ -177,6 +179,64 @@ func buildTools(gw Searcher, templates []string) []Tool {
 			url, _ := args["url"].(string)
 			waitMs := toInt(args["wait_ms"], 0)
 			return gw.WebFetch(url, waitMs)
+		},
+	})
+	// 搜索库搜索（不碰上游）
+	tools = append(tools, Tool{
+		Name:        "lib_search",
+		Description: "搜索本地自建搜索库（bleve 倒排 + SQLite），不访问上游；返回历史沉淀的搜索结果。",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"query": map[string]any{"type": "string", "description": "搜索词"},
+				"max":   map[string]any{"type": "number", "description": "最大条数 1-50，默认 10"},
+			},
+			"required": []string{"query"},
+		},
+		call: func(args map[string]any) (any, error) {
+			query, _ := args["query"].(string)
+			max := toInt(args["max"], 10)
+			return gw.LibSearch(query, max)
+		},
+	})
+	// 搜索库导入：把结构化搜索结果侧载进本地库
+	tools = append(tools, Tool{
+		Name:        "lib_import",
+		Description: "将结构化搜索结果侧载进本地搜索库（按 content_hash 去重，只追加不覆盖）。",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"query":      map[string]any{"type": "string", "description": "所属查询词"},
+				"provider":   map[string]any{"type": "string", "description": "来源供应商名"},
+				"results":    map[string]any{"type": "array", "description": "搜索结果列表，每项含 title/url/snippet/position 等"},
+				"raw":        map[string]any{"type": "object", "description": "供应商原始响应（可选）"},
+				"confidence": map[string]any{"type": "number", "description": "可信度 0-100，默认 60"},
+			},
+			"required": []string{"query", "provider", "results"},
+		},
+		call: func(args map[string]any) (any, error) {
+			query, _ := args["query"].(string)
+			provider, _ := args["provider"].(string)
+			conf := toInt(args["confidence"], 60)
+			var results []search.Result
+			if rawResults, ok := args["results"].([]any); ok {
+				for _, r := range rawResults {
+					b, _ := json.Marshal(r)
+					var it search.Result
+					if json.Unmarshal(b, &it) == nil {
+						results = append(results, it)
+					}
+				}
+			}
+			var raw map[string]any
+			if r, ok := args["raw"].(map[string]any); ok {
+				raw = r
+			}
+			n, err := gw.LibImport(query, provider, results, raw, conf)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"ok": true, "imported": n}, nil
 		},
 	})
 	return tools

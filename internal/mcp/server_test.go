@@ -38,6 +38,14 @@ func (f *fakeSearcher) WebFetch(rawURL string, waitMs int) (webfetch.Result, err
 	return webfetch.Result{URL: rawURL, Title: "T", Text: "body", TextLen: 4}, nil
 }
 
+func (f *fakeSearcher) LibSearch(query string, max int) ([]search.Result, error) {
+	return nil, nil
+}
+
+func (f *fakeSearcher) LibImport(query, provider string, results []search.Result, raw map[string]any, confidence int) (int, error) {
+	return 0, nil
+}
+
 func rpc(t *testing.T, h http.HandlerFunc, body string) map[string]any {
 	t.Helper()
 	req := httptest.NewRequest("POST", "/mcp", strings.NewReader(body))

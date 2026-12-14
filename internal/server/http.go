@@ -17,6 +17,7 @@ import (
 	"mysearch/internal/logx"
 	msmcp "mysearch/internal/mcp"
 	"mysearch/internal/moli"
+	"mysearch/internal/search"
 )
 
 // Server HTTP 服务器
@@ -55,6 +56,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/knowledge", s.handleKnowledge)
 	mux.HandleFunc("/api/memory/recent", s.handleRecent)
 	mux.HandleFunc("/api/memory/import", s.handleMemoryImport)
+	mux.HandleFunc("/api/lib", s.handleLibSearch)
+	mux.HandleFunc("/api/lib/import", s.handleLibImport)
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/monitor/overview", s.handleOverview)
@@ -204,6 +207,70 @@ func (s *Server) handleWebFetch(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.System(logx.Info, "webfetch ok", map[string]any{"url": req.URL, "chars": res.TextLen, "ms": ms})
 	jsonResp(w, 200, res)
+}
+
+// handleLibSearch 搜索搜索库（不碰上游）：GET /api/lib?q=...&max=N
+func (s *Server) handleLibSearch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	max := 10
+	if v := r.URL.Query().Get("max"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 50 {
+			max = n
+		}
+	}
+	if q == "" {
+		jsonResp(w, 200, map[string]any{"results": []any{}, "query": q, "total": 0})
+		return
+	}
+	results, err := s.gw.LibSearch(q, max)
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	out := make([]map[string]any, 0, len(results))
+	for _, it := range results {
+		out = append(out, map[string]any{
+			"title":        it.Title,
+			"url":          it.URL,
+			"display_url":  it.DisplayURL,
+			"snippet":      it.Snippet,
+			"position":     it.Position,
+			"score":        it.Score,
+			"engine":       it.Engine,
+			"published_at": it.PublishedAt,
+		})
+	}
+	jsonResp(w, 200, map[string]any{"query": q, "total": len(out), "results": out})
+}
+
+// handleLibImport 批量侧载搜索结果到搜索库：POST /api/lib/import
+// body: {query, provider, results:[{title,url,snippet,...}], raw?, confidence?}
+func (s *Server) handleLibImport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	var req struct {
+		Query      string          `json:"query"`
+		Provider   string          `json:"provider"`
+		Results    []search.Result `json:"results"`
+		Raw        map[string]any  `json:"raw,omitempty"`
+		Confidence int             `json:"confidence,omitempty"`
+	}
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		jsonResp(w, 400, map[string]any{"error": "invalid json"})
+		return
+	}
+	n, err := s.gw.LibImport(req.Query, req.Provider, req.Results, req.Raw, req.Confidence)
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true, "imported": n})
 }
 
 func (s *Server) handleKnowledge(w http.ResponseWriter, r *http.Request) {
