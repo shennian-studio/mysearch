@@ -4,7 +4,6 @@ package searchlib
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"strings"
 	"time"
 
@@ -32,34 +31,21 @@ func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
 		if r.Title == "" {
 			continue
 		}
-		score := NormalizeScore(r.Score)
 		item := Item{
 			ContentHash:     ContentHash(r.Title, r.URL, r.Snippet),
 			Title:           r.Title,
 			URL:             r.URL,
-			DisplayURL:      r.DisplayURL,
 			Snippet:         r.Snippet,
 			Position:        r.Position,
-			Score:           score,
-			FaviconURL:      "",
 			MetaSourceType:  r.SourceType,
 			CiteProvider:    provider,
 			CiteRetrievedAt: now,
 			CiteRank:        i + 1,
-			ProviderRaw:     "",
 			CreatedAt:       now,
 			UpdatedAt:       now,
 		}
 		if r.PublishedAt != nil {
 			item.PublishedAt = strToMilli(*r.PublishedAt)
-		}
-		if r.FaviconURL != nil {
-			item.FaviconURL = *r.FaviconURL
-		}
-		if outcome.Raw != nil {
-			if raw, err := json.Marshal(outcome.Raw); err == nil {
-				item.ProviderRaw = string(raw)
-			}
 		}
 		items = append(items, item)
 	}
@@ -143,7 +129,7 @@ func (it *Item) ToResult(rank int) search.Result {
 	return search.Result{
 		Title:       it.Title,
 		URL:         it.URL,
-		DisplayURL:  it.DisplayURL,
+		DisplayURL:  search.DisplayURL(it.URL),
 		Snippet:     it.Snippet,
 		Position:    it.Position,
 		PublishedAt: it.PublishedAtString(),

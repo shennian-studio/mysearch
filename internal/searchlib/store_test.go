@@ -21,20 +21,13 @@ func TestStoreImportAndSearch(t *testing.T) {
 		ContentHash:     ContentHash("测试标题", "https://example.com/a", "这是摘要"),
 		Title:           "测试标题",
 		URL:             "https://example.com/a",
-		DisplayURL:      "example.com/a",
 		Snippet:         "这是摘要",
 		Position:        1,
-		Score:           0.9,
 		PublishedAt:     NowMilli(),
-		FaviconURL:      "https://example.com/favicon.ico",
-		MetaAuthor:      "作者",
-		MetaLanguage:    "zh",
 		MetaSourceType:  "web",
-		MetaImageURL:    "https://example.com/img.png",
 		CiteProvider:    "baidu-moli",
 		CiteRetrievedAt: NowMilli(),
 		CiteRank:        1,
-		ProviderRaw:     `{"raw":true}`,
 		CreatedAt:       NowMilli(),
 		UpdatedAt:       NowMilli(),
 	}
@@ -45,7 +38,6 @@ func TestStoreImportAndSearch(t *testing.T) {
 
 	// 重复导入同一 content_hash，不去重，应插入新行
 	it2 := it
-	it2.Score = 0.8
 	it2.Snippet = "更新后的摘要"
 	if err := store.Import(it2); err != nil {
 		t.Fatalf("import dup: %v", err)
@@ -104,7 +96,6 @@ func TestStoreBatchImport(t *testing.T) {
 			ContentHash:     ContentHash("标题A", "https://a.com", "摘要A"),
 			Title:           "标题A",
 			URL:             "https://a.com",
-			DisplayURL:      "a.com",
 			Snippet:         "摘要A",
 			CiteProvider:    "provider-x",
 			CiteRetrievedAt: NowMilli(),
@@ -115,7 +106,6 @@ func TestStoreBatchImport(t *testing.T) {
 			ContentHash:     ContentHash("标题B", "https://b.com", "摘要B"),
 			Title:           "标题B",
 			URL:             "https://b.com",
-			DisplayURL:      "b.com",
 			Snippet:         "摘要B",
 			CiteProvider:    "provider-x",
 			CiteRetrievedAt: NowMilli(),

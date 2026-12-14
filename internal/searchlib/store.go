@@ -91,20 +91,13 @@ func (s *Store) initSQLite() error {
 		content_hash TEXT NOT NULL,
 		title TEXT NOT NULL,
 		url TEXT,
-		display_url TEXT,
 		snippet TEXT NOT NULL,
 		position INTEGER DEFAULT 0,
-		score REAL DEFAULT 0,
 		published_at INTEGER,
-		favicon_url TEXT,
-		meta_author TEXT,
-		meta_language TEXT,
 		meta_source_type TEXT,
-		meta_image_url TEXT,
 		cite_provider TEXT NOT NULL,
 		cite_retrieved_at INTEGER,
 		cite_rank INTEGER,
-		provider_raw TEXT,
 		hit_count INTEGER DEFAULT 0,
 		last_hit_at INTEGER,
 		created_at INTEGER NOT NULL,
@@ -135,15 +128,13 @@ func (s *Store) importItem(it Item) error {
 	it.UpdatedAt = now
 
 	_, err := s.db.Exec(`INSERT INTO search_lib
-		(content_hash, title, url, display_url, snippet, position, score,
-		 published_at, favicon_url, meta_author, meta_language, meta_source_type,
-		 meta_image_url, cite_provider, cite_retrieved_at, cite_rank,
-		 provider_raw, hit_count, last_hit_at, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?)`,
-		it.ContentHash, it.Title, it.URL, it.DisplayURL, it.Snippet, it.Position,
-		it.Score, it.PublishedAt, it.FaviconURL, it.MetaAuthor, it.MetaLanguage,
-		it.MetaSourceType, it.MetaImageURL, it.CiteProvider, it.CiteRetrievedAt,
-		it.CiteRank, it.ProviderRaw, it.CreatedAt, it.UpdatedAt)
+		(content_hash, title, url, snippet, position,
+		 published_at, meta_source_type, cite_provider, cite_retrieved_at,
+		 cite_rank, hit_count, last_hit_at, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,0,0,?,?)`,
+		it.ContentHash, it.Title, it.URL, it.Snippet, it.Position,
+		it.PublishedAt, it.MetaSourceType, it.CiteProvider,
+		it.CiteRetrievedAt, it.CiteRank, it.CreatedAt, it.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("insert search_lib: %w", err)
 	}
@@ -152,7 +143,6 @@ func (s *Store) importItem(it Item) error {
 		if ierr := s.index.Index(it.ContentHash, map[string]interface{}{
 			"title":   it.Title,
 			"snippet": it.Snippet,
-			"url":     it.URL,
 		}); ierr != nil {
 			fmt.Printf("searchlib: bleve index %s failed: %v\n", it.ContentHash[:8], ierr)
 		}
@@ -182,7 +172,7 @@ func (s *Store) BatchImport(items []Item) (int, error) {
 	return n, nil
 }
 
-// Search 检索搜索库，按 score DESC, hit_count DESC 排序。
+// Search 检索搜索库，按“本次查询实时相关度 + 命中衰减”排序。
 // 优先用 bleve（cjk 分词器，中文友好）；bleve 不可用或查询失败时退回 SQLite LIKE。
 func (s *Store) Search(query string, limit int) ([]Item, error) {
 	s.mu.Lock()
@@ -203,12 +193,17 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 		res, err := s.index.Search(req)
 		if err == nil && res != nil && len(res.Hits) > 0 {
 			ids := make([]string, 0, len(res.Hits))
+			match := make(map[string]float64, len(res.Hits))
 			for _, h := range res.Hits {
 				ids = append(ids, h.ID)
+				match[h.ID] = h.Score
 			}
 			items, err := s.fetchByHashes(ids, limit)
 			if err != nil {
 				return nil, err
+			}
+			for i := range items {
+				items[i].Score = match[items[i].ContentHash]
 			}
 			return rankItems(items), nil
 		}
@@ -222,9 +217,9 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 	return rankItems(items), nil
 }
 
-// rankItems 按“基础相关性分 + 时间衰减后的命中权重”降序排列。
+// rankItems 按“本次查询实时相关度 + 时间衰减后的命中权重”降序排列，
+// 然后把实时相关度归一化到 0-1（best=1.0）。
 // hit_count 越高、最近越被命中，分越高；30 天未命中则衰减至 ~37%。
-// 避免旧条目的高 hit_count 长期压过新鲜条目。
 func rankItems(items []Item) []Item {
 	now := NowMilli()
 	const tauDays = 30.0
@@ -236,6 +231,15 @@ func rankItems(items []Item) []Item {
 		}
 		return items[i].LastHitAt > items[j].LastHitAt
 	})
+	// 归一化：最好匹配 = 1.0，其余按比例（Score 现为本次查询的实时相关度）
+	if len(items) > 0 && items[0].Score > 0 {
+		max := items[0].Score
+		for i := range items {
+			if items[i].Score > 0 {
+				items[i].Score = items[i].Score / max
+			}
+		}
+	}
 	return items
 }
 
@@ -259,15 +263,13 @@ func (s *Store) fetchByHashes(hashes []string, limit int) ([]Item, error) {
 	out := make([]Item, 0, len(hashes))
 	for _, h := range hashes {
 		var it Item
-		err := s.db.QueryRow(`SELECT id, content_hash, title, url, display_url, snippet,
-			position, score, published_at, favicon_url, meta_author, meta_language,
-			meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
-			cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
+		err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
+			position, published_at, meta_source_type, cite_provider,
+			cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
 			FROM search_lib WHERE content_hash=?`, h).Scan(
-			&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.DisplayURL, &it.Snippet,
-			&it.Position, &it.Score, &it.PublishedAt, &it.FaviconURL,
-			&it.MetaAuthor, &it.MetaLanguage, &it.MetaSourceType, &it.MetaImageURL,
-			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank, &it.ProviderRaw,
+			&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
+			&it.Position, &it.PublishedAt, &it.MetaSourceType,
+			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 			&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt)
 		if err == nil {
 			out = append(out, it)
@@ -283,10 +285,9 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 	var err error
 
 	if len(tokens) == 0 {
-		rows, err = s.db.Query(`SELECT id, content_hash, title, url, display_url, snippet,
-			position, score, published_at, favicon_url, meta_author, meta_language,
-			meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
-			cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
+		rows, err = s.db.Query(`SELECT id, content_hash, title, url, snippet,
+			position, published_at, meta_source_type, cite_provider,
+			cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
 			FROM search_lib ORDER BY created_at DESC LIMIT ?`, limit)
 	} else {
 		conds := make([]string, 0, len(tokens)*2)
@@ -296,12 +297,11 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 			conds = append(conds, "title LIKE ?", "snippet LIKE ?")
 			args = append(args, like, like)
 		}
-		query := `SELECT id, content_hash, title, url, display_url, snippet,
-			position, score, published_at, favicon_url, meta_author, meta_language,
-			meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
-			cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
+		query := `SELECT id, content_hash, title, url, snippet,
+			position, published_at, meta_source_type, cite_provider,
+			cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
 			FROM search_lib WHERE ` + strings.Join(conds, " OR ") + `
-			ORDER BY score DESC, hit_count DESC LIMIT ?`
+			ORDER BY hit_count DESC, last_hit_at DESC LIMIT ?`
 		args = append(args, limit)
 		rows, err = s.db.Query(query, args...)
 	}
@@ -313,10 +313,9 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 	out := []Item{}
 	for rows.Next() {
 		var it Item
-		if err := rows.Scan(&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.DisplayURL,
-			&it.Snippet, &it.Position, &it.Score, &it.PublishedAt, &it.FaviconURL,
-			&it.MetaAuthor, &it.MetaLanguage, &it.MetaSourceType, &it.MetaImageURL,
-			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank, &it.ProviderRaw,
+		if err := rows.Scan(&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
+			&it.Position, &it.PublishedAt, &it.MetaSourceType,
+			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 			&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			continue
 		}
@@ -331,15 +330,13 @@ func (s *Store) GetByHash(hash string) (*Item, error) {
 	defer s.mu.Unlock()
 
 	var it Item
-	err := s.db.QueryRow(`SELECT id, content_hash, title, url, display_url, snippet,
-		position, score, published_at, favicon_url, meta_author, meta_language,
-		meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
-		cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
+	err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
+		position, published_at, meta_source_type, cite_provider,
+		cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
 		FROM search_lib WHERE content_hash=?`, hash).Scan(
-		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.DisplayURL, &it.Snippet,
-		&it.Position, &it.Score, &it.PublishedAt, &it.FaviconURL,
-		&it.MetaAuthor, &it.MetaLanguage, &it.MetaSourceType, &it.MetaImageURL,
-		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank, &it.ProviderRaw,
+		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
+		&it.Position, &it.PublishedAt, &it.MetaSourceType,
+		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 		&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -353,15 +350,13 @@ func (s *Store) GetByID(id int64) (*Item, error) {
 	defer s.mu.Unlock()
 
 	var it Item
-	err := s.db.QueryRow(`SELECT id, content_hash, title, url, display_url, snippet,
-		position, score, published_at, favicon_url, meta_author, meta_language,
-		meta_source_type, meta_image_url, cite_provider, cite_retrieved_at,
-		cite_rank, provider_raw, hit_count, last_hit_at, created_at, updated_at
+	err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
+		position, published_at, meta_source_type, cite_provider,
+		cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
 		FROM search_lib WHERE id=?`, id).Scan(
-		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.DisplayURL, &it.Snippet,
-		&it.Position, &it.Score, &it.PublishedAt, &it.FaviconURL,
-		&it.MetaAuthor, &it.MetaLanguage, &it.MetaSourceType, &it.MetaImageURL,
-		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank, &it.ProviderRaw,
+		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
+		&it.Position, &it.PublishedAt, &it.MetaSourceType,
+		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 		&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -512,7 +507,6 @@ func (s *Store) Resync() error {
 		if ierr := s.index.Index(it.ContentHash, map[string]interface{}{
 			"title":   it.Title,
 			"snippet": it.Snippet,
-			"url":     it.URL,
 		}); ierr != nil {
 			fmt.Printf("searchlib: resync reindex %s failed: %v\n", h[:8], ierr)
 		}
@@ -635,7 +629,6 @@ func (s *Store) RebuildIndex() error {
 		if ierr := s.index.Index(it.ContentHash, map[string]interface{}{
 			"title":   it.Title,
 			"snippet": it.Snippet,
-			"url":     it.URL,
 		}); ierr != nil {
 			fmt.Printf("searchlib: rebuild index %s failed: %v\n", h[:8], ierr)
 		}
