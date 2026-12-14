@@ -67,19 +67,15 @@ func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor, l
 	}
 }
 
-// Search 核心搜索：
-//  1. 自建搜索库作为第一层缓存（fresh=true 时跳过），命中直接返回；
-//  2. 外网源串行轮询（round-robin / sticky），第一个非空结果返回；
-//  3. 外网结果按 CacheFill 策略沉淀进搜索库，搜索库自己查询的结果绝不入库（无自循环）。
+// Search 核心搜索，三层：
+//  1. 搜索库(searchlib) 第一层缓存（fresh=true 时跳过），命中直接返回（FromLib:true）；
+//  2. 记忆层(memory) 第二层：搜索库未命中，查本地记忆（FTS5），命中直接返回（Provider:"memory"）；
+//  3. 外网源串行轮询（round-robin / sticky，不含 local 模板），第一个非空结果返回；
+//     外网结果按 CacheFill 策略沉淀进搜索库，并写入 memory 层；搜索库自己查询的结果绝不入库（无自循环）。
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	ctx := context.Background()
 	if max <= 0 {
 		max = g.cfg.Memory.MaxResults
-	}
-
-	templates := g.selectTemplates(tmpl)
-	if len(templates) == 0 {
-		return search.Outcome{}, fmt.Errorf("no enabled provider")
 	}
 
 	// 搜索库是第一层缓存（fresh=true 时跳过，直接打外网）：命中就返回，避免重复付出外部请求
@@ -103,6 +99,22 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 			}, nil
 		}
 		g.libMisses.Add(1)
+	}
+
+	// 记忆层(memory) 第二层：搜索库未命中，查本地记忆（FTS5 倒排），命中直接返回。
+	// memory 层只存外网搜过的完整结果，不参与外网选路，只在此处作为第二层检索。
+	if !fresh && g.store != nil {
+		if out, err := g.searchLocal(query, max); err == nil && len(out.Results) > 0 {
+			out.Provider = "memory"
+			out.Confidence = score.Rate(out)
+			return out, nil
+		}
+	}
+
+	// 外网源串行轮询（local 模板不参与外网选路；local 只查本地记忆，已在第 2 步完成）
+	templates := g.selectExternalTemplates(tmpl)
+	if len(templates) == 0 {
+		return search.Outcome{}, fmt.Errorf("no enabled provider")
 	}
 
 	// 选路：round-robin = 每次从 nextIndex 开始轮转；sticky = 记住上次成功的源，优先从它开始
@@ -174,20 +186,30 @@ func (g *Gateway) WebFetch(rawURL string, waitMs int) (webfetch.Result, error) {
 	return webfetch.Extract(bin, rawURL, o)
 }
 
-func (g *Gateway) selectTemplates(tmpl string) []string {
+// selectExternalTemplates 返回可用于外网选路的模板名列表。
+// local 模板（Type=="local"）只查本地记忆，不参与外网选路，已在 Search() 第 2 步作为第二层检索。
+func (g *Gateway) selectExternalTemplates(tmpl string) []string {
+	allEnabled := []string{}
+	for name, t := range g.cfg.Templates {
+		if t.Enabled && t.Type != "local" {
+			allEnabled = append(allEnabled, name)
+		}
+	}
+	sort.Strings(allEnabled)
+
 	if tmpl != "" {
-		if t := g.cfg.Template(tmpl); t != nil && t.Enabled {
+		if t := g.cfg.Template(tmpl); t != nil && t.Enabled && t.Type != "local" {
 			return []string{tmpl}
 		}
+		// 未知/禁用/local 模板：回退全部可用外网模板
+		return allEnabled
 	}
-	out := []string{}
-	for name, t := range g.cfg.Templates {
-		if t.Enabled {
-			out = append(out, name)
-		}
-	}
-	sort.Strings(out)
-	return out
+	return allEnabled
+}
+
+// selectTemplates 已废弃，保留供旧测试/调用方兼容，等价于 selectExternalTemplates。
+func (g *Gateway) selectTemplates(tmpl string) []string {
+	return g.selectExternalTemplates(tmpl)
 }
 
 func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max int, extra map[string]string) (search.Outcome, error) {
