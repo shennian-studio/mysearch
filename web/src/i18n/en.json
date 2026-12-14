@@ -358,6 +358,8 @@
     "dedupDesc": "Group by content_hash, keep the earliest entry, delete the rest (manual only, not automatic)",
     "deduped": "Deduplicated {n} entries",
     "failDedup": "Dedup failed: {err}",
+    "memoryDedupInterval": "Auto dedup interval (sec)",
+    "memoryDedupIntervalDesc": "0 = disable auto dedup; when enabled, dedup search library by content_hash at this interval, keep earliest entry",
     "indexTitle": "Index Management",
     "indexDesc": "bleve inverted index admin: view index stats, field dictionary, document content, or manually rebuild the index.",
     "indexDocs": "Indexed Docs",

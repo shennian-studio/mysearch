@@ -392,15 +392,23 @@ func (s *Store) RecordHits(ids []int64) error {
 	return err
 }
 
-// DeleteByHash 按 content_hash 删除 SQLite 行。bleve 索引因插入时未指定文档 ID，无法直接按
-// content_hash 删除，残留条目会在下次 Search 时因 SQLite 查无此行而被自动过滤；
-// 可定期通过启动时 resync 清理 bleve 残留。
+// DeleteByHash 按 content_hash 删除 SQLite 行，并同步删除 bleve 索引文档。
 func (s *Store) DeleteByHash(contentHash string) error {
 	if strings.TrimSpace(contentHash) == "" {
 		return fmt.Errorf("content_hash empty")
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	_, err := s.db.Exec(`DELETE FROM search_lib WHERE content_hash = ?`, contentHash)
-	return err
+	if err != nil {
+		return err
+	}
+	if s.index != nil {
+		if derr := s.index.Delete(contentHash); derr != nil {
+			fmt.Printf("searchlib: delete bleve %s failed: %v\n", contentHash[:8], derr)
+		}
+	}
+	return nil
 }
 
 // Dedup 按 content_hash 去重：同一 content_hash 保留 id 最小（最早）的一条，删除其余重复行。
@@ -408,6 +416,30 @@ func (s *Store) DeleteByHash(contentHash string) error {
 func (s *Store) Dedup() (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// 先查出要删除的 content_hash，以便同步清理 bleve 索引
+	rows, err := s.db.Query(`SELECT content_hash FROM search_lib WHERE id NOT IN (
+		SELECT MIN(id) FROM search_lib GROUP BY content_hash
+	)`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var dupHashes []string
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err == nil {
+			dupHashes = append(dupHashes, h)
+		}
+	}
+	// 从 bleve 删除重复文档
+	if s.index != nil {
+		for _, h := range dupHashes {
+			if derr := s.index.Delete(h); derr != nil {
+				fmt.Printf("searchlib: dedup delete bleve %s failed: %v\n", h[:8], derr)
+			}
+		}
+	}
+	// 从 SQLite 删除重复行
 	res, err := s.db.Exec(`DELETE FROM search_lib WHERE id NOT IN (
 		SELECT MIN(id) FROM search_lib GROUP BY content_hash
 	)`)

@@ -167,6 +167,16 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
             <span className="text-[10px]" style={{ color: 'var(--text-sub)' }}>{it.memoryBackupKeepDesc}</span>
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryDedupInterval}</label>
+            <input
+              type="number"
+              min="0"
+              value={s.memory.dedupIntervalSec}
+              onChange={(e) => setS({ ...s, memory: { ...s.memory, dedupIntervalSec: Number(e.target.value) || s.memory.dedupIntervalSec } })}
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+            <span className="text-[10px]" style={{ color: 'var(--text-sub)' }}>{it.memoryDedupIntervalDesc}</span>
           </div>
         </div>
         <div className="mt-4 text-xs" style={{ color: 'var(--text-dim)' }}>{it.note}</div>

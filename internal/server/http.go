@@ -472,6 +472,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				"scoreThreshold":    c.Memory.ScoreThreshold,
 				"backupIntervalSec": c.Memory.BackupIntervalSec,
 				"backupKeep":        c.Memory.BackupKeep,
+				"dedupIntervalSec":  c.Memory.DedupIntervalSec,
 			},
 		})
 	case http.MethodPost:
@@ -493,6 +494,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				ScoreThreshold    int    `json:"scoreThreshold"`
 				BackupIntervalSec int    `json:"backupIntervalSec"`
 				BackupKeep        int    `json:"backupKeep"`
+				DedupIntervalSec  int    `json:"dedupIntervalSec"`
 			} `json:"memory"`
 		}
 		if json.NewDecoder(r.Body).Decode(&req) != nil {
@@ -515,6 +517,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		c.Memory.ScoreThreshold = req.Memory.ScoreThreshold
 		c.Memory.BackupIntervalSec = req.Memory.BackupIntervalSec
 		c.Memory.BackupKeep = req.Memory.BackupKeep
+		c.Memory.DedupIntervalSec = req.Memory.DedupIntervalSec
 		if err := c.Save(s.cfgPath); err != nil {
 			jsonResp(w, 500, map[string]any{"error": err.Error()})
 			return

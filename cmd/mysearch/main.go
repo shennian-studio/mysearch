@@ -129,6 +129,24 @@ func main() {
 		log.Printf("自动备份已启用: interval=%ds keep=%d dir=%s", intervalSec, keep, backupDir)
 	}
 
+	// 自动去重：按 content_hash 聚合，保留最早一条，删除其余重复行。
+	// DedupIntervalSec > 0 时启用；每隔该秒数执行一次去重。
+	dedupIntervalSec := cfg.MemoryDedup()
+	if dedupIntervalSec > 0 {
+		go func() {
+			for {
+				time.Sleep(time.Duration(dedupIntervalSec) * time.Second)
+				n, err := gw.DedupLib()
+				if err != nil {
+					log.Printf("自动去重失败: %v", err)
+				} else if n > 0 {
+					log.Printf("自动去重完成: 删除了 %d 条重复行", n)
+				}
+			}
+		}()
+		log.Printf("自动去重已启用: interval=%ds", dedupIntervalSec)
+	}
+
 	addr := fmt.Sprintf("%s:%d", cfg.Bind, cfg.Port)
 	log.Printf("mysearch listening on %s (lib=%s)", addr, libDbPath)
 	if err := http.ListenAndServe(addr, srv.Handler()); err != nil {

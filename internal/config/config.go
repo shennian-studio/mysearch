@@ -77,6 +77,9 @@ type MemoryConfig struct {
 	// 0 表示不启用自动备份（仍可手动运行 mysearch-backup CLI）；BackupKeep 保留最近 N 份。
 	BackupIntervalSec int `json:"backupIntervalSec"`
 	BackupKeep        int `json:"backupKeep"`
+	// 自动去重：DedupIntervalSec 秒执行一次按 content_hash 去重，保留最早一条，
+	// 0 表示不启用自动去重（仍可手动通过 /api/lib/dedup 触发）。
+	DedupIntervalSec int `json:"dedupIntervalSec"`
 }
 
 // LogConfig 日志配置
@@ -214,6 +217,9 @@ func Load(path string) (*Config, error) {
 	if cfg.Memory.BackupKeep == 0 {
 		cfg.Memory.BackupKeep = 5 // 默认保留最近 5 份自动备份
 	}
+	if cfg.Memory.DedupIntervalSec == 0 {
+		cfg.Memory.DedupIntervalSec = 0 // 默认不启用自动去重，手动触发
+	}
 	return cfg, nil
 }
 
@@ -323,6 +329,13 @@ func (c *Config) MemoryBackup() (intervalSec, keep int) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.Memory.BackupIntervalSec, c.Memory.BackupKeep
+}
+
+// MemoryDedup 返回自动去重配置（intervalSec>0 表示启用；单位秒）。
+func (c *Config) MemoryDedup() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.Memory.DedupIntervalSec
 }
 
 func isLocal(u string) bool {

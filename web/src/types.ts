@@ -95,6 +95,7 @@ export type Settings = {
     scoreThreshold: number
     backupIntervalSec: number
     backupKeep: number
+    dedupIntervalSec: number
   }
 }
 

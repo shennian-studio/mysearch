@@ -212,7 +212,13 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		return search.Outcome{}, err
 	}
 	proxy, noProxy, ipFamily := g.cfg.EgressOf(inst)
+	// 超时配置：实例 extra 中的 timeout_ms > 0 时使用，否则默认 20s
 	timeoutMs := 20000
+	if v := inst.Extra["timeout_ms"]; v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			timeoutMs = n
+		}
+	}
 	// 无头浏览器（Moli CDP）参数：实例 extra + 请求 extra 合并，未配则回落全局 moli 配置
 	sctxExtra := map[string]string{}
 	for k, v := range inst.Extra {
@@ -234,7 +240,17 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		Ctx: ctx, Egress: search.Egress{Proxy: proxy, NoProxy: noProxy, IPFamily: ipFamily},
 		APIKey: inst.APIKey, Extra: sctxExtra, TimeoutMs: timeoutMs,
 	}
-	out, err := p.Search(query, max, sctx)
+	// 搜索与重试：失败后重试 1 次，重试前短暂休眠避免雪崩
+	var out search.Outcome
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			time.Sleep(500 * time.Millisecond)
+		}
+		out, err = p.Search(query, max, sctx)
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
 		g.markFail(inst.ID, name)
 		if g.monitor != nil {

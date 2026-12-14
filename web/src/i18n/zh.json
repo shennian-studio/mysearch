@@ -358,6 +358,8 @@
     "dedupDesc": "按 content_hash 聚合，保留最早一条，删除其余重复行（仅手动触发，不自动）",
     "deduped": "已去重 {n} 条重复",
     "failDedup": "去重失败：{err}",
+    "memoryDedupInterval": "自动去重间隔（秒）",
+    "memoryDedupIntervalDesc": "0=不启用自动去重；启用后按此间隔对搜索库按 content_hash 去重，保留最早一条",
     "indexTitle": "索引管理",
     "indexDesc": "bleve 倒排索引后台管理，查看索引统计、字段词典、文档内容，或手动重建索引。",
     "indexDocs": "索引文档",
