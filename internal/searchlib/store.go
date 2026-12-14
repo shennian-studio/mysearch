@@ -40,6 +40,10 @@ func New(dbPath string) (*Store, error) {
 		// bleve 初始化失败不阻断：退回 SQLite LIKE 检索
 		fmt.Printf("searchlib: bleve init failed, fallback to LIKE: %v\n", err)
 	}
+	// 启动时对账 bleve 与 SQLite：删除 bleve 中的残留 doc，补回未索引的条目
+	if err := s.Resync(); err != nil {
+		fmt.Printf("searchlib: resync failed: %v\n", err)
+	}
 	return s, nil
 }
 
@@ -354,6 +358,68 @@ func (s *Store) Stats() (int64, error) {
 	var n int64
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM search_lib`).Scan(&n)
 	return n, err
+}
+
+// Resync 把 bleve 倒排与 SQLite 元数据对账，防止“搜到但查无此行”或“该有的搜不到”：
+//  1. bleve 中有但 SQLite 中无的 doc，从 bleve 删除（残留清理）
+//  2. SQLite 中有但 bleve 中无的 doc，重新入 bleve（补齐索引）
+//
+// 调用时必须已持有 s.mu（New() 启动阶段或外层已锁）。
+func (s *Store) Resync() error {
+	if s.index == nil {
+		return nil
+	}
+	// 1) 收集 bleve 的全部 doc ID（= content_hash）
+	q := bleve.NewMatchAllQuery()
+	req := bleve.NewSearchRequestOptions(q, 100000, 0, false)
+	res, err := s.index.Search(req)
+	if err != nil {
+		return fmt.Errorf("bleve matchall: %w", err)
+	}
+	bleveIDs := map[string]struct{}{}
+	for _, h := range res.Hits {
+		bleveIDs[h.ID] = struct{}{}
+	}
+	// 2) bleve 有但 SQLite 无的，从 bleve 删除
+	for id := range bleveIDs {
+		var exists string
+		if err := s.db.QueryRow(`SELECT content_hash FROM search_lib WHERE content_hash=?`, id).Scan(&exists); err != nil {
+			if derr := s.index.Delete(id); derr != nil {
+				fmt.Printf("searchlib: resync delete bleve %s failed: %v\n", id[:8], derr)
+			}
+		}
+	}
+	// 3) SQLite 有但 bleve 无的，取完整记录重新索引
+	rows, err := s.db.Query(`SELECT content_hash FROM search_lib`)
+	if err != nil {
+		return fmt.Errorf("sqlite list: %w", err)
+	}
+	defer rows.Close()
+	var sqliteHashes []string
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err == nil {
+			sqliteHashes = append(sqliteHashes, h)
+		}
+	}
+	for _, h := range sqliteHashes {
+		if _, ok := bleveIDs[h]; ok {
+			continue
+		}
+		items, err := s.fetchByHashes([]string{h}, 1)
+		if err != nil || len(items) == 0 {
+			continue
+		}
+		it := items[0]
+		if ierr := s.index.Index(it.ContentHash, map[string]interface{}{
+			"title":   it.Title,
+			"snippet": it.Snippet,
+			"url":     it.URL,
+		}); ierr != nil {
+			fmt.Printf("searchlib: resync reindex %s failed: %v\n", h[:8], ierr)
+		}
+	}
+	return nil
 }
 
 // normalizeQuery 把查询拆成小写 token，去除标点。
