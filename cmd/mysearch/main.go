@@ -16,7 +16,6 @@ import (
 	"mysearch/internal/backup"
 	"mysearch/internal/config"
 	"mysearch/internal/logx"
-	"mysearch/internal/memory"
 	"mysearch/internal/moli"
 	"mysearch/internal/monitor"
 	"mysearch/internal/searchlib"
@@ -51,23 +50,21 @@ func main() {
 		log.Printf("配置警告（%s）:\n  - %s", *cfgPath, strings.Join(v.Warns, "\n  - "))
 	}
 
-	// 记忆层
-	dbPath := cfg.Memory.DBPath
-	if !filepath.IsAbs(dbPath) {
-		dbPath = filepath.Join(filepath.Dir(*cfgPath), dbPath)
-	}
-	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+	// 搜索库（自建搜索库，轻量摘要，不存全文；9router 命名风格）
+	libDbPath := filepath.Join(filepath.Dir(*cfgPath), "search_lib.db")
+	if err := os.MkdirAll(filepath.Dir(libDbPath), 0o755); err != nil {
 		log.Fatalf("mkdir data: %v", err)
 	}
-	store, err := memory.Open(dbPath)
+	libStore, err := searchlib.New(libDbPath)
 	if err != nil {
-		log.Fatalf("open memory: %v", err)
+		log.Fatalf("open search lib: %v", err)
 	}
-	defer store.Close()
+	defer libStore.Close()
+	libSvc := searchlib.NewService(libStore)
 
 	// Cookie 池持久化（data/cookies.json）：进程重启后 cookie 不丢失，
 	// 避免每次重启都重新过 Anubis 挑战或重新获取 vqd。
-	cookiesPath := filepath.Join(filepath.Dir(dbPath), "cookies.json")
+	cookiesPath := filepath.Join(filepath.Dir(libDbPath), "cookies.json")
 	if err := moli.DefaultCookiePool.Load(cookiesPath); err != nil {
 		log.Printf("加载 cookie 池失败（忽略）: %v", err)
 	}
@@ -82,19 +79,10 @@ func main() {
 	moli.SetMaxConcurrent(cfg.Moli.MaxConcurrent)
 	log.Printf("moli maxConcurrent=%d", moli.MaxConcurrent())
 
-	// 搜索库（自建搜索库，轻量摘要，不存全文；9router 命名风格）
-	libDbPath := filepath.Join(filepath.Dir(dbPath), "search_lib.db")
-	libStore, err := searchlib.New(libDbPath)
-	if err != nil {
-		log.Fatalf("open search lib: %v", err)
-	}
-	defer libStore.Close()
-	libSvc := searchlib.NewService(libStore)
-
 	// 监控（请求计数 + 状态块 + 进程内存），持久化到 data/counters.json
-	countersPath := filepath.Join(filepath.Dir(dbPath), "counters.json")
+	countersPath := filepath.Join(filepath.Dir(libDbPath), "counters.json")
 	mon := monitor.New(countersPath, 10, 20) // 20 格 × 10 分钟，照搬 myrelay
-	gw := server.NewGateway(cfg, store, mon, libSvc)
+	gw := server.NewGateway(cfg, mon, libSvc)
 
 	// 内嵌前端：webFS 根是 web/，取 web/dist 子目录
 	var web fs.FS
@@ -117,7 +105,7 @@ func main() {
 	// 自动备份（VACUUM INTO 一致性快照，自动包含 WAL 数据）。
 	// BackupIntervalSec > 0 时启用；每隔该秒数备份一次到 data/backups/，保留最近 BackupKeep 份。
 	// 始终启动后台 goroutine，运行时修改配置即时生效（intervalSec=0 时不执行备份，仅短暂轮询）。
-	backupDir := filepath.Join(filepath.Dir(dbPath), "backups")
+	backupDir := filepath.Join(filepath.Dir(libDbPath), "backups")
 	go func() {
 		var intervalSec, keep int
 		for {
@@ -126,7 +114,7 @@ func main() {
 				time.Sleep(time.Duration(intervalSec) * time.Second)
 				ts := time.Now().Format("20060102-150405")
 				out := filepath.Join(backupDir, fmt.Sprintf("mysearch-%s.db", ts))
-				if err := backup.Backup(dbPath, out, keep, true); err != nil {
+				if err := backup.Backup(libDbPath, out, keep, true); err != nil {
 					log.Printf("自动备份失败: %v", err)
 				} else {
 					log.Printf("自动备份完成: %s", out)
@@ -142,7 +130,7 @@ func main() {
 	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Bind, cfg.Port)
-	log.Printf("mysearch listening on %s (memory=%s)", addr, dbPath)
+	log.Printf("mysearch listening on %s (lib=%s)", addr, libDbPath)
 	if err := http.ListenAndServe(addr, srv.Handler()); err != nil {
 		log.Fatal(err)
 	}

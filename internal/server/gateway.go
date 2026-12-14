@@ -3,7 +3,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"mysearch/internal/config"
-	"mysearch/internal/memory"
 	"mysearch/internal/moli"
 	"mysearch/internal/monitor"
 	"mysearch/internal/provider"
@@ -26,7 +24,6 @@ import (
 // Gateway 搜索网关
 type Gateway struct {
 	cfg         *config.Config
-	store       *memory.Store
 	lib         *searchlib.LibService
 	monitor     *monitor.Monitor
 	mu          sync.Mutex
@@ -60,9 +57,9 @@ func (h *healthEntry) Rate() int {
 	return r
 }
 
-func NewGateway(cfg *config.Config, store *memory.Store, mon *monitor.Monitor, lib *searchlib.LibService) *Gateway {
+func NewGateway(cfg *config.Config, mon *monitor.Monitor, lib *searchlib.LibService) *Gateway {
 	return &Gateway{
-		cfg: cfg, store: store, monitor: mon, lib: lib,
+		cfg: cfg, monitor: mon, lib: lib,
 		health: map[string]*healthEntry{},
 	}
 }
@@ -168,7 +165,7 @@ func (g *Gateway) WebFetch(rawURL string, waitMs int) (webfetch.Result, error) {
 }
 
 // selectExternalTemplates 返回可用于外网选路的模板名列表。
-// local 模板（Type=="local"）只查本地记忆，不参与外网选路，已在 Search() 第 2 步作为第二层检索。
+// local 模板（Type=="local"）只查本地搜索库，不参与外网选路。
 func (g *Gateway) selectExternalTemplates(tmpl string) []string {
 	allEnabled := []string{}
 	for name, t := range g.cfg.Templates {
@@ -255,33 +252,24 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	return out, nil
 }
 
-// searchLocal 查询本地搜索库（FTS5 倒排），返回历史搜索结果。
+// searchLocal 查询本地搜索库（倒排检索），返回历史搜索结果。
 func (g *Gateway) searchLocal(query string, max int) (search.Outcome, error) {
-	if g.store == nil {
-		return search.Outcome{}, fmt.Errorf("local: memory store not enabled")
+	if g.lib == nil {
+		return search.Outcome{}, fmt.Errorf("local: searchlib not enabled")
 	}
-	hits := g.store.SearchFTS(query, max)
-	if len(hits) == 0 {
+	items, err := g.lib.Search(query, max)
+	if err != nil {
+		return search.Outcome{}, fmt.Errorf("local: %v", err)
+	}
+	if len(items) == 0 {
 		return search.Outcome{}, fmt.Errorf("local: no results")
 	}
-	results := []search.Result{}
-	for _, h := range hits {
-		out, _, _ := g.store.ByID(h.ID)
-		if out == nil {
-			continue
-		}
-		for _, r := range out.Results {
-			results = append(results, r)
-		}
+	results := make([]search.Result, 0, len(items))
+	for _, it := range items {
+		results = append(results, it.ToResult(0))
 		if len(results) >= max {
 			break
 		}
-	}
-	if len(results) == 0 {
-		return search.Outcome{}, fmt.Errorf("local: no results")
-	}
-	if len(results) > max {
-		results = results[:max]
 	}
 	return search.Outcome{Results: results, Provider: "local"}, nil
 }
@@ -394,32 +382,32 @@ func (g *Gateway) MonitorMemHistory() []monitor.MemSample {
 	return g.monitor.MemoryHistory()
 }
 
-// MemoryCount 记忆条数
+// MemoryCount 记忆条数（search_lib 总条数）。
 func (g *Gateway) MemoryCount() (int64, error) {
-	if g.store == nil {
+	if g.lib == nil {
 		return 0, nil
 	}
-	return g.store.Stats()
+	return g.lib.Store().Stats()
 }
 
-// KnowledgeSearch 只查本地知识库（倒排检索 + 取回完整结果）
+// KnowledgeSearch 只查本地搜索库（倒排检索 + 取回完整结果）。
 func (g *Gateway) KnowledgeSearch(query string) (map[string]any, error) {
-	if g.store == nil {
-		return map[string]any{"results": []any{}, "note": "memory store not enabled"}, nil
+	if g.lib == nil {
+		return map[string]any{"results": []any{}, "note": "searchlib not enabled"}, nil
 	}
-	hits := g.store.SearchFTS(query, 20)
+	items, err := g.lib.Search(query, 20)
+	if err != nil {
+		return nil, err
+	}
 	results := []map[string]any{}
-	for _, h := range hits {
-		out, _, _ := g.store.ByID(h.ID)
-		if out == nil {
-			continue
-		}
+	for _, it := range items {
+		r := it.ToResult(0)
 		results = append(results, map[string]any{
-			"id": h.ID, "confidence": h.Confidence, "hit_count": h.HitCount,
-			"results": out.Results, "provider": out.Provider,
+			"id": it.ContentHash, "confidence": int(it.Score * 100), "hit_count": it.HitCount,
+			"results": []search.Result{r}, "provider": it.CiteProvider,
 		})
 	}
-	count, _ := g.store.Stats()
+	count, _ := g.lib.Store().Stats()
 	return map[string]any{"results": results, "total": count, "query": query}, nil
 }
 
@@ -457,25 +445,20 @@ type ImportItem struct {
 // Import 批量侧载搜索结果到本地库（只追加不覆盖，同一查询可多次入库）。
 // 返回实际写入条数。查询为空或结果为空的项会跳过。
 func (g *Gateway) Import(items []ImportItem) (int, error) {
-	if g.store == nil {
-		return 0, fmt.Errorf("store not enabled")
+	if g.lib == nil {
+		return 0, fmt.Errorf("searchlib not enabled")
 	}
 	n := 0
 	for _, it := range items {
 		if strings.TrimSpace(it.Query) == "" || len(it.Results) == 0 {
 			continue
 		}
-		key := memory.SemanticKey(it.Query, map[string]string{"t": it.Provider})
-		understanding, _ := json.Marshal(search.Outcome{Results: it.Results, Provider: it.Provider})
-		raw, _ := json.Marshal(it.Raw)
-		conf := it.Confidence
-		if conf <= 0 {
-			conf = 60
-		}
-		if err := g.store.Save(key, it.Query, it.Provider, string(understanding), string(raw), conf); err != nil {
+		out := search.Outcome{Results: it.Results, Provider: it.Provider}
+		count, err := g.lib.ImportOutcome(out, it.Provider)
+		if err != nil {
 			continue
 		}
-		n++
+		n += count
 	}
 	return n, nil
 }

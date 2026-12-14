@@ -16,7 +16,6 @@ import (
 
 	"mysearch/internal/config"
 	"mysearch/internal/logx"
-	"mysearch/internal/memory"
 	"mysearch/internal/monitor"
 )
 
@@ -34,13 +33,8 @@ func newTestServer(t *testing.T) (*Server, *httptest.Server) {
 	if err := cfg.Save(cfgPath); err != nil {
 		t.Fatalf("save cfg: %v", err)
 	}
-	store, err := memory.Open(filepath.Join(dir, "m.db"))
-	if err != nil {
-		t.Fatalf("open memory: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
 	mon := monitor.New(filepath.Join(dir, "counters.json"), 10, 20)
-	gw := NewGateway(cfg, store, mon, nil)
+	gw := NewGateway(cfg, mon, nil)
 	logger := logx.New(filepath.Join(dir, "logs"))
 	s := New(cfg, gw, nil, logger)
 	s.SetConfigPath(cfgPath)
@@ -62,13 +56,8 @@ func newEmptyServer(t *testing.T) (*Server, *httptest.Server) {
 	// 实例存在但禁用 → 不会发起任何网络请求
 	cfg.Instances = []*config.Instance{{ID: "ddg-1", Template: "duckduckgo", Enabled: false}}
 	_ = cfg.Save(cfgPath)
-	store, err := memory.Open(filepath.Join(dir, "m.db"))
-	if err != nil {
-		t.Fatalf("open memory: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
 	mon := monitor.New(filepath.Join(dir, "counters.json"), 10, 20)
-	gw := NewGateway(cfg, store, mon, nil)
+	gw := NewGateway(cfg, mon, nil)
 	logger := logx.New(filepath.Join(dir, "logs"))
 	s := New(cfg, gw, nil, logger)
 	s.SetConfigPath(cfgPath)

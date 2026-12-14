@@ -49,7 +49,7 @@ func Backup(dbPath, out string, keep int, verify bool) error {
 	return nil
 }
 
-// verifyDB 打开备份并检查 memory 表可读。
+// verifyDB 打开备份并检查 search_lib 表可读。
 func verifyDB(path string) error {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -57,8 +57,8 @@ func verifyDB(path string) error {
 	}
 	defer db.Close()
 	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM memory`).Scan(&n); err != nil {
-		return fmt.Errorf("校验失败（读不到 memory 表）: %w", err)
+	if err := db.QueryRow(`SELECT count(*) FROM search_lib`).Scan(&n); err != nil {
+		return fmt.Errorf("校验失败（读不到 search_lib 表）: %w", err)
 	}
 	return nil
 }

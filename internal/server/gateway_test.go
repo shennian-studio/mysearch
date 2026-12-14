@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"mysearch/internal/config"
-	"mysearch/internal/memory"
 	"mysearch/internal/monitor"
 )
 
@@ -22,13 +21,8 @@ func newGateway(t *testing.T) (*Gateway, *config.Config) {
 		{ID: "bing-1", Template: "bing", Enabled: true},
 		{ID: "bing-2", Template: "bing", Enabled: true},
 	}
-	store, err := memory.Open(filepath.Join(dir, "m.db"))
-	if err != nil {
-		t.Fatalf("open memory: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
 	mon := monitor.New(filepath.Join(dir, "counters.json"), 10, 20)
-	return NewGateway(cfg, store, mon, nil), cfg
+	return NewGateway(cfg, mon, nil), cfg
 }
 
 func TestPickHealthyPrefersHigherRate(t *testing.T) {
