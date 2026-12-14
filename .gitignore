@@ -29,3 +29,8 @@ echproxy-linux-*
 backups/
 counters.json
 search_lib.db.bleve/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
