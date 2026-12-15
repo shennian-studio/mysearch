@@ -286,6 +286,8 @@
     "strategySticky": "Sticky",
     "strategyAggregate": "Aggregate",
     "strategyDesc": "Round-robin: start at the next source each time, the first source with results wins (small set); Sticky: remember the last successful source and start there; Aggregate: query all enabled sources, merge and dedupe, bounded results",
+    "aggregateTimeout": "Aggregate deadline (ms)",
+    "aggregateTimeoutDesc": "Aggregate strategy returns already-received results after this; 0 = default 8000ms",
     "cacheFill": "Cache external results into library",
     "cacheFillDesc": "When enabled, external search results are automatically stored in the search library; results found by the library itself are never re-stored",
     "cooldownMs": "Provider failure cooldown (ms)",

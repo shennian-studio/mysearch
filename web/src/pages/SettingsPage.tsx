@@ -79,6 +79,16 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               <option value="aggregate">{t('settings.strategyAggregate')}</option>
             </select>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.strategyDesc}</div>
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.aggregateTimeout}</label>
+            <input
+              type="number"
+              min={0}
+              value={s.aggregateTimeoutMs ?? 8000}
+              onChange={(e) => setS({ ...s, aggregateTimeoutMs: Number(e.target.value) || 0 })}
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.aggregateTimeoutDesc}</div>
             <label className="flex cursor-pointer items-start gap-2 text-sm" style={{ color: 'var(--text)' }}>
               <input
                 type="checkbox"

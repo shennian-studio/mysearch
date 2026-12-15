@@ -114,23 +114,26 @@ type Config struct {
 	Default string `json:"default"`
 	// Strategy 搜索策略：round-robin / sticky = 轮询（串行问源，第一个有结果的源胜出，起点不同）；
 	// aggregate = 聚合（查询全部启用源，合并去重，上限 MaxResults）。每种策略各有一套独立实现。
-	Strategy   string                `json:"strategy"`
-	CooldownMs int                   `json:"cooldownMs"`
-	CacheFill  bool                  `json:"cacheFill,omitempty"` // 外网搜索结果自动入库搜索库缓存
-	Templates  map[string]*Template  `json:"templates"`
-	Instances  []*Instance           `json:"instances"`
-	ProxyPools map[string]*ProxyPool `json:"proxyPools"`
-	Memory     MemoryConfig          `json:"memory"`
-	Log        LogConfig             `json:"log"`
-	MihomoSync MihomoSyncConfig      `json:"mihomoSync"`
-	Moli       MoliConfig            `json:"moli"`
-	mu         sync.RWMutex
+	Strategy string `json:"strategy"`
+	// AggregateTimeoutMs 聚合策略的总时限（毫秒）：并发扇出全部启用源后，最多等这么久就返回已到的结果。
+	// <=0 用默认 8000。聚合必须在时限内返回，不能无界等慢源。
+	AggregateTimeoutMs int                   `json:"aggregateTimeoutMs"`
+	CooldownMs         int                   `json:"cooldownMs"`
+	CacheFill          bool                  `json:"cacheFill,omitempty"` // 外网搜索结果自动入库搜索库缓存
+	Templates          map[string]*Template  `json:"templates"`
+	Instances          []*Instance           `json:"instances"`
+	ProxyPools         map[string]*ProxyPool `json:"proxyPools"`
+	Memory             MemoryConfig          `json:"memory"`
+	Log                LogConfig             `json:"log"`
+	MihomoSync         MihomoSyncConfig      `json:"mihomoSync"`
+	Moli               MoliConfig            `json:"moli"`
+	mu                 sync.RWMutex
 }
 
 func DefaultConfig() *Config {
 	return &Config{
 		Bind: "0.0.0.0", Port: DefaultPort, Token: "",
-		Default: "duckduckgo", Strategy: "round-robin", CooldownMs: 30000, CacheFill: true,
+		Default: "duckduckgo", Strategy: "round-robin", AggregateTimeoutMs: 8000, CooldownMs: 30000, CacheFill: true,
 		Templates:  map[string]*Template{},
 		Instances:  []*Instance{},
 		ProxyPools: map[string]*ProxyPool{},
@@ -249,6 +252,7 @@ func (c *Config) Apply(next *Config) {
 	c.Token = next.Token
 	c.Default = next.Default
 	c.Strategy = next.Strategy
+	c.AggregateTimeoutMs = next.AggregateTimeoutMs
 	c.CooldownMs = next.CooldownMs
 	c.Templates = next.Templates
 	c.Instances = next.Instances

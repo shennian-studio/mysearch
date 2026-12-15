@@ -452,13 +452,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		jsonResp(w, 200, map[string]any{
-			"bind":       c.Bind,
-			"port":       c.Port,
-			"token":      c.Token,
-			"default":    c.Default,
-			"strategy":   c.Strategy,
-			"cooldownMs": c.CooldownMs,
-			"cacheFill":  c.CacheFill,
+			"bind":               c.Bind,
+			"port":               c.Port,
+			"token":              c.Token,
+			"default":            c.Default,
+			"strategy":           c.Strategy,
+			"aggregateTimeoutMs": c.AggregateTimeoutMs,
+			"cooldownMs":         c.CooldownMs,
+			"cacheFill":          c.CacheFill,
 			"moli": map[string]any{
 				"mode":          c.Moli.Mode,
 				"bin":           c.Moli.Bin,
@@ -477,14 +478,15 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		})
 	case http.MethodPost:
 		var req struct {
-			Bind       string `json:"bind"`
-			Port       int    `json:"port"`
-			Token      string `json:"token"`
-			Default    string `json:"default"`
-			Strategy   string `json:"strategy"`
-			CooldownMs int    `json:"cooldownMs"`
-			CacheFill  bool   `json:"cacheFill"`
-			Moli       struct {
+			Bind               string `json:"bind"`
+			Port               int    `json:"port"`
+			Token              string `json:"token"`
+			Default            string `json:"default"`
+			Strategy           string `json:"strategy"`
+			AggregateTimeoutMs int    `json:"aggregateTimeoutMs"`
+			CooldownMs         int    `json:"cooldownMs"`
+			CacheFill          bool   `json:"cacheFill"`
+			Moli               struct {
 				MaxConcurrent int `json:"maxConcurrent"`
 			} `json:"moli"`
 			Memory struct {
@@ -506,6 +508,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		c.Token = req.Token
 		c.Default = req.Default
 		c.Strategy = req.Strategy
+		c.AggregateTimeoutMs = req.AggregateTimeoutMs
 		c.CooldownMs = req.CooldownMs
 		c.CacheFill = req.CacheFill
 		c.Moli.MaxConcurrent = req.Moli.MaxConcurrent

@@ -80,6 +80,7 @@ export type Settings = {
   token: string
   default: string
   strategy: string
+  aggregateTimeoutMs: number
   cooldownMs: number
   cacheFill: boolean
   moli: {

@@ -163,13 +163,14 @@ func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error
 //
 // 与 searchPoll 完全独立的实现。三点必须保证：
 //  1. 并发扇出：N 个源并行查，而不是串行（串行最坏 N×超时，会挂死请求）。
-//  2. 总时限：最多 aggregateDeadline 就返回已到的结果——不能 wg.Wait() 死等，
+//  2. 总时限：最多 cfg.AggregateTimeoutMs 就返回已到的结果——不能 wg.Wait() 死等，
 //     因为不认 ctx 的 provider 会拖到自己的超时（实测 88s），必须靠 select 兜底。
 //  3. 无数据竞争：结果走带缓冲 channel（容量=源数），goroutine 只往 channel 写，
 //     不共享切片；超时后仍在跑的 goroutine 往 buffer 写，永不阻塞，随 ctx 取消退出。
 //
 // 结果有界（≤max）。跨源 Score 不可比（各源归一化口径不同），所以只按源序合并、不重排。
-const aggregateDeadline = 8 * time.Second
+// 总时限读配置 cfg.AggregateTimeoutMs（设置页可配），未设（<=0）用 defaultAggregateTimeoutMs。
+const defaultAggregateTimeoutMs = 8000
 
 func (g *Gateway) searchAggregate(query, tmpl string, max int) (search.Outcome, error) {
 	templates := g.selectExternalTemplates(tmpl)
@@ -178,7 +179,11 @@ func (g *Gateway) searchAggregate(query, tmpl string, max int) (search.Outcome, 
 	}
 	startIdx := g.pickStart(templates)
 
-	ctx, cancel := context.WithTimeout(context.Background(), aggregateDeadline)
+	timeoutMs := g.cfg.AggregateTimeoutMs
+	if timeoutMs <= 0 {
+		timeoutMs = defaultAggregateTimeoutMs
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 
 	type part struct {

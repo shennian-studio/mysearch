@@ -57,6 +57,9 @@ func (c *Config) Validate() ValidationResult {
 	default:
 		addErr("strategy 非法: %q（应为 sticky / round-robin / aggregate）", c.Strategy)
 	}
+	if c.AggregateTimeoutMs < 0 {
+		addErr("aggregateTimeoutMs 非法: %d（应为 >=0，0=默认 8000）", c.AggregateTimeoutMs)
+	}
 	if c.Bind == "" {
 		addWarn("bind 为空，将监听所有网卡")
 	}
