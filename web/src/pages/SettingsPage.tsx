@@ -189,6 +189,60 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
             />
             <span className="text-[10px]" style={{ color: 'var(--text-sub)' }}>{it.memoryDedupIntervalDesc}</span>
           </div>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchAlgorithm}</label>
+            <select
+              value={s.search?.algorithm ?? 'default'}
+              onChange={(e) => setS({ ...s, search: { ...s.search, algorithm: e.target.value } })}
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              <option value="default">{t('settings.algorithmDefault')}</option>
+            </select>
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchAlgorithmDesc}</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchDecayTau}</label>
+                <input
+                  type="number" min="0" step="1"
+                  value={s.search?.decayTauDays ?? 30}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, decayTauDays: Number(e.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+              </div>
+              <div>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchDecayWeight}</label>
+                <input
+                  type="number" min="0" step="0.05"
+                  value={s.search?.decayWeight ?? 0.1}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, decayWeight: Number(e.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+              </div>
+            </div>
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchDecayDesc}</div>
+            <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.searchConfidence}</div>
+            <div className="grid grid-cols-3 gap-2">
+              {([
+                ['base', it.confBase], ['step8', it.confStep8], ['step4', it.confStep4],
+                ['step2', it.confStep2], ['step1', it.confStep1], ['engine3', it.confEngine3],
+                ['engine2', it.confEngine2], ['answer', it.confAnswer], ['max', it.confMax],
+              ] as [keyof typeof s.search.confidence, string][]).map(([k, label]) => (
+                <div key={k}>
+                  <label className="text-[11px]" style={{ color: 'var(--text-sub)' }}>{label}</label>
+                  <input
+                    type="number" min="0" max="100"
+                    value={s.search?.confidence?.[k] ?? 0}
+                    onChange={(e) => setS({ ...s, search: { ...s.search, confidence: { ...s.search.confidence, [k]: Number(e.target.value) || 0 } } })}
+                    className="mt-0.5 w-full rounded-xl border py-2 pl-3 pr-2 text-sm outline-none"
+                    style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
         <div className="mt-4 text-xs" style={{ color: 'var(--text-dim)' }}>{it.note}</div>
         <div className="mt-4 flex items-center gap-3">

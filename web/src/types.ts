@@ -98,6 +98,22 @@ export type Settings = {
     backupKeep: number
     dedupIntervalSec: number
   }
+  search: {
+    algorithm: string
+    decayTauDays: number
+    decayWeight: number
+    confidence: {
+      base: number
+      step8: number
+      step4: number
+      step2: number
+      step1: number
+      engine3: number
+      engine2: number
+      answer: number
+      max: number
+    }
+  }
 }
 
 export type ProcessInfo = {

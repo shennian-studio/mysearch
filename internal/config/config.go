@@ -106,6 +106,29 @@ type MoliConfig struct {
 	MaxConcurrent int    `json:"maxConcurrent,omitempty"` // 全局并发抓取上限（0=默认4；负值=不限制）
 }
 
+// SearchConfig 检索算法配置（公开可配，无魔法）。
+// Algorithm 从注册表选排序算法名；DecayTauDays/DecayWeight 控制衰减；
+// Confidence 是置信度算法全部阈值。加自定义算法 = 注册 Ranker 工厂 + 选名字。
+type SearchConfig struct {
+	Algorithm    string           `json:"algorithm"` // 排序算法名，默认 "default"
+	DecayTauDays float64          `json:"decayTauDays"`
+	DecayWeight  float64          `json:"decayWeight"`
+	Confidence   ConfidenceConfig `json:"confidence"`
+}
+
+// ConfidenceConfig 置信度算法公开阈值（0-100 封顶）。
+type ConfidenceConfig struct {
+	Base    int `json:"base"`    // 基线分
+	Step8   int `json:"step8"`   // 结果数 >=8 加分
+	Step4   int `json:"step4"`   // 结果数 >=4 加分
+	Step2   int `json:"step2"`   // 结果数 >=2 加分
+	Step1   int `json:"step1"`   // 结果数 ==1 加分
+	Engine3 int `json:"engine3"` // 独立引擎数 >=3 加分
+	Engine2 int `json:"engine2"` // 独立引擎数 >=2 加分
+	Answer  int `json:"answer"`  // 带 answer/summary 加分
+	Max     int `json:"max"`     // 上限
+}
+
 // Config 顶层配置
 type Config struct {
 	Bind    string `json:"bind"`
@@ -124,6 +147,7 @@ type Config struct {
 	Instances          []*Instance           `json:"instances"`
 	ProxyPools         map[string]*ProxyPool `json:"proxyPools"`
 	Memory             MemoryConfig          `json:"memory"`
+	Search             SearchConfig          `json:"search"`
 	Log                LogConfig             `json:"log"`
 	MihomoSync         MihomoSyncConfig      `json:"mihomoSync"`
 	Moli               MoliConfig            `json:"moli"`
@@ -141,6 +165,15 @@ func DefaultConfig() *Config {
 			DBPath: "data/mysearch.db", ConfidenceMin: 80,
 			MaxResults: 10, ScoreThreshold: 60,
 			BackupIntervalSec: 0, BackupKeep: 5,
+		},
+		Search: SearchConfig{
+			Algorithm:    "default",
+			DecayTauDays: 30,
+			DecayWeight:  0.1,
+			Confidence: ConfidenceConfig{
+				Base: 40, Step8: 30, Step4: 20, Step2: 10, Step1: 5,
+				Engine3: 15, Engine2: 8, Answer: 10, Max: 100,
+			},
 		},
 		Log: LogConfig{
 			Dir: "data/logs", Level: "info",
@@ -258,6 +291,7 @@ func (c *Config) Apply(next *Config) {
 	c.Instances = next.Instances
 	c.ProxyPools = next.ProxyPools
 	c.Memory = next.Memory
+	c.Search = next.Search
 	c.Log = next.Log
 	c.MihomoSync = next.MihomoSync
 	c.Moli = next.Moli

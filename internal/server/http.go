@@ -475,6 +475,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				"backupKeep":        c.Memory.BackupKeep,
 				"dedupIntervalSec":  c.Memory.DedupIntervalSec,
 			},
+			"search": map[string]any{
+				"algorithm":    c.Search.Algorithm,
+				"decayTauDays": c.Search.DecayTauDays,
+				"decayWeight":  c.Search.DecayWeight,
+				"confidence":   c.Search.Confidence,
+			},
 		})
 	case http.MethodPost:
 		var req struct {
@@ -498,6 +504,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				BackupKeep        int    `json:"backupKeep"`
 				DedupIntervalSec  int    `json:"dedupIntervalSec"`
 			} `json:"memory"`
+			Search config.SearchConfig `json:"search"`
 		}
 		if json.NewDecoder(r.Body).Decode(&req) != nil {
 			jsonResp(w, 400, map[string]any{"error": "invalid json"})
@@ -521,6 +528,15 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		c.Memory.BackupIntervalSec = req.Memory.BackupIntervalSec
 		c.Memory.BackupKeep = req.Memory.BackupKeep
 		c.Memory.DedupIntervalSec = req.Memory.DedupIntervalSec
+		c.Search = req.Search
+		if err := c.Search.Validate(); err != nil {
+			jsonResp(w, 400, map[string]any{"error": err.Error()})
+			return
+		}
+		if req.AggregateTimeoutMs < 0 {
+			jsonResp(w, 400, map[string]any{"error": "aggregateTimeoutMs 非法: 应为 >=0（0=默认 8000）"})
+			return
+		}
 		if err := c.Save(s.cfgPath); err != nil {
 			jsonResp(w, 500, map[string]any{"error": err.Error()})
 			return

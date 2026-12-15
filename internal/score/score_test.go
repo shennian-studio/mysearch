@@ -19,10 +19,10 @@ func newStore(t *testing.T) *memory.Store {
 }
 
 func TestRateMoreResultsHigher(t *testing.T) {
-	one := Rate(search.Outcome{Results: []search.Result{{Title: "a"}}})
+	one := Rate(search.Outcome{Results: []search.Result{{Title: "a"}}}, DefaultParams())
 	many := Rate(search.Outcome{Results: []search.Result{
 		{Title: "a"}, {Title: "b"}, {Title: "c"}, {Title: "d"}, {Title: "e"},
-	}})
+	}}, DefaultParams())
 	if many <= one {
 		t.Errorf("more results should score higher: %d vs %d", many, one)
 	}
@@ -31,10 +31,10 @@ func TestRateMoreResultsHigher(t *testing.T) {
 func TestRateMultipleEnginesBonus(t *testing.T) {
 	single := Rate(search.Outcome{Results: []search.Result{
 		{Title: "a", Engine: "bing"}, {Title: "b", Engine: "bing"},
-	}})
+	}}, DefaultParams())
 	multi := Rate(search.Outcome{Results: []search.Result{
 		{Title: "a", Engine: "bing"}, {Title: "b", Engine: "baidu"}, {Title: "c", Engine: "ddg"},
-	}})
+	}}, DefaultParams())
 	if multi <= single {
 		t.Errorf("multiple engines should score higher: %d vs %d", multi, single)
 	}
@@ -44,13 +44,13 @@ func TestRateAnswerBonus(t *testing.T) {
 	base := search.Outcome{Results: []search.Result{{Title: "a"}}}
 	withAnswer := base
 	withAnswer.Answer = "答案"
-	if Rate(withAnswer) <= Rate(base) {
+	if Rate(withAnswer, DefaultParams()) <= Rate(base, DefaultParams()) {
 		t.Error("answer should add score")
 	}
 }
 
 func TestRateBounds(t *testing.T) {
-	if got := Rate(search.Outcome{}); got < 0 || got > 100 {
+	if got := Rate(search.Outcome{}, DefaultParams()); got < 0 || got > 100 {
 		t.Errorf("score out of range: %d", got)
 	}
 	huge := search.Outcome{
@@ -62,7 +62,7 @@ func TestRateBounds(t *testing.T) {
 			{Title: "10", Engine: "e10"},
 		},
 	}
-	if got := Rate(huge); got > 100 {
+	if got := Rate(huge, DefaultParams()); got > 100 {
 		t.Errorf("score should cap at 100, got %d", got)
 	}
 }

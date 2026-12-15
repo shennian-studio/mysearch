@@ -4,9 +4,7 @@ package searchlib
 import (
 	"database/sql"
 	"fmt"
-	"math"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 
@@ -18,9 +16,10 @@ import (
 // Store 搜索库存储：SQLite 存元数据 + bleve（cjk 分词器）做中文全文检索。
 // bleve 不可用时自动退回 SQLite LIKE。
 type Store struct {
-	db    *sql.DB
-	index bleve.Index
-	mu    sync.Mutex
+	db     *sql.DB
+	index  bleve.Index
+	mu     sync.Mutex
+	ranker Ranker // 打分排序算法（解耦，可注入/替换）
 }
 
 // New 打开/创建搜索库数据库。
@@ -33,7 +32,7 @@ func New(dbPath string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db}
+	s := &Store{db: db, ranker: LookupRanker("", DefaultRankParams())}
 	if err := s.initSQLite(); err != nil {
 		db.Close()
 		return nil, err
@@ -47,6 +46,13 @@ func New(dbPath string) (*Store, error) {
 		fmt.Printf("searchlib: resync failed: %v\n", err)
 	}
 	return s, nil
+}
+
+// SetRanker 注入打分排序算法（解耦：配置选算法名 + 公开参数，不碰检索代码）。
+func (s *Store) SetRanker(r Ranker) {
+	if r != nil {
+		s.ranker = r
+	}
 }
 
 func (s *Store) initBleve(indexPath string) error {
@@ -205,7 +211,7 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 			for i := range items {
 				items[i].Score = match[items[i].ContentHash]
 			}
-			return rankItems(items), nil
+			return s.ranker.Rank(items, NowMilli()), nil
 		}
 	}
 
@@ -214,45 +220,7 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	return rankItems(items), nil
-}
-
-// rankItems 按“本次查询实时相关度 + 时间衰减后的命中权重”降序排列，
-// 然后把实时相关度归一化到 0-1（best=1.0）。
-// hit_count 越高、最近越被命中，分越高；30 天未命中则衰减至 ~37%。
-func rankItems(items []Item) []Item {
-	now := NowMilli()
-	const tauDays = 30.0
-	sort.Slice(items, func(i, j int) bool {
-		si := items[i].Score + decayScore(items[i], now, tauDays)
-		sj := items[j].Score + decayScore(items[j], now, tauDays)
-		if si != sj {
-			return si > sj
-		}
-		return items[i].LastHitAt > items[j].LastHitAt
-	})
-	// 归一化：最好匹配 = 1.0，其余按比例（Score 现为本次查询的实时相关度）
-	if len(items) > 0 && items[0].Score > 0 {
-		max := items[0].Score
-		for i := range items {
-			if items[i].Score > 0 {
-				items[i].Score = items[i].Score / max
-			}
-		}
-	}
-	return items
-}
-
-// decayScore 返回基于 hit_count 与距上次命中时间的衰减分。
-func decayScore(it Item, now int64, tauDays float64) float64 {
-	if it.LastHitAt <= 0 {
-		return 0
-	}
-	days := float64(now-it.LastHitAt) / (24.0 * 3600.0 * 1000.0)
-	if days < 0 {
-		days = 0
-	}
-	return math.Exp(-days/tauDays) * float64(it.HitCount) * 0.1
+	return s.ranker.Rank(items, NowMilli()), nil
 }
 
 // fetchByHashes 按 content_hash 列表取回完整记录，保持 bleve 命中顺序。

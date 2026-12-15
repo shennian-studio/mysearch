@@ -60,6 +60,20 @@ func (c *Config) Validate() ValidationResult {
 	if c.AggregateTimeoutMs < 0 {
 		addErr("aggregateTimeoutMs 非法: %d（应为 >=0，0=默认 8000）", c.AggregateTimeoutMs)
 	}
+	if c.Search.DecayTauDays < 0 {
+		addErr("search.decayTauDays 非法: %g（应为 >=0，0=不做时间衰减）", c.Search.DecayTauDays)
+	}
+	if c.Search.DecayWeight < 0 {
+		addErr("search.decayWeight 非法: %g（应为 >=0）", c.Search.DecayWeight)
+	}
+	cf := c.Search.Confidence
+	if cf.Base < 0 || cf.Step8 < 0 || cf.Step4 < 0 || cf.Step2 < 0 || cf.Step1 < 0 ||
+		cf.Engine3 < 0 || cf.Engine2 < 0 || cf.Answer < 0 {
+		addErr("search.confidence 阈值非法: 全部应为 >=0")
+	}
+	if cf.Max < 0 || cf.Max > 100 {
+		addErr("search.confidence.max 非法: %d（应为 0-100）", cf.Max)
+	}
 	if c.Bind == "" {
 		addWarn("bind 为空，将监听所有网卡")
 	}
@@ -182,4 +196,23 @@ func (c *Config) ValidateOrError() error {
 		return nil
 	}
 	return fmt.Errorf("配置校验失败:\n  - %s", strings.Join(v.Errors, "\n  - "))
+}
+
+// Validate 校验检索算法配置块（设置页 POST 路径用，只查 search 块）。
+func (s *SearchConfig) Validate() error {
+	if s.DecayTauDays < 0 {
+		return fmt.Errorf("search.decayTauDays 非法: %g（应为 >=0，0=不做时间衰减）", s.DecayTauDays)
+	}
+	if s.DecayWeight < 0 {
+		return fmt.Errorf("search.decayWeight 非法: %g（应为 >=0）", s.DecayWeight)
+	}
+	cf := s.Confidence
+	if cf.Base < 0 || cf.Step8 < 0 || cf.Step4 < 0 || cf.Step2 < 0 || cf.Step1 < 0 ||
+		cf.Engine3 < 0 || cf.Engine2 < 0 || cf.Answer < 0 {
+		return fmt.Errorf("search.confidence 阈值非法: 全部应为 >=0")
+	}
+	if cf.Max < 0 || cf.Max > 100 {
+		return fmt.Errorf("search.confidence.max 非法: %d（应为 0-100）", cf.Max)
+	}
+	return nil
 }

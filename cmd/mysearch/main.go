@@ -60,6 +60,11 @@ func main() {
 		log.Fatalf("open search lib: %v", err)
 	}
 	defer libStore.Close()
+	// 检索排序算法：公开配置选名字 + 参数（无魔法；加自定义算法 = 注册 Ranker 工厂 + 配置选名）
+	libStore.SetRanker(searchlib.LookupRanker(cfg.Search.Algorithm, searchlib.RankParams{
+		DecayTauDays: cfg.Search.DecayTauDays,
+		DecayWeight:  cfg.Search.DecayWeight,
+	}))
 	libSvc := searchlib.NewService(libStore)
 
 	// Cookie 池持久化（data/cookies.json）：进程重启后 cookie 不丢失，

@@ -86,12 +86,10 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 			}
 			// 命中计数异步落库，不在热路径上同步等锁
 			go g.lib.RecordHits(ids)
-			return search.Outcome{
-				Results:    results,
-				Provider:   "searchlib",
-				FromLib:    true,
-				Confidence: 100,
-			}, nil
+			out := search.Outcome{Results: results, Provider: "searchlib", FromLib: true}
+			// 置信度由公开算法算（结果数/引擎数/answer），不写死
+			out.Confidence = score.Rate(out, g.confParams())
+			return out, nil
 		}
 		g.libMisses.Add(1)
 	}
@@ -103,6 +101,15 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		return g.searchAggregate(query, tmpl, max)
 	default:
 		return g.searchPoll(query, tmpl, max)
+	}
+}
+
+// confParams 由配置构造置信度算法公开参数（无魔法，全部来自 config.Search.Confidence）。
+func (g *Gateway) confParams() score.Params {
+	c := g.cfg.Search.Confidence
+	return score.Params{
+		Base: c.Base, Step8: c.Step8, Step4: c.Step4, Step2: c.Step2, Step1: c.Step1,
+		Engine3: c.Engine3, Engine2: c.Engine2, Answer: c.Answer, Max: c.Max,
 	}
 }
 
@@ -153,7 +160,7 @@ func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error
 		g.lastGood = name
 		g.nextIndexMu.Unlock()
 
-		out.Confidence = score.Rate(out)
+		out.Confidence = score.Rate(out, g.confParams())
 		return out, nil
 	}
 	return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
@@ -257,7 +264,7 @@ func (g *Gateway) searchAggregate(query, tmpl string, max int) (search.Outcome, 
 	if g.lib != nil && g.cfg.CacheFill {
 		_, _ = g.lib.ImportOutcome(out, out.Provider)
 	}
-	out.Confidence = score.Rate(out)
+	out.Confidence = score.Rate(out, g.confParams())
 	return out, nil
 }
 
