@@ -18,6 +18,21 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [loading, setLoading] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  const [fetching, setFetching] = useState<string | null>(null)
+  const [fetched, setFetched] = useState<Record<string, any>>({})
+
+  const fetchContent = useCallback(async (url: string) => {
+    if (fetched[url]) return
+    setFetching(url)
+    try {
+      const res = await api.webfetch(url)
+      setFetched((p) => ({ ...p, [url]: res }))
+    } catch (err: any) {
+      setFetched((p) => ({ ...p, [url]: { error: String(err?.message ?? err) } }))
+    } finally {
+      setFetching(null)
+    }
+  }, [fetched])
 
   useEffect(() => {
     api.config.get().then((c: any) => setProviders(Object.keys(c.templates ?? {}))).catch(() => {})
@@ -150,6 +165,29 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
                       {r.published_at && <Badge>{r.published_at}</Badge>}
                     </div>
                     {r.snippet && <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--text-sub)' }}>{r.snippet}</p>}
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => fetchContent(r.url)}
+                        disabled={fetching === r.url}
+                        className="rounded-lg border px-2.5 py-1 text-[11px] transition hover:border-emerald-500/40 disabled:opacity-50"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-dim)', background: 'transparent' }}
+                      >
+                        {fetching === r.url ? <Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> : null}
+                        {t('search.fetchContent')}
+                      </button>
+                      {fetched[r.url]?.error && (
+                        <span className="text-[11px]" style={{ color: 'var(--text-sub)' }}>{fetched[r.url].error}</span>
+                      )}
+                    </div>
+                    {fetched[r.url]?.text && (
+                      <pre
+                        className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl p-3 text-xs leading-relaxed"
+                        style={{ background: 'var(--panel-2)', color: 'var(--text-sub)', border: '1px solid var(--border)' }}
+                      >
+                        {fetched[r.url].text.slice(0, 20000)}
+                        {fetched[r.url].text.length > 20000 && '\n… (truncated)'}
+                      </pre>
+                    )}
                   </div>
                 </div>
               </Card>

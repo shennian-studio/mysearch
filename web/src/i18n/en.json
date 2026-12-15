@@ -45,7 +45,8 @@
     "exit": "exit",
     "empty": "Type a query to start · identical queries hit local memory first",
     "emptySub": "Check \"Fresh\" to bypass memory and go upstream",
-    "answer": "Direct answer"
+    "answer": "Direct answer",
+    "fetchContent": "Fetch content"
   },
   "knowledge": {
     "memoryCount": "Memories",

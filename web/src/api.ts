@@ -26,6 +26,15 @@ const api = {
     return r.json()
   },
   knowledge: async (q: string) => (await fetch('/api/knowledge?q=' + encodeURIComponent(q))).json(),
+  // 按需抓正文（moli 渲染 + 提取主文本），只返回不存储
+  webfetch: async (url: string, waitMs = 0): Promise<any> => {
+    const r = await fetch('/api/webfetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, wait_ms: waitMs }),
+    })
+    return r.json()
+  },
   status: async (): Promise<any> => (await fetch('/api/status')).json(),
   config: {
     get: async (): Promise<any> => (await fetch('/api/config')).json(),
