@@ -12,7 +12,7 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
   const [fresh, setFresh] = useState(false)
   const [max, setMax] = useState(() => {
     const n = Number(localStorage.getItem('mysearch.max'))
-    return n >= 1 ? n : 10
+    return n >= 1 ? n : 5
   })
   const [providers, setProviders] = useState<string[]>([])
   const [outcome, setOutcome] = useState<Outcome | null>(null)

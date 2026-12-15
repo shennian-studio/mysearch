@@ -213,7 +213,7 @@ func (s *SearchConfig) Validate() error {
 		return fmt.Errorf("search.providerTimeoutMs 非法: %d（应为 >=0，0=默认 20000）", s.ProviderTimeoutMs)
 	}
 	if s.MaxResults < 0 {
-		return fmt.Errorf("search.maxResults 非法: %d（应为 >=1，0=默认 10）", s.MaxResults)
+		return fmt.Errorf("search.maxResults 非法: %d（应为 >=1，0=默认 5）", s.MaxResults)
 	}
 	if s.MaxResultsCap < 0 {
 		return fmt.Errorf("search.maxResultsCap 非法: %d（应为 >=1，0=默认 50）", s.MaxResultsCap)

@@ -251,7 +251,7 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
                 <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchMaxResults}</label>
                 <input
                   type="number" min="1"
-                  value={s.search?.maxResults ?? 10}
+                  value={s.search?.maxResults ?? 5}
                   onChange={(e) => setS({ ...s, search: { ...s.search, maxResults: Number(e.target.value) || 0 } })}
                   className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
                   style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}

@@ -181,7 +181,7 @@ func DefaultConfig() *Config {
 			DecayTauDays:      30,
 			DecayWeight:       0.1,
 			ProviderTimeoutMs: 20000,
-			MaxResults:        10,
+			MaxResults:        5, // agent 适用性优先：默认一小把聚焦结果，质量>数量
 			MaxResultsCap:     50,
 			RetryCount:        1,
 			RetrySleepMs:      500,
