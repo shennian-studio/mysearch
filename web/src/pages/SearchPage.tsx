@@ -10,6 +10,10 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
   const [query, setQuery] = useState('')
   const [provider, setProvider] = useState('')
   const [fresh, setFresh] = useState(false)
+  const [max, setMax] = useState(() => {
+    const n = Number(localStorage.getItem('mysearch.max'))
+    return n >= 1 ? n : 10
+  })
   const [providers, setProviders] = useState<string[]>([])
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [loading, setLoading] = useState(false)
@@ -26,7 +30,7 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
     setOutcome(null)
     const t0 = Date.now()
     try {
-      const r = await api.search(query, provider, fresh)
+      const r = await api.search(query, provider, fresh, max)
       setOutcome(r)
       setElapsed(Date.now() - t0)
       onSearched()
@@ -35,7 +39,7 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
     } finally {
       setLoading(false)
     }
-  }, [query, provider, fresh, loading, onSearched])
+  }, [query, provider, fresh, max, loading, onSearched])
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -76,6 +80,26 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
               {providers.map((p) => (
                 <option key={p} value={p}>
                   {p}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-sub)' }}>
+              <FilterIcon className="h-3.5 w-3.5" />
+              {t('search.resultsCount')}
+            </label>
+            <select
+              value={max}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                setMax(v)
+                localStorage.setItem('mysearch.max', String(v))
+              }}
+              className="rounded-lg border px-3 py-1.5 text-xs outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              {[5, 10, 20, 50].map((n) => (
+                <option key={n} value={n}>
+                  {n}
                 </option>
               ))}
             </select>

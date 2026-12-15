@@ -16,11 +16,11 @@ type Outcome = {
 import type { ProcessInfo } from './types'
 
 const api = {
-  search: async (q: string, provider: string, fresh: boolean): Promise<Outcome> => {
+  search: async (q: string, provider: string, fresh: boolean, max = 10): Promise<Outcome> => {
     const r = await fetch('/api/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: q, provider, max_results: 10, fresh }),
+      body: JSON.stringify({ query: q, provider, max_results: max, fresh }),
     })
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()

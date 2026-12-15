@@ -38,6 +38,7 @@
     "provider": "Provider",
     "allProviders": "All (smart routing)",
     "fresh": "Fresh (bypass memory)",
+    "resultsCount": "Count",
     "cacheHit": "Local memory hit · confidence",
     "upstream": "Live upstream",
     "results": "results",
