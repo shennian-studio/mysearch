@@ -194,6 +194,7 @@ func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error
 		}
 		// 沉淀到自建搜索库（外网源结果），可在设置页关闭
 		if g.lib != nil && g.cfg.CacheFill {
+			out.Query = query
 			_, _ = g.lib.ImportOutcome(out, out.Provider)
 		}
 		// sticky 策略：记住最后成功的源
@@ -300,7 +301,7 @@ func (g *Gateway) searchAggregate(query, tmpl string, max int) (search.Outcome, 
 	if len(merged) == 0 {
 		return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
 	}
-	out := search.Outcome{Results: merged, Provider: "aggregate"}
+	out := search.Outcome{Results: merged, Provider: "aggregate", Query: query}
 	if len(providers) == 1 {
 		out.Provider = providers[0]
 	}
@@ -640,7 +641,7 @@ func (g *Gateway) Import(items []ImportItem) (int, error) {
 		if strings.TrimSpace(it.Query) == "" || len(it.Results) == 0 {
 			continue
 		}
-		out := search.Outcome{Results: it.Results, Provider: it.Provider}
+		out := search.Outcome{Results: it.Results, Provider: it.Provider, Query: it.Query}
 		count, err := g.lib.ImportOutcome(out, it.Provider)
 		if err != nil {
 			continue
@@ -681,7 +682,7 @@ func (g *Gateway) LibImport(query, provider string, results []search.Result, raw
 	if strings.TrimSpace(query) == "" || len(results) == 0 {
 		return 0, nil
 	}
-	out := search.Outcome{Results: results, Provider: provider}
+	out := search.Outcome{Results: results, Provider: provider, Query: query}
 	return g.lib.ImportOutcome(out, provider)
 }
 

@@ -104,6 +104,7 @@ func (s *Store) initSQLite() error {
 		position INTEGER DEFAULT 0,
 		published_at INTEGER,
 		meta_source_type TEXT,
+		query TEXT,
 		cite_provider TEXT NOT NULL,
 		cite_retrieved_at INTEGER,
 		cite_rank INTEGER,
@@ -113,7 +114,15 @@ func (s *Store) initSQLite() error {
 		return err
 	}
 	_, err = s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_search_lib_hash ON search_lib(content_hash)`)
-	return err
+	if err != nil {
+		return err
+	}
+	// 迁移：老库补 query 列（provenance，来源查询）。列已存在则忽略。
+	_, err = s.db.Exec(`ALTER TABLE search_lib ADD COLUMN query TEXT`)
+	if err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return fmt.Errorf("migrate search_lib.query: %w", err)
+	}
+	return nil
 }
 
 // Close 关闭数据库和 bleve 索引。
@@ -135,11 +144,11 @@ func (s *Store) importItem(it Item) error {
 
 	_, err := s.db.Exec(`INSERT INTO search_lib
 		(content_hash, title, url, snippet, position,
-		 published_at, meta_source_type, cite_provider, cite_retrieved_at,
+		 published_at, meta_source_type, query, cite_provider, cite_retrieved_at,
 		 cite_rank, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		it.ContentHash, it.Title, it.URL, it.Snippet, it.Position,
-		it.PublishedAt, it.MetaSourceType, it.CiteProvider,
+		it.PublishedAt, it.MetaSourceType, it.Query, it.CiteProvider,
 		it.CiteRetrievedAt, it.CiteRank, it.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert search_lib: %w", err)
@@ -232,11 +241,11 @@ func (s *Store) fetchByHashes(hashes []string, limit int) ([]Item, error) {
 	for _, h := range hashes {
 		var it Item
 		err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
-			position, published_at, meta_source_type, cite_provider,
+			position, published_at, meta_source_type, query, cite_provider,
 			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib WHERE content_hash=?`, h).Scan(
 			&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
-			&it.Position, &it.PublishedAt, &it.MetaSourceType,
+			&it.Position, &it.PublishedAt, &it.MetaSourceType, &it.Query,
 			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 			&it.CreatedAt)
 		if err == nil {
@@ -254,7 +263,7 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 
 	if len(tokens) == 0 {
 		rows, err = s.db.Query(`SELECT id, content_hash, title, url, snippet,
-			position, published_at, meta_source_type, cite_provider,
+			position, published_at, meta_source_type, query, cite_provider,
 			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib ORDER BY created_at DESC LIMIT ?`, limit)
 	} else {
@@ -266,7 +275,7 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 			args = append(args, like, like)
 		}
 		query := `SELECT id, content_hash, title, url, snippet,
-			position, published_at, meta_source_type, cite_provider,
+			position, published_at, meta_source_type, query, cite_provider,
 			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib WHERE ` + strings.Join(conds, " OR ") + `
 			ORDER BY created_at DESC LIMIT ?`
@@ -282,7 +291,7 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 	for rows.Next() {
 		var it Item
 		if err := rows.Scan(&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
-			&it.Position, &it.PublishedAt, &it.MetaSourceType,
+			&it.Position, &it.PublishedAt, &it.MetaSourceType, &it.Query,
 			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 			&it.CreatedAt); err != nil {
 			continue

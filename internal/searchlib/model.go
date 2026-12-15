@@ -34,6 +34,7 @@ type Item struct {
 	Score           float64 // 本次查询的实时相关度 0-1（查询时自算，不落库）
 	PublishedAt     int64   // 内容时间（UnixMilli）
 	MetaSourceType  string  // metadata.source_type（web/document/note...）
+	Query           string  // 来源查询（provenance）：这条知识是哪个搜索带来的
 	CiteProvider    string  // citation.provider，导入来源，必填
 	CiteRetrievedAt int64   // citation.retrieved_at，导入时间（UnixMilli）
 	CiteRank        int     // citation.rank，原始排名

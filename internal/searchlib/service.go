@@ -46,6 +46,7 @@ func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
 			Snippet:         r.Snippet,
 			Position:        r.Position,
 			MetaSourceType:  r.SourceType,
+			Query:           outcome.Query,
 			CiteProvider:    provider,
 			CiteRetrievedAt: now,
 			CiteRank:        i + 1,
@@ -133,6 +134,7 @@ func (it *Item) ToResult(rank int) search.Result {
 		Score:       it.Score,
 		SourceType:  it.MetaSourceType,
 		Engine:      it.CiteProvider,
+		Query:       it.Query,
 		ContentHash: it.ContentHash,
 	}
 }

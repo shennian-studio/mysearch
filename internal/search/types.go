@@ -19,6 +19,8 @@ type Result struct {
 	ContentHash string `json:"content_hash,omitempty"`
 	// Engine 标记来自哪个上游引擎（bing/ddg/searxng...），记忆层特化存储用
 	Engine string `json:"engine,omitempty"`
+	// Query 来源查询（provenance）：这条结果由哪个搜索带入库
+	Query string `json:"query,omitempty"`
 }
 
 // Outcome 一次搜索的完整结果
@@ -29,6 +31,8 @@ type Outcome struct {
 	Raw          map[string]any `json:"raw,omitempty"`
 	// Provider 实际命中的供应商/引擎，用于可信度评分
 	Provider string `json:"provider,omitempty"`
+	// Query 本次搜索的原始问题（provenance，入库时记录来源查询）
+	Query string `json:"query,omitempty"`
 	// FromCache 是否来自本地记忆层
 	FromCache bool `json:"from_cache,omitempty"`
 	// FromLib 是否来自自建搜索库

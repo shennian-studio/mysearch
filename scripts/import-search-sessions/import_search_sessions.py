@@ -232,7 +232,7 @@ def parse_calls(calls: dict, include_fetch: bool = False) -> list:
         rt = c["result_text"]
         if PRUNE_MARKER in rt:  # 极端情况下仍被剪，说明没取到完整版
             continue
-        query = get_arg(c["args"], "query")
+        query = get_arg(c["args"], "")  # 遍历 query/objective/search_queries/input
         if "tavily" in name:
             items += parse_json_results(rt, "tavily", query)
         elif "parallel" in name:
@@ -295,6 +295,46 @@ def run(args) -> int:
     items = parse_calls(calls, include_fetch=args.include_web_fetch)
     by_provider = Counter(i["provider"] for i in items)
     print(f"解析出条目: {len(items)} 个  {dict(by_provider)}")
+
+    # 标注模式：只把存量行的来源 query 补上（不新增），匹配 content_hash。
+    if args.annotate:
+        if not args.db:
+            raise SystemExit("--annotate 需要 --db 指定 search_lib.db")
+        con = sqlite3.connect(args.db, timeout=60)
+        con.execute("PRAGMA busy_timeout=60000")
+        updated = skipped = 0
+        for it in items:
+            q = (it.get("query") or "").strip()
+            if not q:
+                skipped += 1
+                continue
+            h = content_hash(it["title"], it["url"], it["snippet"])
+            cur = con.execute(
+                "UPDATE search_lib SET query=? WHERE content_hash=? "
+                "AND (query IS NULL OR query='')", (q, h))
+            updated += cur.rowcount
+        # URL 兜底：hash 匹配不上的（title/snippet 已变），按 url 补来源 query。
+        # 同 url 多个 query 取出现最多的。
+        url_q: dict = {}
+        for it in items:
+            q = (it.get("query") or "").strip()
+            u = (it.get("url") or "").strip()
+            if not q or not u:
+                continue
+            c = url_q.setdefault(u, Counter())
+            c[q] += 1
+        url_updated = 0
+        for u, c in url_q.items():
+            q = c.most_common(1)[0][0]
+            cur = con.execute(
+                "UPDATE search_lib SET query=? WHERE url=? "
+                "AND (query IS NULL OR query='')", (q, u))
+            url_updated += cur.rowcount
+        con.commit()
+        con.close()
+        print(f"标注存量 query: 更新 {updated} 行(hash) + {url_updated} 行(url), "
+              f"无 query 跳过 {skipped} 条")
+        return 0
 
     if args.dump:
         with open(args.dump, "w", encoding="utf-8") as fh:
@@ -362,6 +402,8 @@ def main() -> int:
                     help="连 web_fetch 的网页正文一起导入（默认排除）")
     ap.add_argument("--dump", default=None, help="把中间条目 JSON 写到该路径，便于人工核对")
     ap.add_argument("--dry-run", action="store_true", help="只统计不导入")
+    ap.add_argument("--annotate", action="store_true",
+                    help="只标注存量行的来源 query（UPDATE 匹配行，不新增）；需 --db")
     args = ap.parse_args()
     args.hashes = existing_hashes(args.db) if args.db else set()
     if args.hashes:

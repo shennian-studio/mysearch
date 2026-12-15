@@ -258,6 +258,7 @@ func (s *Server) handleLibSearchGet(w http.ResponseWriter, r *http.Request) {
 			"position":     it.Position,
 			"score":        it.Score,
 			"engine":       it.Engine,
+			"query":        it.Query,
 			"published_at": it.PublishedAt,
 			"content_hash": it.ContentHash,
 		})
