@@ -72,6 +72,8 @@
     "success": "OK",
     "failure": "Fail",
     "rate": "Health",
+    "sourceHealth": "Source health (per-source success/failure/cooldown)",
+    "noHealth": "No source health data yet (appears after a search)",
     "autoRefresh": "Auto-refresh every 15s. Cooldown triggers on repeated failures, clears on success.",
     "overview": "Overview",
     "deploy": "Deployment",

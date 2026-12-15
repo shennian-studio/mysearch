@@ -72,6 +72,8 @@
     "success": "成功",
     "failure": "失败",
     "rate": "健康",
+    "sourceHealth": "源健康（每个源的成功/失败/冷却）",
+    "noHealth": "尚无源健康数据（触发一次搜索后出现）",
     "autoRefresh": "每 15 秒自动刷新。冷却由网关在连续失败后自动触发，成功后恢复。",
     "overview": "概览",
     "deploy": "部署状态",

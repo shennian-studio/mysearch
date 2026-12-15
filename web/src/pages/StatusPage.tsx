@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Server, Info, CheckCircle, AlertCircle, Layers, Database } from 'lucide-react'
+import { Server, Info, CheckCircle, AlertCircle, Layers, Database, Activity } from 'lucide-react'
 import { Card, StatCard, Badge } from '../components/Card'
 import api from '../api'
 import type { Status } from '../types'
@@ -89,6 +89,43 @@ export function StatusPage({ stats, onRefresh }: { stats: Status; onRefresh: () 
         <p>{t('status.overview')}</p>
         <p>{t('status.success')} {totalSuccess} / {t('status.failure')} {totalFailure}</p>
         {cooling > 0 && <p>{t('status.coolingLeft')} {cooling} 个实例冷却中</p>}
+      </Card>
+      <Card className="p-5">
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+          <Activity className="h-4 w-4 text-emerald-400" />{t('status.sourceHealth')}
+        </div>
+        {Object.keys(health).length === 0 ? (
+          <div className="text-sm" style={{ color: 'var(--text-dim)' }}>{t('status.noHealth')}</div>
+        ) : (
+          <div className="space-y-2">
+            {Object.entries(health).sort(([a], [b]) => a.localeCompare(b)).map(([name, h]: any) => (
+              <div
+                key={name}
+                className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm"
+                style={{ borderColor: 'var(--border)', background: 'var(--panel-2)' }}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                      h.cooldown ? 'bg-amber-400' : (h.failure > h.success && h.failure > 0) ? 'bg-red-500' : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span className="truncate" style={{ color: 'var(--text)' }}>{name}</span>
+                  {h.cooldown && (
+                    <span className="shrink-0 text-[10px]" style={{ color: 'var(--text-sub)' }}>
+                      {t('status.cooldown')} {Math.ceil(h.cooldown_left_ms / 1000)}s
+                    </span>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-3 text-xs" style={{ color: 'var(--text-sub)' }}>
+                  <span>{t('status.success')} {h.success}</span>
+                  <span>{t('status.failure')} {h.failure}</span>
+                  <span>{t('status.rate')} {h.rate}%</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
     </div>
   )
