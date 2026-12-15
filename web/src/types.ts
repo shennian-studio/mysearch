@@ -104,6 +104,8 @@ export type Settings = {
     decayTauDays: number
     decayWeight: number
     providerTimeoutMs: number
+    maxResults: number
+    maxResultsCap: number
     confidence: {
       base: number
       step8: number

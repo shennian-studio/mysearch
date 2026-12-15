@@ -116,8 +116,11 @@ type SearchConfig struct {
 	DecayTauDays    float64 `json:"decayTauDays"`
 	DecayWeight     float64 `json:"decayWeight"`
 	// ProviderTimeoutMs 单次外网源请求超时（毫秒）。实例 extra.timeout_ms 可覆盖；<=0 用默认 20000。
-	ProviderTimeoutMs int              `json:"providerTimeoutMs"`
-	Confidence        ConfidenceConfig `json:"confidence"`
+	ProviderTimeoutMs int `json:"providerTimeoutMs"`
+	// MaxResults 客户端未指定结果数时的默认条数；MaxResultsCap 结果数上限钳制（防客户端拉爆）。0=用默认。
+	MaxResults    int              `json:"maxResults"`
+	MaxResultsCap int              `json:"maxResultsCap"`
+	Confidence    ConfidenceConfig `json:"confidence"`
 }
 
 // ConfidenceConfig 置信度算法公开阈值（0-100 封顶）。
@@ -175,6 +178,8 @@ func DefaultConfig() *Config {
 			DecayTauDays:      30,
 			DecayWeight:       0.1,
 			ProviderTimeoutMs: 20000,
+			MaxResults:        10,
+			MaxResultsCap:     50,
 			Confidence: ConfidenceConfig{
 				Base: 40, Step8: 30, Step4: 20, Step2: 10, Step1: 5,
 				Engine3: 15, Engine2: 8, Answer: 10, Max: 100,

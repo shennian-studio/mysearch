@@ -212,6 +212,15 @@ func (s *SearchConfig) Validate() error {
 	if s.ProviderTimeoutMs < 0 {
 		return fmt.Errorf("search.providerTimeoutMs 非法: %d（应为 >=0，0=默认 20000）", s.ProviderTimeoutMs)
 	}
+	if s.MaxResults < 0 {
+		return fmt.Errorf("search.maxResults 非法: %d（应为 >=1，0=默认 10）", s.MaxResults)
+	}
+	if s.MaxResultsCap < 0 {
+		return fmt.Errorf("search.maxResultsCap 非法: %d（应为 >=1，0=默认 50）", s.MaxResultsCap)
+	}
+	if s.MaxResults > 0 && s.MaxResultsCap > 0 && s.MaxResults > s.MaxResultsCap {
+		return fmt.Errorf("search.maxResults(%d) 不能大于 search.maxResultsCap(%d)", s.MaxResults, s.MaxResultsCap)
+	}
 	cf := s.Confidence
 	if cf.Base < 0 || cf.Step8 < 0 || cf.Step4 < 0 || cf.Step2 < 0 || cf.Step1 < 0 ||
 		cf.Engine3 < 0 || cf.Engine2 < 0 || cf.Answer < 0 {

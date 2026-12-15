@@ -70,7 +70,17 @@ func NewGateway(cfg *config.Config, mon *monitor.Monitor, lib *searchlib.LibServ
 //     外网结果按 CacheFill 策略沉淀进搜索库（content_hash 去重 UPSERT，无自循环）。
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	if max <= 0 {
-		max = g.cfg.Memory.MaxResults
+		max = g.cfg.Search.MaxResults
+		if max <= 0 {
+			max = g.cfg.Memory.MaxResults
+		}
+	}
+	// 结果数上限钳制：客户端不能无限拉爆（公开可配）
+	if cap := g.cfg.Search.MaxResultsCap; cap > 0 && max > cap {
+		max = cap
+	}
+	if max < 1 {
+		max = 1
 	}
 
 	// 搜索库是第一层缓存（fresh=true 时跳过，直接打外网）：命中就返回，避免重复付出外部请求

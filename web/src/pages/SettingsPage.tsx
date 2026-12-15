@@ -246,6 +246,29 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchProviderTimeoutDesc}</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchMaxResults}</label>
+                <input
+                  type="number" min="1"
+                  value={s.search?.maxResults ?? 10}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, maxResults: Number(e.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+              </div>
+              <div>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchMaxResultsCap}</label>
+                <input
+                  type="number" min="1"
+                  value={s.search?.maxResultsCap ?? 50}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, maxResultsCap: Number(e.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+              </div>
+            </div>
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchMaxResultsDesc}</div>
             <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.searchConfidence}</div>
             <div className="grid grid-cols-3 gap-2">
               {([
