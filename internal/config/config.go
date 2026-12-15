@@ -111,11 +111,13 @@ type MoliConfig struct {
 // 加自定义内置算法 = 注册 Ranker 工厂 + 选名字。DecayTauDays/DecayWeight 控制衰减；
 // Confidence 是置信度算法全部阈值。
 type SearchConfig struct {
-	Algorithm       string           `json:"algorithm"` // 排序算法名，默认 "default"
-	AlgorithmScript string           `json:"algorithmScript"`
-	DecayTauDays    float64          `json:"decayTauDays"`
-	DecayWeight     float64          `json:"decayWeight"`
-	Confidence      ConfidenceConfig `json:"confidence"`
+	Algorithm       string  `json:"algorithm"` // 排序算法名，默认 "default"
+	AlgorithmScript string  `json:"algorithmScript"`
+	DecayTauDays    float64 `json:"decayTauDays"`
+	DecayWeight     float64 `json:"decayWeight"`
+	// ProviderTimeoutMs 单次外网源请求超时（毫秒）。实例 extra.timeout_ms 可覆盖；<=0 用默认 20000。
+	ProviderTimeoutMs int              `json:"providerTimeoutMs"`
+	Confidence        ConfidenceConfig `json:"confidence"`
 }
 
 // ConfidenceConfig 置信度算法公开阈值（0-100 封顶）。
@@ -169,9 +171,10 @@ func DefaultConfig() *Config {
 			BackupIntervalSec: 0, BackupKeep: 5,
 		},
 		Search: SearchConfig{
-			Algorithm:    "default",
-			DecayTauDays: 30,
-			DecayWeight:  0.1,
+			Algorithm:         "default",
+			DecayTauDays:      30,
+			DecayWeight:       0.1,
+			ProviderTimeoutMs: 20000,
 			Confidence: ConfidenceConfig{
 				Base: 40, Step8: 30, Step4: 20, Step2: 10, Step1: 5,
 				Engine3: 15, Engine2: 8, Answer: 10, Max: 100,

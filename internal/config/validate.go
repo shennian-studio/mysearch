@@ -209,6 +209,9 @@ func (s *SearchConfig) Validate() error {
 	if s.Algorithm == "lua" && strings.TrimSpace(s.AlgorithmScript) == "" {
 		return fmt.Errorf("search.algorithm=lua 时须提供 search.algorithmScript（Lua 脚本路径）")
 	}
+	if s.ProviderTimeoutMs < 0 {
+		return fmt.Errorf("search.providerTimeoutMs 非法: %d（应为 >=0，0=默认 20000）", s.ProviderTimeoutMs)
+	}
 	cf := s.Confidence
 	if cf.Base < 0 || cf.Step8 < 0 || cf.Step4 < 0 || cf.Step2 < 0 || cf.Step1 < 0 ||
 		cf.Engine3 < 0 || cf.Engine2 < 0 || cf.Answer < 0 {

@@ -340,8 +340,11 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		return search.Outcome{}, err
 	}
 	proxy, noProxy, ipFamily := g.cfg.EgressOf(inst)
-	// 超时配置：实例 extra 中的 timeout_ms > 0 时使用，否则默认 20s
-	timeoutMs := 20000
+	// 超时配置：实例 extra 中的 timeout_ms > 0 优先，否则用公开配置 providerTimeoutMs（默认 20s）
+	timeoutMs := g.cfg.Search.ProviderTimeoutMs
+	if timeoutMs <= 0 {
+		timeoutMs = 20000
+	}
 	if v := inst.Extra["timeout_ms"]; v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			timeoutMs = n

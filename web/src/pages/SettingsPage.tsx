@@ -237,6 +237,15 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               </div>
             </div>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchDecayDesc}</div>
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchProviderTimeout}</label>
+            <input
+              type="number" min="0" step="1000"
+              value={s.search?.providerTimeoutMs ?? 20000}
+              onChange={(e) => setS({ ...s, search: { ...s.search, providerTimeoutMs: Number(e.target.value) || 0 } })}
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchProviderTimeoutDesc}</div>
             <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.searchConfidence}</div>
             <div className="grid grid-cols-3 gap-2">
               {([

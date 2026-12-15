@@ -299,6 +299,8 @@
     "searchDecayTau": "时间衰减 τ（天）",
     "searchDecayWeight": "命中权重系数",
     "searchDecayDesc": "命中权重 = exp(-距上次命中天数/τ) × hit_count × 权重；τ=0 表示不做时间衰减",
+    "searchProviderTimeout": "单源请求超时（毫秒）",
+    "searchProviderTimeoutDesc": "每个外网源最多等这么久；0 = 默认 20000；实例 extra.timeout_ms 可覆盖",
     "searchConfidence": "置信度阈值（0-100）",
     "confBase": "基线",
     "confStep8": "≥8条",

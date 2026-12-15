@@ -103,6 +103,7 @@ export type Settings = {
     algorithmScript: string
     decayTauDays: number
     decayWeight: number
+    providerTimeoutMs: number
     confidence: {
       base: number
       step8: number
