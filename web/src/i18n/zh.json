@@ -49,7 +49,7 @@
     "answer": "直接回答"
   },
   "knowledge": {
-    "memoryCount": "已入库记忆",
+    "memoryCount": "知识条目",
     "onlyGrow": "只积累不消亡",
     "providers": "供应商",
     "enabledTpl": "已启用模板",
@@ -65,7 +65,7 @@
   "status": {
     "templates": "供应商模板",
     "instances": "实例出口",
-    "memory": "记忆条数",
+    "memory": "知识条目",
     "cooling": "冷却中",
     "healthTitle": "实例健康明细",
     "noAbnormal": "暂无异常 · 所有实例健康",

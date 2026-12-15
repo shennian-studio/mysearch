@@ -49,7 +49,7 @@
     "fetchContent": "Fetch content"
   },
   "knowledge": {
-    "memoryCount": "Memories",
+    "memoryCount": "Knowledge items",
     "onlyGrow": "Grow-only",
     "providers": "Providers",
     "enabledTpl": "enabled templates",
@@ -65,7 +65,7 @@
   "status": {
     "templates": "Templates",
     "instances": "Instances",
-    "memory": "Memories",
+    "memory": "Knowledge items",
     "cooling": "Cooling",
     "healthTitle": "Instance health",
     "noAbnormal": "No issues · all instances healthy",
