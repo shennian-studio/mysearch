@@ -308,6 +308,8 @@
     "searchRetryCount": "失败重试次数",
     "searchRetrySleep": "重试间隔（毫秒）",
     "searchRetryDesc": "单源失败后重试这么多次，每次间休眠；0 = 默认 1 次 / 500ms",
+    "searchBlockedDomains": "垃圾域名块名单（逗号分隔）",
+    "searchBlockedDomainsDesc": "命中这些域名的结果不入库也不返回；host 或 .子域 均可，留空 = 关闭过滤。如 decodo.com, statproxies.com",
     "searchConfidence": "置信度阈值（0-100）",
     "confBase": "基线",
     "confStep8": "≥8条",

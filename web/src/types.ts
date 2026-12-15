@@ -108,6 +108,7 @@ export type Settings = {
     maxResultsCap: number
     retryCount: number
     retrySleepMs: number
+    blockedDomains: string[]
     confidence: {
       base: number
       step8: number

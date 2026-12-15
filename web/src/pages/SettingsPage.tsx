@@ -292,6 +292,16 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               </div>
             </div>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchRetryDesc}</div>
+            <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.searchBlockedDomains}</div>
+            <input
+              type="text"
+              placeholder="decodo.com, statproxies.com"
+              value={(s.search?.blockedDomains ?? []).join(', ')}
+              onChange={(e) => setS({ ...s, search: { ...s.search, blockedDomains: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) } })}
+              className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchBlockedDomainsDesc}</div>
             <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.searchConfidence}</div>
             <div className="grid grid-cols-3 gap-2">
               {([

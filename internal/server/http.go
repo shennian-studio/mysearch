@@ -302,7 +302,7 @@ func (s *Server) handleLibIndexStats(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, 405, map[string]any{"error": "GET required"})
 		return
 	}
-	docCount, fields, err := s.gw.IndexStats()
+	docCount, fields, diskBytes, err := s.gw.IndexStats()
 	if err != nil {
 		jsonResp(w, 500, map[string]any{"error": err.Error()})
 		return
@@ -311,6 +311,7 @@ func (s *Server) handleLibIndexStats(w http.ResponseWriter, r *http.Request) {
 		"ok":        true,
 		"doc_count": docCount,
 		"fields":    fields,
+		"disk_size": diskBytes,
 	})
 }
 

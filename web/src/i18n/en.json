@@ -308,6 +308,8 @@
     "searchRetryCount": "Failure retries",
     "searchRetrySleep": "Retry sleep (ms)",
     "searchRetryDesc": "Retry a source this many times after failure, sleeping between; 0 = default 1 / 500ms",
+    "searchBlockedDomains": "Junk domain blocklist (comma-separated)",
+    "searchBlockedDomainsDesc": "Results from these domains are never stored or returned; host or .subdomain both work; empty = disable filtering. e.g. decodo.com, statproxies.com",
     "searchConfidence": "Confidence thresholds (0-100)",
     "confBase": "Base",
     "confStep8": "≥8 results",

@@ -68,6 +68,23 @@ func NewGateway(cfg *config.Config, mon *monitor.Monitor, lib *searchlib.LibServ
 //  1. 搜索库(searchlib) 第一层缓存（fresh=true 时跳过），命中直接返回（FromLib:true）；
 //  2. 外网源串行轮询（round-robin / sticky），第一个非空结果返回；
 //     外网结果按 CacheFill 策略沉淀进搜索库（content_hash 去重 UPSERT，无自循环）。
+//
+// filterJunk 剔除命中 blockedDomains 的库条目（垃圾不进任何返回路径）。
+// 读路径（lib 命中/本地/知识/搜索库页）都过一遍，保证前端只见干净结果。
+func (g *Gateway) filterJunk(items []searchlib.Item) []searchlib.Item {
+	blocked := g.cfg.Search.BlockedDomains
+	if len(blocked) == 0 || len(items) == 0 {
+		return items
+	}
+	out := items[:0]
+	for _, it := range items {
+		if !search.IsBlockedDomain(it.URL, blocked) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search.Outcome, error) {
 	if max <= 0 {
 		max = g.cfg.Search.MaxResults
@@ -86,6 +103,9 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 	// 搜索库是第一层缓存（fresh=true 时跳过，直接打外网）：命中就返回，避免重复付出外部请求
 	if !fresh && g.lib != nil {
 		items, err := g.lib.Search(query, max)
+		if err == nil {
+			items = g.filterJunk(items)
+		}
 		if err == nil && len(items) > 0 {
 			g.libHits.Add(1)
 			results := make([]search.Result, 0, len(items))
@@ -426,6 +446,7 @@ func (g *Gateway) searchLocal(query string, max int) (search.Outcome, error) {
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("local: %v", err)
 	}
+	items = g.filterJunk(items)
 	if len(items) == 0 {
 		return search.Outcome{}, fmt.Errorf("local: no results")
 	}
@@ -564,6 +585,7 @@ func (g *Gateway) KnowledgeSearch(query string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	items = g.filterJunk(items)
 	results := []map[string]any{}
 	for _, it := range items {
 		r := it.ToResult(0)
@@ -642,6 +664,7 @@ func (g *Gateway) LibSearch(query string, max int) ([]search.Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	items = g.filterJunk(items)
 	results := make([]search.Result, 0, len(items))
 	for _, it := range items {
 		results = append(results, it.ToResult(0))
@@ -683,9 +706,9 @@ func (g *Gateway) DedupLib() (int64, error) {
 }
 
 // IndexStats 返回 bleve 倒排索引统计。
-func (g *Gateway) IndexStats() (uint64, []string, error) {
+func (g *Gateway) IndexStats() (uint64, []string, int64, error) {
 	if g.lib == nil {
-		return 0, nil, fmt.Errorf("searchlib not enabled")
+		return 0, nil, 0, fmt.Errorf("searchlib not enabled")
 	}
 	return g.lib.Store().IndexStats()
 }

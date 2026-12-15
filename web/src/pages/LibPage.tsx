@@ -291,7 +291,7 @@ export function LibPage() {
           <StatCard
             icon={Info}
             label={t('lib.indexDiskSize')}
-            value={(indexStats?.stats?.disk_size ?? 0) / 1024 / 1024}
+            value={((indexStats?.disk_size ?? 0) / 1024 / 1024).toFixed(2)}
             sub="MB"
             color="#8b5cf6"
           />

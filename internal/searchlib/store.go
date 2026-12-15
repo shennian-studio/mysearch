@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -16,10 +17,11 @@ import (
 // Store 搜索库存储：SQLite 存元数据 + bleve（cjk 分词器）做中文全文检索。
 // bleve 不可用时自动退回 SQLite LIKE。
 type Store struct {
-	db     *sql.DB
-	index  bleve.Index
-	mu     sync.Mutex
-	ranker Ranker // 打分排序算法（解耦，可注入/替换）
+	db        *sql.DB
+	index     bleve.Index
+	mu        sync.Mutex
+	ranker    Ranker // 打分排序算法（解耦，可注入/替换）
+	indexPath string // bleve 倒排目录，用于统计磁盘占用
 }
 
 // New 打开/创建搜索库数据库。
@@ -37,7 +39,8 @@ func New(dbPath string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if err := s.initBleve(dbPath + ".bleve"); err != nil {
+	s.indexPath = dbPath + ".bleve"
+	if err := s.initBleve(s.indexPath); err != nil {
 		// bleve 初始化失败不阻断：退回 SQLite LIKE 检索
 		fmt.Printf("searchlib: bleve init failed, fallback to LIKE: %v\n", err)
 	}
@@ -474,21 +477,37 @@ func normalizeQuery(s string) []string {
 }
 
 // IndexStats 返回 bleve 倒排索引统计，用于后台管理。
-func (s *Store) IndexStats() (uint64, []string, error) {
+func (s *Store) IndexStats() (uint64, []string, int64, error) {
 	if s.index == nil {
-		return 0, nil, fmt.Errorf("bleve index not enabled")
+		return 0, nil, 0, fmt.Errorf("bleve index not enabled")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	docCount, err := s.index.DocCount()
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, 0, err
 	}
 	fields, err := s.index.Fields()
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, 0, err
 	}
-	return docCount, fields, nil
+	diskBytes, _ := dirSize(s.indexPath)
+	return docCount, fields, diskBytes, nil
+}
+
+// dirSize 递归统计目录占用字节数（路径不存在返回 0）。
+func dirSize(path string) (int64, error) {
+	var total int64
+	err := filepath.WalkDir(path, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d == nil || d.IsDir() {
+			return nil
+		}
+		if fi, err := d.Info(); err == nil {
+			total += fi.Size()
+		}
+		return nil
+	})
+	return total, err
 }
 
 // IndexDict 返回指定字段的分词词典（term 列表）。
