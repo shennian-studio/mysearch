@@ -221,6 +221,12 @@ func (s *SearchConfig) Validate() error {
 	if s.MaxResults > 0 && s.MaxResultsCap > 0 && s.MaxResults > s.MaxResultsCap {
 		return fmt.Errorf("search.maxResults(%d) 不能大于 search.maxResultsCap(%d)", s.MaxResults, s.MaxResultsCap)
 	}
+	if s.RetryCount < 0 {
+		return fmt.Errorf("search.retryCount 非法: %d（应为 >=0，0=默认 1）", s.RetryCount)
+	}
+	if s.RetrySleepMs < 0 {
+		return fmt.Errorf("search.retrySleepMs 非法: %d（应为 >=0，0=默认 500）", s.RetrySleepMs)
+	}
 	cf := s.Confidence
 	if cf.Base < 0 || cf.Step8 < 0 || cf.Step4 < 0 || cf.Step2 < 0 || cf.Step1 < 0 ||
 		cf.Engine3 < 0 || cf.Engine2 < 0 || cf.Answer < 0 {

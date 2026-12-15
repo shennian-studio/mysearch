@@ -269,6 +269,29 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               </div>
             </div>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchMaxResultsDesc}</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchRetryCount}</label>
+                <input
+                  type="number" min="0"
+                  value={s.search?.retryCount ?? 1}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, retryCount: Number(e.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+              </div>
+              <div>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchRetrySleep}</label>
+                <input
+                  type="number" min="0" step="100"
+                  value={s.search?.retrySleepMs ?? 500}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, retrySleepMs: Number(e.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+              </div>
+            </div>
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchRetryDesc}</div>
             <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.searchConfidence}</div>
             <div className="grid grid-cols-3 gap-2">
               {([

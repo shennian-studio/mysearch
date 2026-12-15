@@ -381,11 +381,19 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		Ctx: ctx, Egress: search.Egress{Proxy: proxy, NoProxy: noProxy, IPFamily: ipFamily},
 		APIKey: inst.APIKey, Extra: sctxExtra, TimeoutMs: timeoutMs,
 	}
-	// 搜索与重试：失败后重试 1 次，重试前短暂休眠避免雪崩
+	// 搜索与重试：公开配置重试次数 + 重试前休眠（避免雪崩、抗源抖动）
+	retries := g.cfg.Search.RetryCount
+	if retries < 0 {
+		retries = 0
+	}
+	retrySleep := time.Duration(g.cfg.Search.RetrySleepMs) * time.Millisecond
+	if retrySleep < 0 {
+		retrySleep = 0
+	}
 	var out search.Outcome
-	for attempt := 0; attempt < 2; attempt++ {
-		if attempt > 0 {
-			time.Sleep(500 * time.Millisecond)
+	for attempt := 0; attempt <= retries; attempt++ {
+		if attempt > 0 && retrySleep > 0 {
+			time.Sleep(retrySleep)
 		}
 		out, err = p.Search(query, max, sctx)
 		if err == nil {

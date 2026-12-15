@@ -106,6 +106,8 @@ export type Settings = {
     providerTimeoutMs: number
     maxResults: number
     maxResultsCap: number
+    retryCount: number
+    retrySleepMs: number
     confidence: {
       base: number
       step8: number
