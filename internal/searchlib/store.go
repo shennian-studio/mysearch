@@ -125,7 +125,8 @@ func (s *Store) Close() error {
 }
 
 // importItem 内部导入：不加锁，由调用方负责锁。
-// 纯插入，不做去重；同一内容可多次入库，后续若需去重可由后台任务单独处理。
+// 纯插入，不做全库去重：热路径上不能跨批/跨来源合并（同 URL 不同来源是各自的有效记录）。
+// 批内去重由 ImportFromSearchOutcome 负责；全库去重是后台 Dedup 的活。
 func (s *Store) importItem(it Item) error {
 	now := NowMilli()
 	if it.CreatedAt == 0 {
@@ -376,13 +377,18 @@ func (s *Store) DeleteByHash(contentHash string) error {
 
 // Dedup 按 content_hash 去重：同一 content_hash 保留 id 最小（最早）的一条，删除其余重复行。
 // 返回删除的行数。不自动调用，仅供后台管理手动触发。
+// Dedup 后台/手动全库去重：仅合并完全一致（同 content_hash = 标题+URL+摘要全同）的行。
+// 同一 URL 但不同摘要/不同来源/不同语言是不同的快照，各有信息，不合并。
+// 这是后台任务，不在导入热路径上。
+const dedupKeepSQL = `id NOT IN (
+	SELECT MIN(id) FROM search_lib GROUP BY content_hash
+)`
+
 func (s *Store) Dedup() (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// 先查出要删除的 content_hash，以便同步清理 bleve 索引
-	rows, err := s.db.Query(`SELECT content_hash FROM search_lib WHERE id NOT IN (
-		SELECT MIN(id) FROM search_lib GROUP BY content_hash
-	)`)
+	rows, err := s.db.Query(`SELECT content_hash FROM search_lib WHERE ` + dedupKeepSQL)
 	if err != nil {
 		return 0, err
 	}
@@ -403,9 +409,7 @@ func (s *Store) Dedup() (int64, error) {
 		}
 	}
 	// 从 SQLite 删除重复行
-	res, err := s.db.Exec(`DELETE FROM search_lib WHERE id NOT IN (
-		SELECT MIN(id) FROM search_lib GROUP BY content_hash
-	)`)
+	res, err := s.db.Exec(`DELETE FROM search_lib WHERE ` + dedupKeepSQL)
 	if err != nil {
 		return 0, err
 	}

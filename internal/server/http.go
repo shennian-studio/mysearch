@@ -528,7 +528,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				jsonResp(w, 400, map[string]any{"error": err.Error()})
 				return
 			}
+			// blockedDomains 是列表：未带=保留现值，[]=显式清空（防止设置保存误清块名单）
+			keepBlocked := c.Search.BlockedDomains
 			c.Search = *req.Search
+			if req.Search.BlockedDomains == nil {
+				c.Search.BlockedDomains = keepBlocked
+			}
 			// 算法即时生效：重建 store ranker（default/lua），无需重启
 			s.gw.lib.Store().SetRanker(BuildRanker(*req.Search))
 		}

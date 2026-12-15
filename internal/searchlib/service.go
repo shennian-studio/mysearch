@@ -26,13 +26,21 @@ func ContentHash(title, url, snippet string) string {
 func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
 	items := make([]Item, 0, len(outcome.Results))
 	now := NowMilli()
+	// 批内去重：仅合并"完全一致"（同一 content_hash = 标题+URL+摘要全同）的条目。
+	// 同一 URL 但不同摘要/不同来源/不同语言是不同的快照，各有信息，绝不合并。
+	seen := map[string]struct{}{}
 
 	for i, r := range outcome.Results {
 		if r.Title == "" {
 			continue
 		}
+		hash := ContentHash(r.Title, r.URL, r.Snippet)
+		if _, dup := seen[hash]; dup {
+			continue
+		}
+		seen[hash] = struct{}{}
 		item := Item{
-			ContentHash:     ContentHash(r.Title, r.URL, r.Snippet),
+			ContentHash:     hash,
 			Title:           r.Title,
 			URL:             r.URL,
 			Snippet:         r.Snippet,

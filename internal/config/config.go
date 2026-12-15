@@ -121,9 +121,11 @@ type SearchConfig struct {
 	MaxResults    int `json:"maxResults"`
 	MaxResultsCap int `json:"maxResultsCap"`
 	// RetryCount 单源失败后的重试次数；RetrySleepMs 两次尝试间的休眠（毫秒）。0=默认。
-	RetryCount   int              `json:"retryCount"`
-	RetrySleepMs int              `json:"retrySleepMs"`
-	Confidence   ConfidenceConfig `json:"confidence"`
+	RetryCount   int `json:"retryCount"`
+	RetrySleepMs int `json:"retrySleepMs"`
+	// BlockedDomains 垃圾域名块名单（host 或 ".子域"），命中即不入库不返回；空数组=关闭。
+	BlockedDomains []string         `json:"blockedDomains"`
+	Confidence     ConfidenceConfig `json:"confidence"`
 }
 
 // ConfidenceConfig 置信度算法公开阈值（0-100 封顶）。
@@ -185,6 +187,10 @@ func DefaultConfig() *Config {
 			MaxResultsCap:     50,
 			RetryCount:        1,
 			RetrySleepMs:      500,
+			BlockedDomains: []string{
+				"decodo.com",      // 代理厂商 SEO 垃圾博客（蹭关键词）
+				"statproxies.com", // 代理厂商 SEO 垃圾博客
+			},
 			Confidence: ConfidenceConfig{
 				Base: 40, Step8: 30, Step4: 20, Step2: 10, Step1: 5,
 				Engine3: 15, Engine2: 8, Answer: 10, Max: 100,

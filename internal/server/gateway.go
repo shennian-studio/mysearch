@@ -171,6 +171,8 @@ func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error
 		if err != nil {
 			continue
 		}
+		// 垃圾域名过滤：命中块名单的结果不返回也不入库（公开可配）
+		out.Results = search.FilterBlocked(out.Results, g.cfg.Search.BlockedDomains)
 		if len(out.Results) == 0 {
 			continue
 		}
@@ -277,6 +279,8 @@ func (g *Gateway) searchAggregate(query, tmpl string, max int) (search.Outcome, 
 			break
 		}
 	}
+	// 垃圾域名过滤：聚合结果同样不返回也不入库（公开可配）
+	merged = search.FilterBlocked(merged, g.cfg.Search.BlockedDomains)
 	if len(merged) == 0 {
 		return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
 	}

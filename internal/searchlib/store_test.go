@@ -5,7 +5,30 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"mysearch/internal/search"
 )
+
+func TestImportFromSearchOutcomeWithinBatchDedup(t *testing.T) {
+	// 同批完全一致（同标题+URL+摘要）→ 合并为 1
+	out := search.Outcome{Results: []search.Result{
+		{Title: "a", URL: "https://same.com/1", Snippet: "s1"},
+		{Title: "a", URL: "https://same.com/1", Snippet: "s1"},
+	}}
+	items := ImportFromSearchOutcome(out, "test-provider")
+	if len(items) != 1 {
+		t.Fatalf("exact duplicate within batch: expected 1 item, got %d", len(items))
+	}
+	// 同 URL 不同摘要 = 不同快照，各有信息 → 不合并
+	out2 := search.Outcome{Results: []search.Result{
+		{Title: "a", URL: "https://same.com/1", Snippet: "s1"},
+		{Title: "a", URL: "https://same.com/1", Snippet: "s2"},
+	}}
+	items2 := ImportFromSearchOutcome(out2, "test-provider")
+	if len(items2) != 2 {
+		t.Fatalf("different snapshots must NOT collapse, got %d", len(items2))
+	}
+}
 
 func TestStoreImportAndSearch(t *testing.T) {
 	dir := t.TempDir()
