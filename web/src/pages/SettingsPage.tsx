@@ -198,8 +198,22 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
             >
               <option value="default">{t('settings.algorithmDefault')}</option>
+              <option value="lua">{t('settings.algorithmLua')}</option>
             </select>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchAlgorithmDesc}</div>
+            {s.search?.algorithm === 'lua' && (
+              <>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchAlgorithmScript}</label>
+                <input
+                  value={s.search?.algorithmScript ?? ''}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, algorithmScript: e.target.value } })}
+                  placeholder="algorithms/my_rank.lua"
+                  className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+                <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchAlgorithmScriptDesc}</div>
+              </>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchDecayTau}</label>

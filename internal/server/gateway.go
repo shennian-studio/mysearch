@@ -104,6 +104,19 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 	}
 }
 
+// BuildRanker 由公开配置构建排序算法：default 内置 / lua 运行时脚本（失败回落内置）。
+// main 启动与设置保存共用，保证"配置选算法"即时生效，无需重启。
+func BuildRanker(sc config.SearchConfig) searchlib.Ranker {
+	base := searchlib.LookupRanker(sc.Algorithm, searchlib.RankParams{
+		DecayTauDays: sc.DecayTauDays,
+		DecayWeight:  sc.DecayWeight,
+	})
+	if sc.Algorithm == "lua" {
+		return searchlib.NewLuaRanker(sc.AlgorithmScript, base)
+	}
+	return base
+}
+
 // confParams 由配置构造置信度算法公开参数（无魔法，全部来自 config.Search.Confidence）。
 func (g *Gateway) confParams() score.Params {
 	c := g.cfg.Search.Confidence

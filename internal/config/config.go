@@ -107,13 +107,15 @@ type MoliConfig struct {
 }
 
 // SearchConfig 检索算法配置（公开可配，无魔法）。
-// Algorithm 从注册表选排序算法名；DecayTauDays/DecayWeight 控制衰减；
-// Confidence 是置信度算法全部阈值。加自定义算法 = 注册 Ranker 工厂 + 选名字。
+// Algorithm 从注册表选排序算法名："default"（内置）或 "lua"（运行时脚本，见 AlgorithmScript）。
+// 加自定义内置算法 = 注册 Ranker 工厂 + 选名字。DecayTauDays/DecayWeight 控制衰减；
+// Confidence 是置信度算法全部阈值。
 type SearchConfig struct {
-	Algorithm    string           `json:"algorithm"` // 排序算法名，默认 "default"
-	DecayTauDays float64          `json:"decayTauDays"`
-	DecayWeight  float64          `json:"decayWeight"`
-	Confidence   ConfidenceConfig `json:"confidence"`
+	Algorithm       string           `json:"algorithm"` // 排序算法名，默认 "default"
+	AlgorithmScript string           `json:"algorithmScript"`
+	DecayTauDays    float64          `json:"decayTauDays"`
+	DecayWeight     float64          `json:"decayWeight"`
+	Confidence      ConfidenceConfig `json:"confidence"`
 }
 
 // ConfidenceConfig 置信度算法公开阈值（0-100 封顶）。

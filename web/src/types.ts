@@ -100,6 +100,7 @@ export type Settings = {
   }
   search: {
     algorithm: string
+    algorithmScript: string
     decayTauDays: number
     decayWeight: number
     confidence: {
