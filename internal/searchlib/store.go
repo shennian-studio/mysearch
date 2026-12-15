@@ -104,10 +104,7 @@ func (s *Store) initSQLite() error {
 		cite_provider TEXT NOT NULL,
 		cite_retrieved_at INTEGER,
 		cite_rank INTEGER,
-		hit_count INTEGER DEFAULT 0,
-		last_hit_at INTEGER,
-		created_at INTEGER NOT NULL,
-		updated_at INTEGER
+		created_at INTEGER NOT NULL
 	)`)
 	if err != nil {
 		return err
@@ -132,16 +129,15 @@ func (s *Store) importItem(it Item) error {
 	if it.CreatedAt == 0 {
 		it.CreatedAt = now
 	}
-	it.UpdatedAt = now
 
 	_, err := s.db.Exec(`INSERT INTO search_lib
 		(content_hash, title, url, snippet, position,
 		 published_at, meta_source_type, cite_provider, cite_retrieved_at,
-		 cite_rank, hit_count, last_hit_at, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,0,0,?,?)`,
+		 cite_rank, created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 		it.ContentHash, it.Title, it.URL, it.Snippet, it.Position,
 		it.PublishedAt, it.MetaSourceType, it.CiteProvider,
-		it.CiteRetrievedAt, it.CiteRank, it.CreatedAt, it.UpdatedAt)
+		it.CiteRetrievedAt, it.CiteRank, it.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert search_lib: %w", err)
 	}
@@ -234,12 +230,12 @@ func (s *Store) fetchByHashes(hashes []string, limit int) ([]Item, error) {
 		var it Item
 		err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
 			position, published_at, meta_source_type, cite_provider,
-			cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
+			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib WHERE content_hash=?`, h).Scan(
 			&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
 			&it.Position, &it.PublishedAt, &it.MetaSourceType,
 			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
-			&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt)
+			&it.CreatedAt)
 		if err == nil {
 			out = append(out, it)
 		}
@@ -256,7 +252,7 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 	if len(tokens) == 0 {
 		rows, err = s.db.Query(`SELECT id, content_hash, title, url, snippet,
 			position, published_at, meta_source_type, cite_provider,
-			cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
+			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib ORDER BY created_at DESC LIMIT ?`, limit)
 	} else {
 		conds := make([]string, 0, len(tokens)*2)
@@ -268,9 +264,9 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 		}
 		query := `SELECT id, content_hash, title, url, snippet,
 			position, published_at, meta_source_type, cite_provider,
-			cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
+			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib WHERE ` + strings.Join(conds, " OR ") + `
-			ORDER BY hit_count DESC, last_hit_at DESC LIMIT ?`
+			ORDER BY created_at DESC LIMIT ?`
 		args = append(args, limit)
 		rows, err = s.db.Query(query, args...)
 	}
@@ -285,7 +281,7 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 		if err := rows.Scan(&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
 			&it.Position, &it.PublishedAt, &it.MetaSourceType,
 			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
-			&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt); err != nil {
+			&it.CreatedAt); err != nil {
 			continue
 		}
 		out = append(out, it)
@@ -301,12 +297,12 @@ func (s *Store) GetByHash(hash string) (*Item, error) {
 	var it Item
 	err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
 		position, published_at, meta_source_type, cite_provider,
-		cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
+		cite_retrieved_at, cite_rank, created_at
 		FROM search_lib WHERE content_hash=?`, hash).Scan(
 		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
 		&it.Position, &it.PublishedAt, &it.MetaSourceType,
 		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
-		&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt)
+		&it.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -321,39 +317,16 @@ func (s *Store) GetByID(id int64) (*Item, error) {
 	var it Item
 	err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
 		position, published_at, meta_source_type, cite_provider,
-		cite_retrieved_at, cite_rank, hit_count, last_hit_at, created_at, updated_at
+		cite_retrieved_at, cite_rank, created_at
 		FROM search_lib WHERE id=?`, id).Scan(
 		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
 		&it.Position, &it.PublishedAt, &it.MetaSourceType,
 		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
-		&it.HitCount, &it.LastHitAt, &it.CreatedAt, &it.UpdatedAt)
+		&it.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	return &it, nil
-}
-
-// RecordHit 记录一次命中，hit_count++，last_hit_at=now。
-func (s *Store) RecordHit(id int64) error {
-	return s.RecordHits([]int64{id})
-}
-
-// RecordHits 批量记录命中：一次 SQL 更新多个 id 的 hit_count/last_hit_at。
-func (s *Store) RecordHits(ids []int64) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	placeholders := make([]string, 0, len(ids))
-	args := make([]interface{}, 0, len(ids)+1)
-	args = append(args, NowMilli())
-	for _, id := range ids {
-		placeholders = append(placeholders, "?")
-		args = append(args, id)
-	}
-	_, err := s.db.Exec(`UPDATE search_lib SET hit_count=hit_count+1, last_hit_at=? WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...)
-	return err
 }
 
 // DeleteByHash 按 content_hash 删除 SQLite 行，并同步删除 bleve 索引文档。

@@ -50,7 +50,6 @@ func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
 			CiteRetrievedAt: now,
 			CiteRank:        i + 1,
 			CreatedAt:       now,
-			UpdatedAt:       now,
 		}
 		if r.PublishedAt != nil {
 			item.PublishedAt = strToMilli(*r.PublishedAt)
@@ -94,16 +93,6 @@ func (s *LibService) GetByHash(hash string) (*Item, error) {
 // Store 底层存储，供上层（如 gateway）直接执行删除等操作。
 func (s *LibService) Store() *Store {
 	return s.store
-}
-
-// RecordHit 记录命中。
-func (s *LibService) RecordHit(id int64) error {
-	return s.store.RecordHit(id)
-}
-
-// RecordHits 批量记录命中。
-func (s *LibService) RecordHits(ids []int64) error {
-	return s.store.RecordHits(ids)
 }
 
 // Stats 返回总条数。

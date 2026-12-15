@@ -89,13 +89,9 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		if err == nil && len(items) > 0 {
 			g.libHits.Add(1)
 			results := make([]search.Result, 0, len(items))
-			ids := make([]int64, 0, len(items))
 			for _, it := range items {
 				results = append(results, it.ToResult(0))
-				ids = append(ids, it.ID)
 			}
-			// 命中计数异步落库，不在热路径上同步等锁
-			go g.lib.RecordHits(ids)
 			out := search.Outcome{Results: results, Provider: "searchlib", FromLib: true}
 			// 置信度由公开算法算（结果数/引擎数/answer），不写死
 			out.Confidence = score.Rate(out, g.confParams())
@@ -572,7 +568,7 @@ func (g *Gateway) KnowledgeSearch(query string) (map[string]any, error) {
 	for _, it := range items {
 		r := it.ToResult(0)
 		results = append(results, map[string]any{
-			"id": it.ContentHash, "confidence": int(it.Score * 100), "hit_count": it.HitCount,
+			"id": it.ContentHash, "confidence": int(it.Score * 100),
 			"results": []search.Result{r}, "provider": it.CiteProvider,
 		})
 	}

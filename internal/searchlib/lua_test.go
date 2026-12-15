@@ -15,11 +15,11 @@ func writeTempLua(t *testing.T, content string) string {
 	return p
 }
 
-func TestLuaRankerReordersByHitCount(t *testing.T) {
+func TestLuaRankerReordersByCreatedAt(t *testing.T) {
 	p := writeTempLua(t, `
 function rank(items, now_ms)
   for _, it in ipairs(items) do
-    it.score = it.score + it.hitCount * 0.3
+    it.score = it.score + (it.createdAt - now_ms)
   end
   table.sort(items, function(a, b) return a.score > b.score end)
   return items
@@ -29,13 +29,15 @@ end
 	if !r.valid {
 		t.Fatal("lua ranker should be valid")
 	}
+	// createdAt 更大（更新）应排前：high 的 createdAt 更新，基准分相同
+	now := NowMilli()
 	items := []Item{
-		{Title: "low", Score: 0.9, HitCount: 1},
-		{Title: "high", Score: 0.1, HitCount: 10},
+		{Title: "low", Score: 0.5, CreatedAt: now - 3600*1000},
+		{Title: "high", Score: 0.5, CreatedAt: now},
 	}
-	out := r.Rank(items, NowMilli())
+	out := r.Rank(items, now)
 	if out[0].Title != "high" {
-		t.Fatalf("expected high hitCount first, got %q", out[0].Title)
+		t.Fatalf("expected newer createdAt first, got %q", out[0].Title)
 	}
 	if out[0].Score < out[1].Score {
 		t.Fatalf("expected normalized score descending: %v %v", out[0].Score, out[1].Score)

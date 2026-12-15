@@ -129,8 +129,7 @@ func (r *LuaRanker) Rank(items []Item, now int64) (out []Item) {
 		t.RawSetString("title", lua.LString(it.Title))
 		t.RawSetString("url", lua.LString(it.URL))
 		t.RawSetString("snippet", lua.LString(it.Snippet))
-		t.RawSetString("hitCount", lua.LNumber(it.HitCount))
-		t.RawSetString("lastHitAt", lua.LNumber(it.LastHitAt))
+		t.RawSetString("createdAt", lua.LNumber(it.CreatedAt))
 		luaItems[i] = t
 		tbl.Append(t)
 	}

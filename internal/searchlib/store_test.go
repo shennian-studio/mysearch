@@ -52,7 +52,6 @@ func TestStoreImportAndSearch(t *testing.T) {
 		CiteRetrievedAt: NowMilli(),
 		CiteRank:        1,
 		CreatedAt:       NowMilli(),
-		UpdatedAt:       NowMilli(),
 	}
 
 	if err := store.Import(it); err != nil {
@@ -87,11 +86,6 @@ func TestStoreImportAndSearch(t *testing.T) {
 		t.Fatalf("title mismatch: %s", got.Title)
 	}
 
-	// 命中记录：按 ID 定位
-	if err := store.RecordHit(results[0].ID); err != nil {
-		t.Fatalf("record hit: %v", err)
-	}
-
 	// 统计：不去重，两条记录
 	n, err := store.Stats()
 	if err != nil {
@@ -123,7 +117,6 @@ func TestStoreBatchImport(t *testing.T) {
 			CiteProvider:    "provider-x",
 			CiteRetrievedAt: NowMilli(),
 			CreatedAt:       NowMilli(),
-			UpdatedAt:       NowMilli(),
 		},
 		{
 			ContentHash:     ContentHash("标题B", "https://b.com", "摘要B"),
@@ -133,7 +126,6 @@ func TestStoreBatchImport(t *testing.T) {
 			CiteProvider:    "provider-x",
 			CiteRetrievedAt: NowMilli(),
 			CreatedAt:       NowMilli(),
-			UpdatedAt:       NowMilli(),
 		},
 	}
 
@@ -180,7 +172,7 @@ func TestStrToMilli(t *testing.T) {
 	}
 }
 
-func TestRecordHitsBatch(t *testing.T) {
+func TestStoreBatchImportSearchable(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "search_lib.db")
 
@@ -191,34 +183,21 @@ func TestRecordHitsBatch(t *testing.T) {
 	defer store.Close()
 
 	items := []Item{
-		{ContentHash: ContentHash("标题A", "https://a.com", "摘要A"), Title: "标题A", URL: "https://a.com", Snippet: "摘要A", CiteProvider: "x", CiteRetrievedAt: NowMilli(), CreatedAt: NowMilli(), UpdatedAt: NowMilli()},
-		{ContentHash: ContentHash("标题B", "https://b.com", "摘要B"), Title: "标题B", URL: "https://b.com", Snippet: "摘要B", CiteProvider: "x", CiteRetrievedAt: NowMilli(), CreatedAt: NowMilli(), UpdatedAt: NowMilli()},
+		{ContentHash: ContentHash("标题A", "https://a.com", "摘要A"), Title: "标题A", URL: "https://a.com", Snippet: "摘要A", CiteProvider: "x", CiteRetrievedAt: NowMilli(), CreatedAt: NowMilli()},
+		{ContentHash: ContentHash("标题B", "https://b.com", "摘要B"), Title: "标题B", URL: "https://b.com", Snippet: "摘要B", CiteProvider: "x", CiteRetrievedAt: NowMilli(), CreatedAt: NowMilli()},
 	}
 	if _, err := store.BatchImport(items); err != nil {
 		t.Fatalf("batch import: %v", err)
 	}
 
-	// 全部命中一次
+	// 导入后可检索（created_at 已落库，供时效排序）
 	results, _ := store.Search("标题", 10)
-	ids := make([]int64, 0, len(results))
+	if len(results) == 0 {
+		t.Fatalf("search after import should return items")
+	}
 	for _, r := range results {
-		ids = append(ids, r.ID)
-	}
-	if err := store.RecordHits(ids); err != nil {
-		t.Fatalf("record hits batch: %v", err)
-	}
-
-	// 按 ID 查询验证命中计数（不去重后同一 hash 可能多行，按 ID 定位）
-	if len(ids) > 0 {
-		got, err := store.GetByID(ids[0])
-		if err != nil {
-			t.Fatalf("get by id: %v", err)
-		}
-		if got.HitCount != 1 {
-			t.Fatalf("hit_count want 1, got %d", got.HitCount)
-		}
-		if got.LastHitAt == 0 {
-			t.Fatalf("last_hit_at not set")
+		if r.CreatedAt == 0 {
+			t.Fatalf("created_at not set on imported item")
 		}
 	}
 }

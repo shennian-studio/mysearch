@@ -37,10 +37,7 @@ type Item struct {
 	CiteProvider    string  // citation.provider，导入来源，必填
 	CiteRetrievedAt int64   // citation.retrieved_at，导入时间（UnixMilli）
 	CiteRank        int     // citation.rank，原始排名
-	HitCount        int     // 被检索命中次数
-	LastHitAt       int64   // 最后命中时间
-	CreatedAt       int64   // 创建时间
-	UpdatedAt       int64   // 最后修改时间
+	CreatedAt       int64   // 创建/导入时间（UnixMilli），知识时效信号
 }
 
 // SearchResult 检索返回的单条结果。

@@ -7,8 +7,8 @@ import (
 
 // RankParams 排序算法公开参数（无魔法，全部由配置提供）。
 type RankParams struct {
-	DecayTauDays float64 // 时间衰减 τ（天）；0 = 不做时间衰减（hit_count 权重仍生效）
-	DecayWeight  float64 // 命中权重系数：decayScore = exp(-days/τ) * HitCount * DecayWeight
+	DecayTauDays float64 // 时间衰减 τ（天）；0 = 不做时间衰减
+	DecayWeight  float64 // 时效权重系数：decayScore = exp(-天数/τ) * DecayWeight
 }
 
 // DefaultRankParams 排序默认参数，等价历史行为（τ=30 天，权重 0.1）。
@@ -43,7 +43,8 @@ func (r *defaultRanker) Rank(items []Item, now int64) []Item {
 		if si != sj {
 			return si > sj
 		}
-		return items[i].LastHitAt > items[j].LastHitAt
+		// 同分按导入时间：越新越优先（知识时效）
+		return items[i].CreatedAt > items[j].CreatedAt
 	})
 	// 归一化：最好匹配 = 1.0，其余按比例（Score 现为本次查询的实时相关度）
 	if items[0].Score > 0 {
@@ -57,16 +58,16 @@ func (r *defaultRanker) Rank(items []Item, now int64) []Item {
 	return items
 }
 
-// decayScore 命中权重：距上次命中越久越低（指数 τ），hit_count 越高越高。
+// decayScore 时效权重：距导入时间越久越低（指数 τ）。知识库时效 = 内容何时导入（created_at）。
 func decayScore(it Item, now int64, tauDays, weight float64) float64 {
-	if it.LastHitAt <= 0 {
+	if it.CreatedAt <= 0 {
 		return 0
 	}
-	days := float64(now-it.LastHitAt) / (24.0 * 3600.0 * 1000.0)
+	days := float64(now-it.CreatedAt) / (24.0 * 3600.0 * 1000.0)
 	if days < 0 {
 		days = 0
 	}
-	return math.Exp(-days/tauDays) * float64(it.HitCount) * weight
+	return math.Exp(-days/tauDays) * weight
 }
 
 // rankerRegistry 排序算法注册表：名字 → 工厂。默认 "default"。

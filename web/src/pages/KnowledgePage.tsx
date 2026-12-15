@@ -105,7 +105,6 @@ export function KnowledgePage() {
             <Card key={h.id} className="p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="green"><CheckCircle className="h-3 w-3" />{t('status.rate')} {h.confidence}</Badge>
-                <Badge>{t('knowledge.hits')} {h.hit_count}</Badge>
                 {h.provider && <Badge tone="blue">{h.provider}</Badge>}
               </div>
               <div className="mt-3 space-y-1.5">
