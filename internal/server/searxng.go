@@ -146,42 +146,6 @@ func (s *Server) searxngCtx() search.Ctx {
 	}
 }
 
-// testViaHTTP 用 HTTP 直连或代理出口测试实例（JSON API 通道）
-func (s *Server) testViaHTTP(base, query, mode string) (bool, string, int, int) {
-	ctx := s.searxngCtx()
-	if mode == "direct" {
-		ctx.Egress = search.Egress{}
-	}
-	hc, err := search.NewHTTPClient(ctx)
-	if err != nil {
-		return false, "client: " + err.Error(), 0, 0
-	}
-	params := url.Values{"q": {query}, "format": {"json"}, "language": {"all"}}
-	body, status, err := search.FetchJSON(hc, ctx, base+"/search?"+params.Encode(), "GET", "", "", nil, nil)
-	if err != nil {
-		return false, err.Error(), status, 0
-	}
-	var data struct {
-		Results []struct {
-			Title string `json:"title"`
-			URL   string `json:"url"`
-		} `json:"results"`
-	}
-	if json.Unmarshal(body, &data) != nil {
-		return false, "bad json", status, 0
-	}
-	n := 0
-	for _, r := range data.Results {
-		if r.Title != "" && r.URL != "" {
-			n++
-		}
-	}
-	if n == 0 {
-		return false, fmt.Sprintf("HTTP %d, 0 results", status), status, 0
-	}
-	return true, fmt.Sprintf("HTTP %d, %d results", status, n), status, n
-}
-
 // testViaBrowser 经指定出口用 moli 浏览器测试实例（HTML 通道）。
 // mode: ech（echproxy 出口，需 CA）| mihomo（代理节点出口）| direct（无代理）
 func (s *Server) testViaBrowser(base, query, mode string) (bool, string, int) {

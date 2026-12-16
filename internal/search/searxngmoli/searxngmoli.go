@@ -17,12 +17,9 @@
 package searxngmoli
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -32,22 +29,6 @@ import (
 	"mysearch/internal/search"
 	"mysearch/internal/search/searxng"
 )
-
-// caPool 读本地 CA 文件（moli/echproxy 场景）；读不到返回 nil（用系统根）
-func caPool(caFile string) *tls.Config {
-	if caFile == "" {
-		return nil
-	}
-	pem, err := os.ReadFile(caFile)
-	if err != nil {
-		return nil
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(pem) {
-		return nil
-	}
-	return &tls.Config{RootCAs: pool}
-}
 
 type Provider struct {
 	bin     string
@@ -251,20 +232,6 @@ func hostOf(rawURL string) string {
 		return rawURL
 	}
 	return u.Host
-}
-
-func pool(override string) []string {
-	if strings.TrimSpace(override) == "" {
-		return nil
-	}
-	out := []string{}
-	for _, s := range strings.Split(override, ",") {
-		s = strings.TrimSpace(strings.TrimRight(s, "/"))
-		if s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 func parseSearXNG(html string, max int) search.Outcome {

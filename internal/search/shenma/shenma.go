@@ -5,7 +5,7 @@
 // 注意（2026-12-16）：神马 m.sm.cn 会间歇触发 x5 滑块验证码（punish，
 // 页面内含 x5secdata / window._config_={"action":"captcha" ...}），此时
 // 返回约 1KB 的验证码页，不含 data-reco。CDP/serve 无法自动化拖动滑块
-//（真浏览器也会遇到），waitSelector 在 25s 内永远等不到 → 返回 0 条。
+// （真浏览器也会遇到），waitSelector 在 25s 内永远等不到 → 返回 0 条。
 // 上层应按可重试错误处理，不要死等。
 package shenma
 
@@ -38,11 +38,6 @@ func (p *Provider) Label() string { return "神马搜索 (Moli)" }
 func (p *Provider) NoAuth() bool  { return true }
 
 var recoRe = regexp.MustCompile(`data-reco="([^"]+)"`)
-
-type reco struct {
-	Title string
-	URL   string
-}
 
 func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome, error) {
 	bin := p.bin

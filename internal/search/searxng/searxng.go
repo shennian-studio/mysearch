@@ -114,13 +114,6 @@ func loadAnnotations() map[string]annotation {
 	return out
 }
 
-type registry struct {
-	mu   sync.Mutex
-	at   time.Time
-	list []InstanceInfo
-	ttl  time.Duration
-}
-
 // Registry 返回聚合表（带 6h 缓存）：优先 searx.space 注册表，失败回落内置默认+已知标注。
 //
 // 缓存策略：
@@ -344,16 +337,6 @@ func (p *Provider) Pool(ctx search.Ctx) []InstanceInfo {
 		}
 	}
 	return Registry(ctx)
-}
-
-// poolURLs 仅返回 URL 列表（兼容旧逻辑）
-func (p *Provider) poolURLs(ctx search.Ctx) []string {
-	infos := p.Pool(ctx)
-	out := make([]string, 0, len(infos))
-	for _, in := range infos {
-		out = append(out, in.URL)
-	}
-	return out
 }
 
 func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome, error) {

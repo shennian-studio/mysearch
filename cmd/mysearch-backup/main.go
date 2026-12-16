@@ -11,7 +11,6 @@
 package main
 
 import (
-	"database/sql"
 	"flag"
 	"fmt"
 	"os"
@@ -73,19 +72,4 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return os.WriteFile(dst, b, 0o644)
-}
-
-// 校验用：打开备份并检查 search_lib 表可读（backup.Backup 内部已做，这里供 restore 再确认）。
-func verifyDB(path string) error {
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM search_lib`).Scan(&n); err != nil {
-		return fmt.Errorf("校验失败（读不到 search_lib 表）: %w", err)
-	}
-	fmt.Printf("  校验通过: search_lib 表 %d 条\n", n)
-	return nil
 }

@@ -83,13 +83,6 @@ var mdHeadingTags = map[string]int{
 	"h1": 1, "h2": 2, "h3": 3, "h4": 4, "h5": 5, "h6": 6,
 }
 
-// mdVoidTags 无闭合标签。
-var mdVoidTags = map[string]bool{
-	"area": true, "base": true, "br": true, "col": true, "embed": true,
-	"hr": true, "img": true, "input": true, "link": true, "meta": true,
-	"param": true, "source": true, "track": true, "wbr": true,
-}
-
 // ExtractMarkdown 把 HTML 转成 GFM 风格的 markdown。
 //
 // 覆盖：标题、段落、列表（有序/无序）、代码块围栏、行内代码、链接、图片、
