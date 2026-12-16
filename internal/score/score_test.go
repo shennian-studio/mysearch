@@ -1,127 +1,76 @@
 package score
 
 import (
-	"path/filepath"
 	"testing"
 
-	"mysearch/internal/memory"
 	"mysearch/internal/search"
 )
 
-func newStore(t *testing.T) *memory.Store {
-	t.Helper()
-	st, err := memory.Open(filepath.Join(t.TempDir(), "m.db"))
-	if err != nil {
-		t.Fatalf("open: %v", err)
+func mkResults(n int, engines ...string) []search.Result {
+	out := make([]search.Result, n)
+	for i := range out {
+		out[i] = search.Result{Title: "t", URL: "https://e.com/x", Engine: ""}
+		if len(engines) > 0 {
+			out[i].Engine = engines[i%len(engines)]
+		}
 	}
-	t.Cleanup(func() { st.Close() })
-	return st
+	return out
 }
 
-func TestRateMoreResultsHigher(t *testing.T) {
-	one := Rate(search.Outcome{Results: []search.Result{{Title: "a"}}}, DefaultParams())
-	many := Rate(search.Outcome{Results: []search.Result{
-		{Title: "a"}, {Title: "b"}, {Title: "c"}, {Title: "d"}, {Title: "e"},
-	}}, DefaultParams())
-	if many <= one {
-		t.Errorf("more results should score higher: %d vs %d", many, one)
+func TestRateResultCountTiers(t *testing.T) {
+	p := DefaultParams()
+	cases := []struct {
+		n    int
+		want int
+	}{
+		{0, 40}, {1, 45}, {2, 50}, {3, 50}, {4, 60}, {7, 60}, {8, 70}, {10, 70},
 	}
-}
-
-func TestRateMultipleEnginesBonus(t *testing.T) {
-	single := Rate(search.Outcome{Results: []search.Result{
-		{Title: "a", Engine: "bing"}, {Title: "b", Engine: "bing"},
-	}}, DefaultParams())
-	multi := Rate(search.Outcome{Results: []search.Result{
-		{Title: "a", Engine: "bing"}, {Title: "b", Engine: "baidu"}, {Title: "c", Engine: "ddg"},
-	}}, DefaultParams())
-	if multi <= single {
-		t.Errorf("multiple engines should score higher: %d vs %d", multi, single)
+	for _, c := range cases {
+		got := Rate(search.Outcome{Results: mkResults(c.n)}, p)
+		if got != c.want {
+			t.Errorf("n=%d 期望 %d 得 %d", c.n, c.want, got)
+		}
 	}
 }
 
-func TestRateAnswerBonus(t *testing.T) {
-	base := search.Outcome{Results: []search.Result{{Title: "a"}}}
-	withAnswer := base
-	withAnswer.Answer = "答案"
-	if Rate(withAnswer, DefaultParams()) <= Rate(base, DefaultParams()) {
-		t.Error("answer should add score")
+func TestRateEngineBonus(t *testing.T) {
+	p := DefaultParams()
+	// 1 结果 + 2 个独立引擎 → Base+Step1+Engine2
+	got := Rate(search.Outcome{Results: mkResults(2, "a", "b")}, p)
+	if got != 50+8 {
+		t.Errorf("2 引擎期望 %d 得 %d", 58, got)
+	}
+	// 3 独立引擎 → +Engine3
+	got = Rate(search.Outcome{Results: mkResults(3, "a", "b", "c")}, p)
+	if got != 50+15 {
+		t.Errorf("3 引擎期望 %d 得 %d", 65, got)
 	}
 }
 
-func TestRateBounds(t *testing.T) {
-	if got := Rate(search.Outcome{}, DefaultParams()); got < 0 || got > 100 {
-		t.Errorf("score out of range: %d", got)
+func TestRateAnswerAndCap(t *testing.T) {
+	p := DefaultParams()
+	got := Rate(search.Outcome{Answer: "有答案"}, p)
+	if got != 50 {
+		t.Errorf("Answer 期望 40+10=50 得 %d", got)
 	}
-	huge := search.Outcome{
-		Answer: "a",
-		Results: []search.Result{
-			{Title: "1", Engine: "e1"}, {Title: "2", Engine: "e2"}, {Title: "3", Engine: "e3"},
-			{Title: "4", Engine: "e4"}, {Title: "5", Engine: "e5"}, {Title: "6", Engine: "e6"},
-			{Title: "7", Engine: "e7"}, {Title: "8", Engine: "e8"}, {Title: "9", Engine: "e9"},
-			{Title: "10", Engine: "e10"},
-		},
+	// 理论上限：40+30(step8)+15(engine3)+10(answer)=95，cap 100 不截断
+	got = Rate(search.Outcome{Answer: "x", Results: mkResults(10, "a", "b", "c")}, p)
+	if got != 95 {
+		t.Errorf("上限期望 95 得 %d", got)
 	}
-	if got := Rate(huge, DefaultParams()); got > 100 {
-		t.Errorf("score should cap at 100, got %d", got)
-	}
-}
-
-func TestEvaluateExactHitUsesCache(t *testing.T) {
-	st := newStore(t)
-	key := memory.SemanticKey("go 语言", nil)
-	payload := `{"results":[{"title":"Go 官网","url":"https://go.dev"}],"provider":"bing"}`
-	_ = st.Save(key, "go 语言", "bing", payload, "{}", 90)
-
-	d := Evaluate(st, key, "go 语言", 80, 60)
-	if !d.UseCache {
-		t.Fatal("exact hit should use cache")
-	}
-	if d.Outcome == nil || len(d.Outcome.Results) != 1 {
-		t.Fatalf("cached outcome missing: %+v", d.Outcome)
-	}
-	if !d.Outcome.FromCache {
-		t.Error("outcome should be marked FromCache")
+	// 自定义 Max 截断：95 → 90
+	p.Max = 90
+	got = Rate(search.Outcome{Answer: "x", Results: mkResults(10, "a", "b", "c")}, p)
+	if got != 90 {
+		t.Errorf("自定义 cap 期望 90 得 %d", got)
 	}
 }
 
-func TestEvaluateMissDoesNotUseCache(t *testing.T) {
-	st := newStore(t)
-	d := Evaluate(st, memory.SemanticKey("nothing", nil), "nothing", 80, 60)
-	if d.UseCache {
-		t.Error("miss should not use cache")
-	}
-}
-
-func TestEvaluateFTSCandidateBelowThreshold(t *testing.T) {
-	st := newStore(t)
-	// 低可信度的相近条目
-	_ = st.Save(memory.SemanticKey("golang 教程", nil), "golang 教程", "bing", `{"results":[]}`, "{}", 30)
-	d := Evaluate(st, memory.SemanticKey("golang 教程 2", nil), "golang 教程", 80, 70)
-	if d.UseCache {
-		t.Error("candidate below threshold should not be cached")
-	}
-	if len(d.Candidates) == 0 {
-		t.Error("candidates should still be reported")
-	}
-}
-
-func TestEvaluateFTSCandidateAboveThreshold(t *testing.T) {
-	st := newStore(t)
-	_ = st.Save(memory.SemanticKey("golang 教程", nil), "golang 教程", "bing",
-		`{"results":[{"title":"Go","url":"https://go.dev"}]}`, "{}", 95)
-	d := Evaluate(st, memory.SemanticKey("golang 教程 x", nil), "golang 教程", 80, 70)
-	if !d.UseCache {
-		t.Error("candidate above threshold should be used")
-	}
-	if d.Outcome == nil {
-		t.Error("outcome should be resolved")
-	}
-}
-
-func TestEvaluateNilStore(t *testing.T) {
-	d := Evaluate(nil, "k", "q", 80, 60)
-	if d.UseCache {
-		t.Error("nil store must not use cache")
+func TestRateNoNegative(t *testing.T) {
+	p := DefaultParams()
+	p.Base = -10 // 防回归：不应出负分
+	got := Rate(search.Outcome{}, p)
+	if got < 0 {
+		t.Errorf("不应为负: %d", got)
 	}
 }

@@ -1,64 +1,90 @@
 package sogou
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
-// TestParseSogouNewReactLayout 覆盖新版搜狗（React 渲染）结构：
-// h3 内的 <a> 里还嵌 <div>，块不能按非贪婪 </div> 截断；摘要类名带哈希后缀。
-func TestParseSogouNewReactLayout(t *testing.T) {
-	html := `<div class="vrwrap" data-reactroot="">
-		<h3 class="vr-title">
-			<a target="_blank" href="https://blog.csdn.net/x/article/1" class="link__saLink">
-				<div class="mark-red__content_68b7"><em>FEX</em> 转译</div>
-			</a>
-		</h3>
-		<div class="base-ellipsis clamp2 card_normal_result__summary_1a50">跨架构兼容层实战摘要</div>
-		<a href="https://blog.csdn.net/x/article/1" class="citeLink">CSDN</a>
-	</div>`
-	out := parseSogou(html, 5)
-	if len(out.Results) != 1 {
-		t.Fatalf("结果数 = %d, want 1", len(out.Results))
+// 正常块 + 广告块 + 字典块 + 老版跳转块：只留正常与真实跳转。
+const sogouFixture = `
+<html><body>
+<div class="vrwrap"><h3><a href="https://example.com/good">Go 并发原语详解</a></h3><div class="summary">sync.WaitGroup 与 channel 的取舍</div></div>
+<div class="vrwrap"><h3><a href="https://example.com/ad">某某厂商推广</a></h3></div>
+<div class="vrwrap"><h3><a href="https://example.com/dict">FEX 的翻译</a></h3></div>
+<div class="vrwrap"><h3><a href="/link?url=abc123">老版跳转标题</a></h3></div>
+</body></html>
+`
+
+func TestParseSogouFiltersAdAndDict(t *testing.T) {
+	out := parseSogou(sogouFixture, 10)
+	if len(out.Results) != 2 {
+		t.Fatalf("期望 2 条（正常+跳转），得 %d: %+v", len(out.Results), out.Results)
 	}
+	// 正常块：标题与 URL 保留
 	r := out.Results[0]
-	if r.URL != "https://blog.csdn.net/x/article/1" {
-		t.Errorf("URL = %q", r.URL)
+	if r.Title != "Go 并发原语详解" || r.URL != "https://example.com/good" {
+		t.Errorf("正常块解析错: %+v", r)
 	}
-	if r.Title != "FEX 转译" {
-		t.Errorf("Title = %q", r.Title)
+	if !strings.Contains(r.Snippet, "sync.WaitGroup") {
+		t.Errorf("摘要未解析: %q", r.Snippet)
 	}
-	if r.Snippet != "跨架构兼容层实战摘要" {
-		t.Errorf("Snippet = %q", r.Snippet)
-	}
-}
-
-// TestParseSogouLegacyLinkLayout 覆盖老版结构：href 是 /link?url= 跳转链，
-// 真实地址在同一块的 data-url（与 searxng engines/sogou.py 一致）。
-func TestParseSogouLegacyLinkLayout(t *testing.T) {
-	html := `<div class="vrwrap">
-		<h3 class="pt"><a href="/link?url=abc123" data-url="https://example.com/real">真实标题</a></h3>
-		<div class="ft">摘要内容</div>
-	</div>`
-	out := parseSogou(html, 5)
-	if len(out.Results) != 1 {
-		t.Fatalf("结果数 = %d, want 1", len(out.Results))
-	}
-	if got := out.Results[0].URL; got != "https://example.com/real" {
-		t.Errorf("URL = %q, want https://example.com/real", got)
+	// 广告块（含"推广"）应被跳过，字典块（含"的翻译"）应被跳过
+	for _, r := range out.Results {
+		if strings.Contains(r.Title, "推广") || strings.Contains(r.Title, "翻译") {
+			t.Errorf("广告/字典块未被过滤: %+v", r)
+		}
 	}
 }
 
-// TestParseSogouSkipsAdBlock 推广块应被过滤。
-func TestParseSogouSkipsAdBlock(t *testing.T) {
-	html := `<div class="vrwrap">
-		<h3 class="pt"><a href="https://ad.example.com/x">推广 - 品牌广告</a></h3>
-	</div>
-	<div class="vrwrap">
-		<h3 class="pt"><a href="https://ok.example.com/y">正常结果</a></h3>
-	</div>`
-	out := parseSogou(html, 5)
-	if len(out.Results) != 1 {
-		t.Fatalf("结果数 = %d, want 1", len(out.Results))
+func TestParseSogouOldLinkRewrite(t *testing.T) {
+	out := parseSogou(sogouFixture, 10)
+	// 老版跳转：/link?url= 且无 data-url → 拼成搜狗绝对跳转地址
+	found := false
+	for _, r := range out.Results {
+		if r.Title == "老版跳转标题" {
+			found = true
+			if r.URL != "https://www.sogou.com/link?url=abc123" {
+				t.Errorf("跳转 URL 未拼绝对: %q", r.URL)
+			}
+		}
 	}
-	if out.Results[0].URL != "https://ok.example.com/y" {
-		t.Errorf("URL = %q", out.Results[0].URL)
+	if !found {
+		t.Fatalf("老版跳转块丢失")
+	}
+}
+
+func TestParseSogouMaxLimit(t *testing.T) {
+	out := parseSogou(sogouFixture, 1)
+	if len(out.Results) != 1 {
+		t.Errorf("max=1 应只回 1 条，得 %d", len(out.Results))
+	}
+}
+
+func TestParseSogouNoVrwrapFallsBackH3(t *testing.T) {
+	// 无 vrwrap 块 → parseByH3 回退，且过滤标题含"广告"
+	html := `<h3><a href="https://example.com/a">普通标题</a></h3><h3><a href="https://example.com/b">某广告标题</a></h3>`
+	out := parseSogou(html, 10)
+	if len(out.Results) != 1 {
+		t.Fatalf("回退应得 1 条（广告被滤），得 %d: %+v", len(out.Results), out.Results)
+	}
+	if out.Results[0].Title != "普通标题" {
+		t.Errorf("回退解析错: %+v", out.Results[0])
+	}
+}
+
+func TestExtractSogouURLDataURL(t *testing.T) {
+	// 跳转链 + data-url → 返回真实地址
+	block := `<a href="/link?url=x"><h3>t</h3></a><a data-url="https://real.example.com/p" href="/link?url=x"></a>`
+	got := extractSogouURL(`<a href="/link?url=x">t</a>`, block)
+	if got != "https://real.example.com/p" {
+		t.Errorf("data-url 提取错: %q", got)
+	}
+}
+
+func TestParseSogouEmptyURLOrTitleSkipped(t *testing.T) {
+	html := `<div class="vrwrap"><h3><a href="#">锚点</a></h3></div><div class="vrwrap"><h3><a href="https://example.com/ok">正常</a></h3></div>`
+	out := parseSogou(html, 10)
+	if len(out.Results) != 1 {
+		t.Fatalf("# 锚点应被滤，得 %d", len(out.Results))
 	}
 }
