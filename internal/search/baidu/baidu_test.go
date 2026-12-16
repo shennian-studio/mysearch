@@ -2,49 +2,38 @@ package baidu
 
 import "testing"
 
-const baiduFixture = `<html><body>
-<div class="result c-container" mu="https://go.dev/doc/">
-  <h3><a href="/link?url=abc">Go 官方文档</a></h3>
-  <div class="c-abstract">Go 语言官方文档与教程。</div>
-</div>
-<div class="result c-container" mu="https://www.runoob.com/go/go-tutorial.html">
-  <h3><a href="/link?url=xyz">Go 语言教程 | 菜鸟教程</a></h3>
-  <div class="c-abstract">面向初学者的 Go 入门教程。</div>
-</div>
-<div class="result c-container" mu="https://ads.baidu.com/x">
-  <h3><a href="/link?url=q">广告</a></h3>
-</div>
-</body></html>`
-
-func TestParseBaidu(t *testing.T) {
-	out := ParseBaidu(baiduFixture, 10)
-	if len(out.Results) != 2 {
-		t.Fatalf("want 2 results (广告应被过滤), got %d", len(out.Results))
+func TestIsBaiduShell(t *testing.T) {
+	// 跳转壳/广告域 → true
+	for _, u := range []string{
+		"https://www.baidu.com/link?url=abc",
+		"https://cpro.baidu.com/cpro/xyz",
+		"https://pos.baidu.com/ok",
+		"https://ads.baidu.com/xx",
+		"https://passport.baidu.com/login",
+	} {
+		if !isBaiduShell(u) {
+			t.Errorf("isBaiduShell(%q) 应 true", u)
+		}
 	}
-	if out.Results[0].URL != "https://go.dev/doc/" {
-		t.Errorf("url from mu attr: got %q", out.Results[0].URL)
-	}
-	if out.Results[0].Title != "Go 官方文档" {
-		t.Errorf("title: got %q", out.Results[0].Title)
-	}
-	if out.Results[0].Snippet == "" {
-		t.Error("snippet should not be empty")
-	}
-	if out.Results[1].URL != "https://www.runoob.com/go/go-tutorial.html" {
-		t.Errorf("2nd url: got %q", out.Results[1].URL)
+	// 真实结果页 → false
+	for _, u := range []string{
+		"https://www.baidu.com/s?wd=go",
+		"https://example.com/article",
+	} {
+		if isBaiduShell(u) {
+			t.Errorf("isBaiduShell(%q) 应 false", u)
+		}
 	}
 }
 
-func TestParseBaiduMax(t *testing.T) {
-	out := ParseBaidu(baiduFixture, 1)
-	if len(out.Results) != 1 {
-		t.Fatalf("max=1 should return 1 result, got %d", len(out.Results))
+func TestIsBaiduSelfRefresh(t *testing.T) {
+	if !isBaiduSelfRefresh("0;url=/s?wd=FEX") {
+		t.Errorf("同页刷新应 true")
 	}
-}
-
-func TestParseBaiduEmpty(t *testing.T) {
-	out := ParseBaidu("<html><body>no results</body></html>", 5)
-	if len(out.Results) != 0 {
-		t.Fatalf("want 0 results, got %d", len(out.Results))
+	if isBaiduSelfRefresh("0;url=https://www.baidu.com/pass-challenge") {
+		t.Errorf("Anubis 挑战不应视为自刷新")
+	}
+	if isBaiduSelfRefresh("") {
+		t.Errorf("空应 false")
 	}
 }
