@@ -1,0 +1,33 @@
+# 可选：弱依赖中间件（mihomo 代理 + 自建 searxng）。合并到主 compose 启用：
+#
+#   docker compose -f docker-compose.yml -f docker-compose.mihomo.yml up -d
+#
+# 说明：
+#   - mihomo 是弱依赖（可选出口代理）：不加也能跑（直连/echproxy 出口）
+#   - searxng 自建实例是可选上游：默认用公共实例（docs/searxng公共实例清单.md），
+#     自建时 config.json 的 searxng 实例 base 指向 http://searxng:8080
+#
+# 前置准备：
+#   - mihomo/config.yaml（mixed-port 等按需配置）挂载进容器
+#   - searxng/ 下放 searxng 配置（settings.yml 等）
+services:
+  mihomo:
+    image: metacubex/mihomo:latest
+    container_name: mihomo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:10020:10020"
+    volumes:
+      - ./mihomo:/root/.config/mihomo
+    command:
+      - -d
+      - /root/.config/mihomo
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: searxng
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    volumes:
+      - ./searxng:/etc/searxng

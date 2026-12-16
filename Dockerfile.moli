@@ -1,0 +1,29 @@
+# moli serve 镜像：moli 是无头浏览器 CLI（Rust + 内置 Chromium）。
+# serve 模式常驻 CDP（--port 9222），供 mysearch 复用（config.moli.mode=cdp）。
+#
+#   docker build -t moli:latest -f Dockerfile.moli .
+#   docker run -d --name moli -p 127.0.0.1:9222:9222 -v moli-data:/data moli:latest
+#
+# 说明：
+#   - moli 二进制从官方 GitHub release 下载（ARG MOLI_VERSION / MOLI_ARCH 可覆盖）
+#   - 内置 Chromium 需 fontconfig/freetype/glibc 等系统库（debian-slim 提供）
+#   - --cookie-jar 挂到 /data volume，重启复用 cookie（与 ServeManager 落盘一致）
+FROM curlimages/curl:8 AS download
+ARG MOLI_VERSION=v1.1.32
+ARG MOLI_ARCH=x86_64-unknown-linux-gnu
+RUN curl -fsSL -o moli.tar.gz \
+      "https://github.com/lexmount/moli/releases/download/${MOLI_VERSION}/moli-${MOLI_ARCH}.tar.gz" \
+  && tar xzf moli.tar.gz \
+  && find . -name moli -type f -exec cp {} /moli \; \
+  && chmod +x /moli
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libstdc++6 libfontconfig1 libfreetype6 libexpat1 libz1 \
+      ca-certificates tzdata \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=download /moli /usr/local/bin/moli
+# serve 模式常驻 CDP，供 mysearch（config.moli.url 指向本容器）复用
+EXPOSE 9222
+VOLUME /data
+ENTRYPOINT ["moli", "serve", "--host", "0.0.0.0", "--port", "9222", "--cookie-jar", "/data/moli-cookies.txt"]

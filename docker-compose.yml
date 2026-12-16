@@ -1,8 +1,19 @@
-# mysearch + echproxy 一键起
+# mysearch 全链路一键起（强依赖：echproxy + moli serve）
 #
 #   docker compose up -d
 #
-# echproxy 需要 moli 与本地 CA；容器内 CA 路径通过 volume 挂载进来。
+# 服务矩阵：
+#   - mysearch  : 网关（本仓库 Dockerfile）
+#   - echproxy  : ECH 正向代理出口（独立仓库，默认 ../echproxy 构建）
+#   - moli      : 无头浏览器 serve（Dockerfile.moli，常驻 CDP 9222）
+#   - mihomo    : 可选（弱依赖）代理，docker compose -f docker-compose.yml -f docker-compose.mihomo.yml up -d
+#   - searxng   : 上游聚合实例，通常用公共实例（docs/searxng公共实例清单.md）；
+#                 自建实例不在本 compose（按需另起）
+#
+# 容器部署时 config.json 需指向 compose 内部服务名：
+#   moli.url  = http://moli:9222   （宿主部署用 http://127.0.0.1:9222）
+#   webFetch 代理 / proxyPools 的 mihomo 出口 = http://mihomo:10020（启用 mihomo 时）
+#   searxng 实例 base 指向公共实例或自建容器
 services:
   echproxy:
     # echproxy 是独立仓库（github.com/chentianxiong123/echproxy），
@@ -26,6 +37,18 @@ services:
     ports:
       - "127.0.0.1:10090:10090"
 
+  moli:
+    build:
+      context: .
+      dockerfile: Dockerfile.moli
+    image: moli:latest
+    container_name: moli
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9222:9222"
+    volumes:
+      - moli-data:/data
+
   mysearch:
     build: .
     image: mysearch:latest
@@ -33,6 +56,7 @@ services:
     restart: unless-stopped
     depends_on:
       - echproxy
+      - moli
     ports:
       - "8788:8788"
     healthcheck:
@@ -45,3 +69,6 @@ services:
       - ./config.json:/app/config.json
       - ./data:/app/data
       - ./echproxy/run:/mnt/shared/echproxy/run:ro
+
+volumes:
+  moli-data:
