@@ -12,14 +12,21 @@ package moli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
 	gws "github.com/gorilla/websocket"
 )
+
+// errCaptchaPage 表示抓到的页面是反爬验证码页（提前结束等待用）。
+var errCaptchaPage = errors.New("cdp: 反爬验证码页")
 
 // cdpFetchMu 串行化 CDPFetch：serve 会话是同一个 page target，并发 navigate 会冲突。
 // 用户要求单次抓取（不并发），此锁保证即使上层误并发也不会打架。
@@ -43,11 +50,18 @@ func CDPFetch(serveURL, rawURL string, opts Opts) (string, error) {
 	defer conn.Close()
 	c := &cdpConn{ws: conn, next: 1}
 
+	// 记录导航前的文档版本戳（href + timeOrigin）：探测验证码页时用它判断
+	// "浏览器是否已经跳到新页面"，避免把上一个页面的内容当成当前页。
+	prevStamp := c.docStamp()
 	if _, err := c.call("Page.navigate", map[string]any{"url": rawURL}); err != nil {
 		return "", fmt.Errorf("cdp navigate: %w", err)
 	}
 	if opts.WaitSelector != "" {
-		if err := c.waitSelector(opts.WaitSelector, opts.Timeout); err != nil {
+		if err := c.waitSelector(opts.WaitSelector, registrableHost(hostOf(rawURL)), prevStamp, opts.Timeout); err != nil {
+			if errors.Is(err, errCaptchaPage) {
+				// 反爬验证码页：立刻返回该页，由上层识别后快速失败/清 cookie 重试
+				return c.pageHTML(registrableHost(hostOf(rawURL))), nil
+			}
 			return "", err
 		}
 	}
@@ -108,13 +122,17 @@ func (c *cdpConn) call(method string, params map[string]any) (json.RawMessage, e
 
 // waitSelector 轮询 Runtime.evaluate 直到选择器出现或超时。
 // 连续 errCountMax 次 evaluate 失败视为连接断开（不再空转 25s）。
-func (c *cdpConn) waitSelector(sel string, timeout time.Duration) error {
+//
+// 等待期间会周期性探测反爬验证码页：命中即提前返回 errCaptchaPage，
+// 避免在"永远等不到选择器"的拦截页上空耗整个超时（360 的访问异常页就是这种）。
+func (c *cdpConn) waitSelector(sel, expectedHost, prevStamp string, timeout time.Duration) error {
 	if timeout <= 0 {
 		timeout = 25 * time.Second
 	}
 	deadline := time.Now().Add(timeout)
 	expr := fmt.Sprintf("document.querySelector(%q)?1:0", sel)
 	errStreak := 0
+	lastProbe := time.Time{}
 	for time.Now().Before(deadline) {
 		res, err := c.call("Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true})
 		if err != nil {
@@ -130,9 +148,90 @@ func (c *cdpConn) waitSelector(sel string, timeout time.Duration) error {
 		if evalString(res) == "1" {
 			return nil
 		}
+		// 探测验证码页。只有文档已切换（版本戳变化）才探测，
+		// 否则会把导航前残留的旧页面误判成当前站的拦截页。
+		if time.Since(lastProbe) >= 1500*time.Millisecond {
+			lastProbe = time.Now()
+			href, stamp, html := c.pageSnapshot(expectedHost)
+			if stamp != "" && stamp != prevStamp && IsCaptchaPage(html) {
+				return errCaptchaPage
+			}
+			_ = href
+		}
 		time.Sleep(300 * time.Millisecond)
 	}
 	return fmt.Errorf("cdp: selector %q 超时 after %s", sel, timeout)
+}
+
+// pageHTML 取当前页面 outerHTML；expectedHost 非空时先确认浏览器已导航
+// 到目标站点（防止导航过程中还停留在上一个页面）。
+//
+// 校验用"主域后缀"而非完全相等：反爬页常跳到同主域的独立验证域
+// （如 www.so.com → qcaptcha.so.com，两者主域都是 so.com），
+// 此时仍应识别为当前站点的拦截页，而不是当作别的站点。
+func (c *cdpConn) pageHTML(expectedHost string) string {
+	_, _, html := c.pageSnapshot(expectedHost)
+	return html
+}
+
+// pageSnapshot 取当前页面的 href、文档版本戳与 HTML。
+//
+// expectedHost 非空时只接受同站点（主域相同）的页面；文档版本戳由
+// href + performance.timeOrigin 组成，每次导航都会变化（含同 URL 刷新）。
+func (c *cdpConn) pageSnapshot(expectedHost string) (href, stamp, html string) {
+	expr := "(function(){var h=document.documentElement.outerHTML;" +
+		"return location.href+'\\n'+performance.timeOrigin+'\\n'+h;})()"
+	if expectedHost != "" {
+		expr = fmt.Sprintf("(location.hostname===%q||location.hostname.endsWith(%q))?(function(){var h=document.documentElement.outerHTML;"+
+			"return location.href+'\\n'+performance.timeOrigin+'\\n'+h;})():\"\"", expectedHost, "."+expectedHost)
+	}
+	res, err := c.call("Runtime.evaluate", map[string]any{
+		"expression":    expr,
+		"returnByValue": true,
+	})
+	if err != nil {
+		return "", "", ""
+	}
+	parts := strings.SplitN(evalString(res), "\n", 3)
+	if len(parts) < 3 {
+		return "", "", ""
+	}
+	return parts[0], parts[0] + "|" + parts[1], parts[2]
+}
+
+// docStamp 取当前文档的版本戳（href|timeOrigin）。
+func (c *cdpConn) docStamp() string {
+	res, err := c.call("Runtime.evaluate", map[string]any{
+		"expression":    "location.href+'|'+performance.timeOrigin",
+		"returnByValue": true,
+	})
+	if err != nil {
+		return ""
+	}
+	return evalString(res)
+}
+
+// hostOf 取 URL 的主机名（用于校验页面是否已导航到目标站点）。
+func hostOf(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// registrableHost 取可注册主域（去 www 等前缀）：www.so.com → so.com。
+// 用于让 qcaptcha.so.com 这类同主域验证页也能匹配上。
+func registrableHost(host string) string {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if ip := net.ParseIP(host); ip != nil {
+		return host
+	}
+	parts := strings.Split(host, ".")
+	if len(parts) <= 2 {
+		return host
+	}
+	return strings.Join(parts[len(parts)-2:], ".")
 }
 
 // evalString 从 Runtime.evaluate 结果取 result.value 字符串。
@@ -178,4 +277,46 @@ func findPageTarget(serveURL string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("cdp: no page target at %s", serveURL)
+}
+
+// ClearCookiesForOrigin 清除指定 origin（scheme://host）下的 cookie，
+// 不影响浏览器里其他站点的会话。
+//
+// 背景：serve 是常驻浏览器，所有站点共用一套 cookie jar。某个引擎的 cookie
+// 被判定为爬虫后会持续触发验证码页（实测搜狗），此时只需重置该域的 cookie
+// 即可恢复，不必连坐清掉其他引擎的会话（借鉴 searxng「每引擎独立 cookie 会话」）。
+func ClearCookiesForOrigin(serveURL, origin string) error {
+	if origin == "" {
+		return fmt.Errorf("cdp clear cookies: empty origin")
+	}
+	return cdpCommand(serveURL, "Storage.clearDataForOrigin", map[string]any{
+		"origin":       origin,
+		"storageTypes": "cookies",
+	})
+}
+
+// ClearAllCookies 清除浏览器全部 cookie（兜底：按域清理仍无效时使用）。
+func ClearAllCookies(serveURL string) error {
+	return cdpCommand(serveURL, "Network.clearBrowserCookies", map[string]any{})
+}
+
+// cdpCommand 连上 page target 发一条 CDP 命令并丢弃结果（用于状态类命令）。
+// 与 CDPFetch 共用 cdpFetchMu，避免与正在进行的 navigate 抢同一个 target。
+func cdpCommand(serveURL, method string, params map[string]any) error {
+	cdpFetchMu.Lock()
+	defer cdpFetchMu.Unlock()
+
+	targetWS, err := findPageTarget(serveURL)
+	if err != nil {
+		return err
+	}
+	d := gws.Dialer{HandshakeTimeout: 5 * time.Second}
+	conn, _, err := d.Dial(targetWS, nil)
+	if err != nil {
+		return fmt.Errorf("cdp dial %s: %w", targetWS, err)
+	}
+	defer conn.Close()
+	c := &cdpConn{ws: conn, next: 1}
+	_, err = c.call(method, params)
+	return err
 }

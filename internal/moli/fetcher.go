@@ -20,14 +20,49 @@ import (
 // Fetch 统一入口：mode=cdp 用 CDPFetch（serve 会话，cookie 复用 + 渲染稳）；
 // 否则 FetchWithCookie（CLI 一次性进程）。
 //
-// CDP 模式下返回的 challenge 恒为 nil：serve 浏览器常驻保留 cookie，实测无验证码/挑战；
-// 若 CDP 会话真遇到验证码，外层解析会得到空结果（与 CLI 挑战分支不同，CDP 不做纯 HTTP 过挑战）。
+// CDP 模式下遇到反爬验证码页会自动清该域 cookie 重试（见 cdpFetchWithRecovery）；
+// 重试仍失败则原样返回，由上层解析成空结果——不无限重试。
 func Fetch(bin, rawURL string, o Opts, pool *CookiePool, key string) (string, *ChallengeInfo, error) {
 	if cfg := config.Get(); cfg != nil && cfg.Moli.Mode == "cdp" {
-		html, err := CDPFetch(cfg.Moli.URL, rawURL, o)
-		return html, nil, err
+		return cdpFetchWithRecovery(cfg.Moli.URL, rawURL, o)
 	}
 	return FetchWithCookie(bin, rawURL, o, pool, key)
+}
+
+// cdpFetchWithRecovery 在常驻浏览器会话里抓取，遇到验证码页时自愈重试。
+//
+// 自愈顺序（借鉴 searxng：每引擎独立 cookie 会话 + 验证码即熔断，不死磕）：
+//  1. 命中验证码 → 清该域 cookie（不牵连其他引擎）→ 重试一次；
+//  2. 仍是验证码 → 全清 cookie → 再重试一次；
+//  3. 仍失败 → 放弃，返回最后一页（上层得到空结果）。
+//
+// 每步最多一次重试，请求数可控。
+func cdpFetchWithRecovery(serveURL, rawURL string, o Opts) (string, *ChallengeInfo, error) {
+	html, err := CDPFetch(serveURL, rawURL, o)
+	if err != nil {
+		return "", nil, err
+	}
+	if !IsCaptchaPage(html) {
+		return html, nil, nil
+	}
+
+	// 第 1 步：按域清 cookie
+	if cerr := ClearCookiesForOrigin(serveURL, OriginOf(rawURL)); cerr == nil {
+		if html2, err2 := CDPFetch(serveURL, rawURL, o); err2 == nil {
+			html = html2
+			if !IsCaptchaPage(html) {
+				return html, nil, nil
+			}
+		}
+	}
+
+	// 第 2 步：全清 cookie 再试一次
+	if cerr := ClearAllCookies(serveURL); cerr == nil {
+		if html2, err2 := CDPFetch(serveURL, rawURL, o); err2 == nil {
+			return html2, nil, nil
+		}
+	}
+	return html, nil, nil
 }
 
 // FetchWithCookie 用 moli CLI 抓取 rawURL，并自动注入 cookie 池中的 cookie。

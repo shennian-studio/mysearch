@@ -30,9 +30,18 @@ func (p *Provider) Label() string { return "搜狗搜索 (Moli)" }
 func (p *Provider) NoAuth() bool  { return true }
 
 var (
-	vrwrapRe = regexp.MustCompile(`(?s)<div[^>]*class="[^"]*\bvrwrap\b[^"]*"[^>]*>(.*?)</div>`)
-	h3Re     = regexp.MustCompile(`(?s)<h3[^>]*>(.*?)</h3>`)
-	hrefRe   = regexp.MustCompile(`<a[^>]+href="([^"]+)"`)
+	// vrwrapStartRe 定位搜狗结果块起点。
+	// 新版搜狗是 React 渲染，块内嵌套 div（h3 的 <a> 里还有 <div>），
+	// 用非贪婪 `(.*?)</div>` 会在内层 div 处截断，标题根本不在块内，
+	// 因此按"起点到下一起点"切分整块。
+	vrwrapStartRe = regexp.MustCompile(`<div[^>]*class="[^"]*\bvrwrap\b[^"]*"[^>]*>`)
+	h3Re          = regexp.MustCompile(`(?s)<h3[^>]*>(.*?)</h3>`)
+	hrefRe        = regexp.MustCompile(`<a[^>]+href="([^"]+)"`)
+	// dataURLRe 搜狗结果的真实地址属性（与 searxng engines/sogou.py 一致）
+	dataURLRe = regexp.MustCompile(`data-url="([^"]+)"`)
+	// summaryRe 摘要容器。类名带哈希后缀（card_normal_result__summary_1a50），
+	// 只匹配稳定前缀。
+	summaryRe = regexp.MustCompile(`(?s)<div[^>]*class="[^"]*summary[^"]*"[^>]*>(.*?)</div>`)
 )
 
 func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome, error) {
@@ -84,13 +93,12 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 
 func parseSogou(html string, max int) search.Outcome {
 	out := []search.Result{}
-	// 优先按 vrwrap 块切分；若正则不中则回退到全页 h3 扫描
-	blocks := vrwrapRe.FindAllStringSubmatch(html, -1)
+	// 按 vrwrap 块切分；若切不出则回退到全页 h3 扫描
+	blocks := splitVRWrap(html)
 	if len(blocks) == 0 {
 		return parseByH3(html, max)
 	}
-	for _, m := range blocks {
-		block := m[1]
+	for _, block := range blocks {
 
 		// 跳过搜狗推广/广告块
 		if search.IsAdBlock(block) {
@@ -102,23 +110,24 @@ func parseSogou(html string, max int) search.Outcome {
 			continue
 		}
 		t := search.StripTags(hm[1])
-		u := ""
-		if um := hrefRe.FindStringSubmatch(block); len(um) >= 2 {
-			u = strings.ReplaceAll(um[1], "&amp;", "&")
-		}
+		u := extractSogouURL(hm[1], block)
 		if u == "" || t == "" {
 			continue
 		}
 		if strings.HasPrefix(u, "#") {
 			continue
 		}
-		// 搜狗跳转链接 /link?url=<加密串>：拼成绝对 URL 保证可点（目标由搜狗跳转）
+		// 跳过字典/翻译类垃圾页（搜狗对"FEX 转译"这类 query 会优先给词典卡片）
+		if search.IsDictionaryPage(t, u) {
+			continue
+		}
+		// 老版搜狗跳转链接 /link?url=<加密串>：拼成绝对 URL 保证可点（目标由搜狗跳转）
 		if strings.HasPrefix(u, "/link?") {
 			u = "https://www.sogou.com" + u
 		}
 		snippet := ""
-		if idx := strings.Index(block, "</h3>"); idx >= 0 {
-			snippet = strings.TrimSpace(search.StripTags(block[idx+5:]))
+		if sm := summaryRe.FindStringSubmatch(block); len(sm) >= 2 {
+			snippet = strings.TrimSpace(search.StripTags(sm[1]))
 			if len(snippet) > 200 {
 				snippet = snippet[:200]
 			}
@@ -160,4 +169,58 @@ func parseByH3(html string, max int) search.Outcome {
 		}
 	}
 	return search.Outcome{Results: out, Provider: "sogou-moli"}
+}
+
+// extractSogouURL 取搜狗结果的真实地址。
+//
+// 新版搜狗（React）：h3 内 a 标签的 href 就是真实地址。
+// 老版搜狗：href 是 /link?url=<加密串> 跳转链，真实地址在同一块的 data-url 里。
+// 取法与 searxng engines/sogou.py 的 _extract_url 一致。
+func extractSogouURL(h3, block string) string {
+	clean := func(s string) string { return strings.ReplaceAll(s, "&amp;", "&") }
+
+	href := ""
+	if m := hrefRe.FindStringSubmatch(h3); len(m) >= 2 {
+		href = clean(m[1])
+	}
+	if href == "" {
+		if m := hrefRe.FindStringSubmatch(block); len(m) >= 2 {
+			href = clean(m[1])
+		}
+	}
+	// 跳转链：真实地址在块内 data-url
+	if strings.HasPrefix(href, "/link?") {
+		if m := dataURLRe.FindStringSubmatch(block); len(m) >= 2 {
+			return clean(m[1])
+		}
+		return href
+	}
+	if href != "" {
+		return href
+	}
+	// 没有 href 就退回 data-url
+	if m := dataURLRe.FindStringSubmatch(block); len(m) >= 2 {
+		return clean(m[1])
+	}
+	return ""
+}
+
+// splitVRWrap 按 vrwrap 块起点把页面切成结果块。
+//
+// 不能用非贪婪 `(.*?)</div>` 匹配块内容：搜狗新版块内嵌套 div
+// （h3 的 <a> 里还有 <div>），会在内层 </div> 处提前截断，导致标题丢失。
+func splitVRWrap(html string) []string {
+	locs := vrwrapStartRe.FindAllStringIndex(html, -1)
+	if len(locs) == 0 {
+		return nil
+	}
+	blocks := make([]string, 0, len(locs))
+	for i, loc := range locs {
+		end := len(html)
+		if i+1 < len(locs) {
+			end = locs[i+1][0]
+		}
+		blocks = append(blocks, html[loc[0]:end])
+	}
+	return blocks
 }

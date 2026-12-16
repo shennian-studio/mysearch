@@ -69,6 +69,67 @@ func HostOf(rawURL string) string {
 	return u.Host
 }
 
+// OriginOf 提取 URL 的 origin（scheme://host），用于按站点清 cookie。
+func OriginOf(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// captchaStrongMarkers 反爬验证码页的强特征（各站点的唯一标记，命中即判定）。
+//
+// 不使用裸 "captcha" 关键词：正常结果页里也可能出现 captcha 字样（如登录框、
+// 文章正文），会误判。下面的标记只在对应站点的验证页上出现。
+var captchaStrongMarkers = []string{
+	"sourceverifycode",    // 搜狗反爬：SourceVerifyCode
+	"id=\"seccodeinput\"", // 搜狗验证页：验证码输入框
+	"此验证码用于确认",            // 搜狗验证页文案
+	"anticaptcha/anti-",   // 搜狗验证页静态资源路径
+	"/antispider",         // 搜狗反爬跳转目标
+	"_cf_chl_jschl_tk__=", // Cloudflare challenge（覆盖 __cf_chl_jschl_tk__= 写法）
+	"cf-browser-verification",
+	"/cdn-cgi/challenge-platform/",
+	"x5secdata",              // 神马 x5 滑块
+	"\"action\":\"captcha\"", // 神马 punish 页 window._config_
+	"访问异常页面",              // 360 反爬：同 IP 频繁访问 → 要验证码
+	"请输入验证码以便正常访问",       // 360 反爬文案
+}
+
+// captchaWeakMarkers 弱特征：单个不足以判定（正常页面也可能提到），
+// 需要与其它弱特征同时出现才判定。
+var captchaWeakMarkers = []string{
+	"滑动验证", "拖动滑块", "向右滑动", "verify you are human",
+	"checking your browser", "just a moment", "安全验证",
+}
+
+// IsCaptchaPage 判断 HTML 是否为反爬验证码/验证页。
+//
+// 用于 CDP 常驻会话：某个引擎的 cookie 被标记后，服务端会持续返回验证页；
+// 此时应重置该域 cookie 后重试，而不是反复空转抓取。
+func IsCaptchaPage(html string) bool {
+	if html == "" {
+		return false
+	}
+	l := strings.ToLower(html)
+	for _, m := range captchaStrongMarkers {
+		if strings.Contains(l, m) {
+			return true
+		}
+	}
+	weak := 0
+	for _, m := range captchaWeakMarkers {
+		if strings.Contains(l, m) {
+			weak++
+			if weak >= 2 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ResolveURL 把相对 URL 绝对化（相对 base 的 host）
 func ResolveURL(base, ref string) string {
 	if ref == "" {

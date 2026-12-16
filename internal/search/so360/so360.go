@@ -30,9 +30,15 @@ func (p *Provider) Label() string { return "360搜索 (Moli)" }
 func (p *Provider) NoAuth() bool  { return true }
 
 var (
-	resListRe = regexp.MustCompile(`(?s)<li[^>]*class="[^"]*\bres-list\b[^"]*"[^>]*>(.*?)</li>`)
-	h3Re      = regexp.MustCompile(`(?s)<h3[^>]*>(.*?)</h3>`)
-	hrefRe    = regexp.MustCompile(`<a[^>]+href="([^"]+)"`)
+	// resListStartRe 定位 360 结果块起点；按"起点到下一起点"切分整块，
+	// 避免非贪婪 `(.*?)</li>` 在嵌套 li 处截断（块内嵌 li 时标题会丢失）。
+	resListStartRe = regexp.MustCompile(`<li[^>]*class="[^"]*\bres-list\b[^"]*"[^>]*>`)
+	h3Re           = regexp.MustCompile(`(?s)<h3[^>]*>(.*?)</h3>`)
+	hrefRe         = regexp.MustCompile(`<a[^>]+href="([^"]+)"`)
+	// mdURLRe 取 360 的 data-mdurl 属性：真实目标地址放这里，
+	// href 是 so.com/link?m=... 加密跳转链（点开是中转页 hao.360.com）。
+	// 与 searxng engines/360search.py 的 @data-mdurl 取法一致。
+	mdURLRe = regexp.MustCompile(`data-mdurl="([^"]+)"`)
 )
 
 func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome, error) {
@@ -84,8 +90,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 
 func parse360(html string, max int) search.Outcome {
 	out := []search.Result{}
-	for _, m := range resListRe.FindAllStringSubmatch(html, -1) {
-		block := m[1]
+	for _, block := range splitResList(html) {
 
 		// 跳过360推广/广告块
 		if search.IsAdBlock(block) {
@@ -97,12 +102,13 @@ func parse360(html string, max int) search.Outcome {
 			continue
 		}
 		t := search.StripTags(hm[1])
-		u := ""
-		if um := hrefRe.FindStringSubmatch(block); len(um) >= 2 {
-			u = strings.ReplaceAll(um[1], "&amp;", "&")
+		// URL 取值顺序：h3 内 data-mdurl（真实地址）→ h3 内 href → 整块 data-mdurl。
+		// 不要直接取整块第一个 href：块内可能先出现导航链接（导航/必应搜索/视频），
+		// 那不是当前结果的地址。
+		u := extract360URL(hm[1])
+		if u == "" {
+			u = extract360URL(block)
 		}
-		// 360 跳转链接 so.com/link?m=... 携带真实地址加密参数；保留跳转链接
-		// （其目标为结果页，调用方跟随即可）；过滤页内锚点
 		if u == "" || t == "" || strings.HasPrefix(u, "#") {
 			continue
 		}
@@ -123,4 +129,36 @@ func parse360(html string, max int) search.Outcome {
 		}
 	}
 	return search.Outcome{Results: out, Provider: "so360-moli"}
+}
+
+// splitResList 按 res-list 块起点把页面切成结果块（见 resListStartRe 注释）。
+func splitResList(html string) []string {
+	locs := resListStartRe.FindAllStringIndex(html, -1)
+	if len(locs) == 0 {
+		return nil
+	}
+	blocks := make([]string, 0, len(locs))
+	for i, loc := range locs {
+		end := len(html)
+		if i+1 < len(locs) {
+			end = locs[i+1][0]
+		}
+		blocks = append(blocks, html[loc[0]:end])
+	}
+	return blocks
+}
+
+// extract360URL 从一段 HTML 里取 360 结果的真实目标地址。
+//
+// 360 把真实地址放在 data-mdurl 属性里，href 则是 so.com/link?m=... 加密跳转链
+// （点开是 hao.360.com 中转页，不是目标站点）。取法与 searxng engines/360search.py
+// 的 @data-mdurl 一致；没有 data-mdurl 时退回 href。
+func extract360URL(fragment string) string {
+	if m := mdURLRe.FindStringSubmatch(fragment); len(m) >= 2 {
+		return strings.ReplaceAll(m[1], "&amp;", "&")
+	}
+	if m := hrefRe.FindStringSubmatch(fragment); len(m) >= 2 {
+		return strings.ReplaceAll(m[1], "&amp;", "&")
+	}
+	return ""
 }
