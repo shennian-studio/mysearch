@@ -369,7 +369,10 @@
     "webFetchDomainsDesc": "One per line, suffix match (github.com matches *.github.com, api.github.com)",
     "webFetchMode": "Fallback mode (unlisted domains)",
     "webFetchModeProxy": "proxy: unlisted domains also use proxy (recommended for CN)",
-    "webFetchModeDirect": "direct: unlisted domains go direct (only listed use proxy)"
+    "webFetchModeDirect": "direct: unlisted domains go direct (only listed use proxy)",
+    "baseTitle": "Network & Base",
+    "memTitle": "Memory & Cache",
+    "searchTitle": "Search & Cooldown (advanced)"
   },
   "theme": {
     "light": "Light",

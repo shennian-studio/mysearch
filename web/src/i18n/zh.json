@@ -369,7 +369,10 @@
     "webFetchDomainsDesc": "每行一个，后缀匹配（github.com 命中 *.github.com、api.github.com）",
     "webFetchMode": "兜底模式（未配置域名）",
     "webFetchModeProxy": "proxy：未配置域名也走代理（推荐，国内抓国外资料）",
-    "webFetchModeDirect": "direct：未配置域名直连（只走上面列表）"
+    "webFetchModeDirect": "direct：未配置域名直连（只走上面列表）",
+    "baseTitle": "网络与基础",
+    "memTitle": "记忆库与缓存",
+    "searchTitle": "搜索与冷却（高级）"
   },
   "theme": {
     "light": "浅色",

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Settings as SettingsIcon, Loader2, CheckCircle, AlertCircle, Globe } from 'lucide-react'
 import { Card } from '../components/Card'
+import { CollapsibleSection } from '../components/CollapsibleSection'
 import api from '../api'
 import type { Settings as SettingsType } from '../types'
 
@@ -34,6 +35,7 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
           <SettingsIcon className="h-4 w-4" />{it.title}
         </div>
         <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{it.desc}</p>
+        <CollapsibleSection title={it.baseTitle} defaultOpen>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.bind}</label>
@@ -126,6 +128,10 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               <span className="text-[10px]" style={{ color: 'var(--text-sub)' }}>{it.concurrent} · {t('settings.moliMaxConcurrentNote')}</span>
             </div>
           </div>
+        </div>
+      </CollapsibleSection>
+      <CollapsibleSection title={it.memTitle} defaultOpen={false}>
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryDbPath}</label>
             <input
@@ -189,6 +195,10 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
             />
             <span className="text-[10px]" style={{ color: 'var(--text-sub)' }}>{it.memoryDedupIntervalDesc}</span>
           </div>
+        </div>
+      </CollapsibleSection>
+      <CollapsibleSection title={it.searchTitle} defaultOpen={false}>
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchAlgorithm}</label>
             <select
@@ -375,6 +385,7 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
             </div>
           </div>
         </div>
+      </CollapsibleSection>
         <div className="mt-4 text-xs" style={{ color: 'var(--text-dim)' }}>{it.note}</div>
         <div className="mt-4 flex items-center gap-3">
           <button
