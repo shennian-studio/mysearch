@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RefreshCw, Power, Trash2 } from 'lucide-react'
 import { Card } from '../components/Card'

@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Filter, CheckCircle, AlertCircle, Server, Upload, Plus, RefreshCw, Copy, Edit2, Trash2, Zap, Loader2, Link,
-  Search as SearchIcon, CheckCircle as CheckCircleIcon, AlertCircle as AlertCircleIcon,
+  Search as SearchIcon,
 } from 'lucide-react'
 import { Card, StatCard, Badge, Modal } from '../components/Card'
 import api from '../api'
-import type { ProviderPrefs } from '../types'
 
 export function ProxyPoolPage() {
   const { t } = useTranslation()
@@ -201,31 +200,6 @@ export function ProxyPoolPage() {
       setImpBusy(false)
     }
   }
-
-  const copyYaml = async (text: string) => {
-    let ok = false
-    try {
-      await navigator.clipboard.writeText(text)
-      ok = true
-    } catch {
-      try {
-        const ta = document.createElement('textarea')
-        ta.value = text
-        ta.style.position = 'fixed'
-        ta.style.opacity = '0'
-        document.body.appendChild(ta)
-        ta.select()
-        ok = document.execCommand('copy')
-        document.body.removeChild(ta)
-      } catch {
-        ok = false
-      }
-    }
-    setMsg(ok ? { ok: true, text: t('config.copySuccess') } : { ok: false, text: t('config.copyFail') })
-    setTimeout(() => setMsg(null), 1800)
-  }
-
-  if (!cfg) return <div className="mx-auto max-w-5xl space-y-6"><Card className="p-12 text-center">{t('common.refresh')}</Card></div>
 
   const poolList = Object.entries(poolsState).filter(([id, p]: [string, any]) => {
     const match = !poolFilter || id.toLowerCase().includes(poolFilter.toLowerCase()) || String(p.proxyUrl || '').toLowerCase().includes(poolFilter.toLowerCase())

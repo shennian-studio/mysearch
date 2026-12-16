@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Settings as SettingsIcon, Loader2, CheckCircle, AlertCircle, Globe } from 'lucide-react'
 import { Card } from '../components/Card'

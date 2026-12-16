@@ -1,17 +1,16 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ThemeProvider, useTheme } from './contexts/ThemeContext'
+import { ThemeProvider } from './contexts/ThemeContext'
 import './i18n'
 import './index.css'
 
 import api from './api'
-import type { Tab, Status, Settings, Overview } from './types'
+import type { Tab, Status, Settings } from './types'
 import { tabFromPath, TAB_PATHS } from './routes'
 
 // ---------- 组件 ----------
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
-import { AppearanceSwitcher } from './components/AppearanceSwitcher'
 
 // ---------- 页面 ----------
 import { SearchPage } from './pages/SearchPage'
@@ -58,7 +57,7 @@ function App() {
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
-      <Sidebar tab={tab} setTab={setTab} open={menuOpen} setOpen={setMenuOpen} stats={stats} collapsed={collapsed} setCollapsed={toggleCollapse} />
+      <Sidebar tab={tab} setTab={setTab} open={menuOpen} setOpen={setMenuOpen} collapsed={collapsed} />
       <div className={`transition-all duration-300 ${collapsed ? 'lg:pl-[72px]' : 'lg:pl-64'}`}>
         <Header tab={tab} onMenu={() => setMenuOpen(true)} onRefresh={refresh} refreshing={refreshing} collapsed={collapsed} onCollapse={toggleCollapse} />
         <main className="p-4 lg:p-8">

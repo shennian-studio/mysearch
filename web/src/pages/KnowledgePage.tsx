@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, Loader2, Database, Layers, Server, Upload, Paperclip, CheckCircle, AlertCircle, BarChart3 } from 'lucide-react'
 import { Card, StatCard, Badge } from '../components/Card'

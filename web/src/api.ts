@@ -96,11 +96,6 @@ const api = {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
   },
-  libIndexRebuild: async (): Promise<{ ok: boolean }> => {
-    const r = await fetch('/api/lib/index-rebuild', { method: 'POST' })
-    if (!r.ok) throw new Error(`HTTP ${r.status}`)
-    return r.json()
-  },
   libJournalMode: {
     get: async (): Promise<{ mode: string }> => {
       const r = await fetch('/api/lib/journal-mode')

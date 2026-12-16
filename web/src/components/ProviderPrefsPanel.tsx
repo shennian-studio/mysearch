@@ -1,7 +1,7 @@
-import React from 'react'
+
 import { useTranslation } from 'react-i18next'
 import { SlidersHorizontal, X, RotateCcw } from 'lucide-react'
-import { Badge } from './Badge'
+
 
 export function ProviderPrefsPanel({ prefs, setPrefs, onClose }: {
   prefs: any

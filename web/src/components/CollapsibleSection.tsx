@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 // CollapsibleSection 可折叠分区：长设置/信息分组可折叠，展开状态存

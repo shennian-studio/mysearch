@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, Loader2, ExternalLink, Clock } from 'lucide-react'
 import { Card, Badge } from '../components/Card'
 import api from '../api'
-import type { Outcome, Result } from '../types'
+import type { Outcome } from '../types'
 
 export function SearchPage({ onSearched }: { onSearched: () => void }) {
   const { t } = useTranslation()

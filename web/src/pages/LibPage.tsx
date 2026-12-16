@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, Trash2, Database, Plus, Loader2, Info, CheckCircle, AlertCircle, Activity } from 'lucide-react'
 import { Card, StatCard, Badge } from '../components/Card'
@@ -29,7 +29,6 @@ export function LibPage() {
   const [docId, setDocId] = useState('')
   const [dictLoading, setDictLoading] = useState(false)
   const [docLoading, setDocLoading] = useState(false)
-  const [rebuildLoading, setRebuildLoading] = useState(false)
   // Journal mode（SQLite 日志模式，WAL/DELETE 等）
   const [journalMode, setJournalMode] = useState<string | null>(null)
   const [journalLoading, setJournalLoading] = useState(false)
@@ -90,19 +89,6 @@ export function LibPage() {
       setIndexDoc(null)
     } finally {
       setDocLoading(false)
-    }
-  }
-
-  const handleIndexRebuild = async () => {
-    setRebuildLoading(true)
-    try {
-      await api.libIndexRebuild()
-      await loadIndexStats()
-      setImsg({ ok: true, text: t('lib.indexRebuilt') })
-    } catch (err: any) {
-      setImsg({ ok: false, text: t('lib.failIndexRebuild', { err: err.message }) })
-    } finally {
-      setRebuildLoading(false)
     }
   }
 

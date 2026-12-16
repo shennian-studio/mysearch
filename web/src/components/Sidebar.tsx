@@ -6,14 +6,12 @@ import {
 import type { Tab } from '../types'
 import { TAB_PATHS } from '../routes'
 
-export function Sidebar({ tab, setTab, open, setOpen, stats, collapsed, setCollapsed }: {
+export function Sidebar({ tab, setTab, open, setOpen, collapsed }: {
   tab: Tab
   setTab: (t: Tab) => void
   open: boolean
   setOpen: (v: boolean) => void
-  stats: any
   collapsed: boolean
-  setCollapsed: (v: boolean) => void
 }) {
   const { t } = useTranslation()
   const nav: { id: Tab; label: string; desc: string; icon: React.ElementType }[] = [
