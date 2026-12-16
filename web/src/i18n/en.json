@@ -181,7 +181,6 @@
     "importDone": "Pools created",
     "importMatched": "{{n}} listeners",
     "importNode": "Listener",
-    "copyFail": "Copy failed — select manually",
     "importLocal": "Local config",
     "importFile": "Config file content",
     "importPath": "Local mihomo config path",

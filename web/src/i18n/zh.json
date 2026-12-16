@@ -181,7 +181,6 @@
     "importDone": "已创建代理池",
     "importMatched": "共 {{n}} 条 listener",
     "importNode": "Listener",
-    "copyFail": "复制失败，请手动选中",
     "importLocal": "本机配置",
     "importFile": "配置文件内容",
     "importPath": "本机 mihomo 配置路径",
