@@ -29,7 +29,7 @@ func New(dbPath string) (*Store, error) {
 	if dir := pathDir(dbPath); dir != "" {
 		_ = os.MkdirAll(dir, 0o755)
 	}
-	db, err := sql.Open("sqlite", dbPath+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", dbPath+"?_pragma=journal_mode(DELETE)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, err
 	}
@@ -56,6 +56,24 @@ func (s *Store) SetRanker(r Ranker) {
 	if r != nil {
 		s.ranker = r
 	}
+}
+
+// JournalMode 查询当前 SQLite journal 模式（wal|delete|memory|off）。
+func (s *Store) JournalMode() string {
+	var mode string
+	_ = s.db.QueryRow("PRAGMA journal_mode").Scan(&mode)
+	return mode
+}
+
+// SetJournalMode 切换 SQLite journal 模式（wal|delete|memory|off）。
+// 切换 WAL->DELETE 会自动 checkpoint 并清理 WAL 文件。
+func (s *Store) SetJournalMode(mode string) (string, error) {
+	var current string
+	err := s.db.QueryRow("PRAGMA journal_mode=" + mode).Scan(&current)
+	if err != nil {
+		return "", err
+	}
+	return current, nil
 }
 
 func (s *Store) initBleve(indexPath string) error {

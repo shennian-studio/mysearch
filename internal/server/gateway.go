@@ -737,3 +737,19 @@ func (g *Gateway) RebuildIndex() error {
 	}
 	return g.lib.Store().RebuildIndex()
 }
+
+// LibJournalMode 查询搜索库 SQLite journal 模式（wal|delete|memory|off）。
+func (g *Gateway) LibJournalMode() (string, error) {
+	if g.lib == nil {
+		return "", fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().JournalMode(), nil
+}
+
+// SetLibJournalMode 切换搜索库 SQLite journal 模式（wal|delete|memory|off）。
+func (g *Gateway) SetLibJournalMode(mode string) (string, error) {
+	if g.lib == nil {
+		return "", fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().SetJournalMode(mode)
+}
