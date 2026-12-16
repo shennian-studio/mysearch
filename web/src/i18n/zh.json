@@ -270,7 +270,12 @@
     "libMisses": "未命中",
     "libTotal": "总请求",
     "libRate": "命中率",
-    "note": "全部为真实数据 · 不造假"
+    "note": "全部为真实数据 · 不造假",
+    "moliTitle": "MOLI 浏览器管理",
+    "moliRunning": "运行中",
+    "moliStopped": "已停止",
+    "moliRestart": "重启",
+    "moliEnforce": "施限"
   },
   "import": {
     "title": "侧导入数据",

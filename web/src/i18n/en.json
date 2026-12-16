@@ -270,7 +270,12 @@
     "libMisses": "Misses",
     "libTotal": "Total requests",
     "libRate": "Hit rate",
-    "note": "All real data · no fabrication"
+    "note": "All real data · no fabrication",
+    "moliTitle": "MOLI Browser",
+    "moliRunning": "running",
+    "moliStopped": "stopped",
+    "moliRestart": "Restart",
+    "moliEnforce": "Enforce"
   },
   "import": {
     "title": "Import data",

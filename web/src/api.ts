@@ -167,6 +167,10 @@ const api = {
   moli: {
     status: async (bin?: string): Promise<any> =>
       (await fetch(`/api/moli/status${bin ? `?bin=${encodeURIComponent(bin)}` : ''}`)).json(),
+    control: async (action: 'start' | 'stop' | 'restart'): Promise<any> =>
+      (await fetch(`/api/moli/control?action=${action}`, { method: 'POST' })).json(),
+    enforce: async (): Promise<any> =>
+      (await fetch('/api/moli/enforce', { method: 'POST' })).json(),
   },
   searxng: {
     instances: async (): Promise<any> => (await fetch('/api/searxng/instances')).json(),

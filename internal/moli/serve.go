@@ -143,6 +143,15 @@ func (m *ServeManager) Restart() error {
 	return m.Start()
 }
 
+// Healthy 探测 serve 健康：自己启动的进程在跑 + CDP /json/version 可达。
+// 供监控周期自动拉起（管理闭环）；进程死 / CDP 无响应都视为不健康。
+func (m *ServeManager) Healthy() bool {
+	if !m.Status().Running {
+		return false
+	}
+	return m.browserVersion() != ""
+}
+
 // Status 返回一次快照（运行 / PID / RSS / tab 数 / 版本）。
 func (m *ServeManager) Status() ServeStatus {
 	m.mu.Lock()

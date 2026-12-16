@@ -175,11 +175,21 @@ func main() {
 	}
 }
 
-// moliServeMonitor 周期施限（tab 超上限关最旧 tab / RSS 超内存上限重启），日志记录动作。
+// moliServeMonitor 周期管理闭环：
+//   - 健康检查：serve 进程死 / CDP 无响应 → 自动重启（拉起）；
+//   - 施限：tab 超上限关最旧 tab / RSS 超内存上限重启。日志记录动作。
 func moliServeMonitor(s *moli.ServeManager, logger *logx.Logger) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
 	for range t.C {
+		if !s.Healthy() {
+			if err := s.Restart(); err != nil {
+				logger.System(logx.Warn, "moli serve 不健康，自动重启失败", map[string]any{"error": err.Error()})
+			} else {
+				logger.System(logx.Info, "moli serve 不健康，已自动重启（健康检查闭环）", nil)
+			}
+			continue
+		}
 		if action, err := s.EnforceLimits(); err != nil {
 			logger.System(logx.Warn, "moli serve 施限失败", map[string]any{"error": err.Error()})
 		} else if action != "" {

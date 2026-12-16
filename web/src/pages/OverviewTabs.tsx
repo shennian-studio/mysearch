@@ -103,6 +103,28 @@ export function OverviewTabs({ stats, onRefresh }: { stats: Status; onRefresh: (
   const [lib, setLib] = useState<{ hits: number; misses: number; total: number; hit_rate: number } | null>(null)
   const [selProv, setSelProv] = useState<ProviderStat | null>(null)
   const [selProc, setSelProc] = useState<ProcessInfo | null>(null)
+  const [moliAction, setMoliAction] = useState('')
+
+  const moliControl = async (action: 'start' | 'stop' | 'restart') => {
+    setMoliAction(`${action}…`)
+    try {
+      const r = await api.moli.control(action)
+      setMoliAction(r.ok ? `${action} 成功（pid=${r.status?.pid ?? '—'}）` : `${action} 失败：${r.error || ''}`)
+      await load()
+    } catch (e: any) {
+      setMoliAction(`${action} 失败：${e?.message || e}`)
+    }
+  }
+  const moliEnforce = async () => {
+    setMoliAction('enforce…')
+    try {
+      const r = await api.moli.enforce()
+      setMoliAction(r.ok ? (r.action ? `施限：${r.action}` : '施限：无动作') : `施限失败：${r.error || ''}`)
+      await load()
+    } catch (e: any) {
+      setMoliAction(`施限失败：${e?.message || e}`)
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -273,6 +295,26 @@ export function OverviewTabs({ stats, onRefresh }: { stats: Status; onRefresh: (
       {/* 系统：搜索库缓存 + 子进程（行点击 → 抽屉详情） */}
       {tab === 'system' && (
         <div className="space-y-4">
+          <Card className="overflow-hidden">
+            <div className="border-b px-5 py-4 text-sm font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
+              <Activity className="h-4 w-4 mr-2 inline text-emerald-400" />{t('monitor.moliTitle')}
+              <span className={`ml-2 inline-block h-2 w-2 rounded-full ${moliSt?.running ? 'bg-emerald-500' : 'bg-red-500'}`} />
+              <span className="ml-1 text-[10px] font-normal" style={{ color: 'var(--text-dim)' }}>{moliSt?.running ? t('monitor.moliRunning') : t('monitor.moliStopped')}</span>
+            </div>
+            <div className="px-5 py-4">
+              <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+                <div><div className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{t('status.version')}</div><div className="font-mono text-xs" style={{ color: 'var(--text)' }}>{moliSt?.version || '—'}</div></div>
+                <div><div className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{t('status.pid')}</div><div className="font-mono text-xs" style={{ color: 'var(--text)' }}>{moliSt?.pid || '—'}</div></div>
+                <div><div className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{t('status.moliTabs')}</div><div className="font-mono text-xs" style={{ color: 'var(--text)' }}>{moliSt?.tabs ?? 0} / {moliSt?.maxTab ?? '—'}</div></div>
+                <div><div className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{t('status.moliMem')} / 上限</div><div className="font-mono text-xs" style={{ color: 'var(--text)' }}>{Math.round(moliSt?.rss_mb ?? 0)}MB / {moliSt?.memoryLimitMb ?? '—'}MB</div></div>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button onClick={() => moliControl('restart')} className="rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:bg-white/5" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>{t('monitor.moliRestart')}</button>
+                <button onClick={moliEnforce} className="rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:bg-white/5" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>{t('monitor.moliEnforce')}</button>
+              </div>
+              {moliAction && <div className="mt-2 text-xs" style={{ color: 'var(--text-sub)' }}>{moliAction}</div>}
+            </div>
+          </Card>
           <Card className="overflow-hidden">
             <div className="border-b px-5 py-4 text-sm font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
               <HardDrive className="h-4 w-4 mr-2 inline" />{t('monitor.libTitle')}
