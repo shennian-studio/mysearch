@@ -125,9 +125,13 @@ make check       # fmt-check + vet + test
 ## MCP 工具
 
 - `search_all` — 通用搜索（搜索库先行 → 所有启用 provider）
-- `search_<provider>` — 指定供应商搜索（11 个：`bing`/`duckduckgo`/`searxng`/`firecrawl`/`tavily`/`exa`/`parallel`/`brave`/`serper`/`diffbot`/`google-pse`）
+- `search_<provider>` — 指定供应商搜索（每个模板一个工具，工具名随配置自动生成）：
+  `bing`/`duckduckgo`/`searxng`/`firecrawl`/`tavily`/`exa`/`parallel`/`brave`/`serper`/`diffbot`/`google-pse`
+  以及 moli 系：`baidu-moli`/`bing-moli`/`sogou-moli`/`so360-moli`/`quark-moli`/`toutiao-moli`/`shenma-moli`/`marginalia-moli`/`searxng-moli`
+- `search_local` — 只查本地搜索库（不联网）
 - `knowledge_search` — 本地知识库检索（不访问上游）
 - `webfetch` — 抓取指定 URL 正文（moli 渲染 + 提取，**只返回不存储**）
+- `lib_search` / `lib_import` / `lib_dedup` — 搜索库查询 / 导入 / 按 content_hash 去重
 
 MCP 客户端配置：
 ```json
