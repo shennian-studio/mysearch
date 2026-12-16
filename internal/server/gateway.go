@@ -959,13 +959,6 @@ func (g *Gateway) IndexDoc(id string) (map[string]interface{}, error) {
 }
 
 // RebuildIndex 全量重建 bleve 倒排索引。
-func (g *Gateway) RebuildIndex() error {
-	if g.lib == nil {
-		return fmt.Errorf("searchlib not enabled")
-	}
-	return g.lib.Store().RebuildIndex()
-}
-
 // LibJournalMode 查询搜索库 SQLite journal 模式（wal|delete|memory|off）。
 func (g *Gateway) LibJournalMode() (string, error) {
 	if g.lib == nil {

@@ -69,7 +69,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/lib/index-stats", s.handleLibIndexStats)
 	mux.HandleFunc("/api/lib/index-dict", s.handleLibIndexDict)
 	mux.HandleFunc("/api/lib/index-doc", s.handleLibIndexDoc)
-	mux.HandleFunc("/api/lib/index-rebuild", s.handleLibIndexRebuild)
 	mux.HandleFunc("/api/lib/journal-mode", s.handleLibJournalMode)
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/status", s.handleStatus)
@@ -372,19 +371,6 @@ func (s *Server) handleLibIndexDoc(w http.ResponseWriter, r *http.Request) {
 		"id":     id,
 		"fields": fields,
 	})
-}
-
-// handleLibIndexRebuild 全量重建 bleve 倒排索引：POST /api/lib/index-rebuild
-func (s *Server) handleLibIndexRebuild(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		jsonResp(w, 405, map[string]any{"error": "POST required"})
-		return
-	}
-	if err := s.gw.RebuildIndex(); err != nil {
-		jsonResp(w, 500, map[string]any{"error": err.Error()})
-		return
-	}
-	jsonResp(w, 200, map[string]any{"ok": true})
 }
 
 // handleLibJournalMode 查询/切换搜索库 SQLite journal 模式。
