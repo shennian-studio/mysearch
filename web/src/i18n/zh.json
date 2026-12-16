@@ -446,5 +446,11 @@
     "setJournalMode": "设置",
     "journalModeSet": "日志模式已设置为：{mode}",
     "failSetJournalMode": "设置日志模式失败：{err}"
+  },
+  "ovTab": {
+    "overview": "概览",
+    "request": "请求",
+    "providers": "供应商",
+    "system": "系统"
   }
 }

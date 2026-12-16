@@ -16,8 +16,7 @@ import { AppearanceSwitcher } from './components/AppearanceSwitcher'
 // ---------- 页面 ----------
 import { SearchPage } from './pages/SearchPage'
 import { KnowledgePage } from './pages/KnowledgePage'
-import { MonitorPage } from './pages/MonitorPage'
-import { StatusPage } from './pages/StatusPage'
+import { OverviewTabs } from './pages/OverviewTabs'
 import { ConfigPage } from './pages/ConfigPage'
 import { ProxyPoolPage } from './pages/ProxyPoolPage'
 import { LogPage } from './pages/LogPage'
@@ -64,7 +63,7 @@ function App() {
         <Header tab={tab} onMenu={() => setMenuOpen(true)} onRefresh={refresh} refreshing={refreshing} collapsed={collapsed} onCollapse={toggleCollapse} />
         <main className="p-4 lg:p-8">
           {tab === 'search' && <SearchPage onSearched={refresh} />}
-          {tab === 'overview' && <div className="space-y-6"><StatusPage stats={stats} onRefresh={refresh} /><MonitorPage /></div>}
+          {tab === 'overview' && <OverviewTabs stats={stats} onRefresh={refresh} />}
           {tab === 'knowledge' && <KnowledgePage />}
           {tab === 'config' && <ConfigPage />}
           {tab === 'proxy-pool' && <ProxyPoolPage />}

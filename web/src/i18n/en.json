@@ -446,5 +446,11 @@
     "setJournalMode": "Set",
     "journalModeSet": "Journal mode set to: {mode}",
     "failSetJournalMode": "Failed to set journal mode: {err}"
+  },
+  "ovTab": {
+    "overview": "Overview",
+    "request": "Requests",
+    "providers": "Providers",
+    "system": "System"
   }
 }
