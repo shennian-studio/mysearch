@@ -19,7 +19,8 @@ logs/
 mysearch-run.log
 
 # 发布产物（release.sh 交叉编译输出；不要入库）
-dist/
+# 注意：只忽略根 dist/；web/dist 是前端构建产物，需入库（CI 校验"改源码忘提交 dist"）
+/dist/
 
 # 交叉编译产物（CI/本地模拟产生）
 mysearch-linux-*
