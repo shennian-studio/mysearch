@@ -677,6 +677,11 @@ func fallbackSPA(fileServer http.Handler, sub fs.FS) http.HandlerFunc {
 				return
 			}
 		}
+		// API 路径未命中 → 404 JSON（不回落 SPA HTML，避免客户端把 HTML 当成功响应）
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			jsonResp(w, 404, map[string]any{"error": "not found"})
+			return
+		}
 		// SPA 回退 index.html
 		if b, err := fs.ReadFile(sub, "index.html"); err == nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
