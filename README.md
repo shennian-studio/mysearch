@@ -97,7 +97,9 @@ make check       # fmt-check + vet + test
 | `POST /api/service/restart` | POST | 重启网关 |
 | `POST /api/moli/control?action=start\|stop\|restart` | POST | moli serve 生命周期控制 |
 | `POST /api/moli/enforce` | POST | 立即施限（tab 超限关最旧 / RSS 超限重启） |
-| `GET/POST /api/lib` | GET/POST | 搜索库查询/导入 |
+| `GET /api/lib` | GET | 搜索库查询 |
+| `POST /api/lib/import` | POST | 结果侧载入库（LibPage，results 批量） |
+| `POST /api/lib/import-items` | POST | items 批量导入（KnowledgePage，统一 search_lib 命名） |
 | `POST /api/lib/dedup` | POST | 搜索库去重（按 content_hash） |
 | `GET /api/lib/index-stats` | GET | 倒排索引统计 |
 | `GET /api/monitor/overview` | GET | 请求计数/成功率/状态块 |
@@ -143,8 +145,7 @@ internal/
   search/            供应商实现（scrape 源 + 各引擎子包）
   provider/          API 型供应商（Brave/Serper/Firecrawl...）
   moli/              无头浏览器封装（cli 一次性 + serve/CDP + cookie 池 + 限流）
-  memory/            记忆层（SQLite + FTS5 沉淀）
-  searchlib/         自建搜索库（bleve 倒排 + LuaRanker 排序）
+  searchlib/         自建搜索库（bleve 倒排 + LuaRanker 排序；承载首层缓存 + 记忆沉淀）
   webfetch/          按需抓正文（moli 渲染 + readability 主内容）
   mcp/               MCP Streamable HTTP 服务
   config/  monitor/  score/  fetch/  contentextract/  httptool/  logx/  backup/
@@ -156,22 +157,23 @@ algorithms/          Lua 自定义排序脚本（searchlib LuaRanker 契约）
 
 ## 数据结构
 
-两层，职责不同：
+搜索库 `search_lib` 单层承担**首层缓存 + 记忆沉淀**（原独立 memory 表已清理，统一由 search_lib 承载）：
 
-- **搜索库 `search_lib`**（自建，检索层）：`content_hash` 唯一 + title/snippet/display_url/
+- **搜索库 `search_lib`**（自建）：`content_hash` 唯一 + title/snippet/display_url/
   position/score/published_at/favicon_url + `metadata.*` + `citation.*`（9router 命名风格），
-  配 bleve 中文倒排索引（cjk 分词），SQLite LIKE 兜底。**搜索的第一层缓存**，命中即返回。
+  配 bleve 中文倒排索引（cjk 分词），SQLite LIKE 兜底。**搜索的第一层缓存**，命中即返回；
+  外网搜索结果按 `cacheFill` 策略沉淀（`content_hash` 去重 UPSERT，无自循环），`local` 模板查询同库。
   只存轻量 snippet，**不存全文**（全文抓取另行处理）。
-- **记忆表 `memory`**（沉淀层）：semantic_key 唯一、query、query_cjk、provider、
-  understanding 综合产物、raw_payload 供应商特化原始响应、confidence、created_at、last_hit_at、
-  hit_count + FTS5 虚拟表 `memory_fts`（中文按单字切分，零向量、零嵌入）。
-  外网搜索时写入；查询侧经 `local` 模板或 `/api/knowledge` 读取，**不参与搜索首层判定**。
+
+> 说明：`config.memory` 是**配置分组**（`maxResults` 搜索上限 / `backupKeep` 备份保留数 / `dbPath`），
+> 不是独立记忆表。记忆沉淀统一走 search_lib。
 
 ## 设计边界
 
 - **不** fork SearXNG（AGPL-3.0）：只通过 JSON API 接入
 - **不**用向量/嵌入：纯倒排索引（bun:sqlite 思路移植到 Go modernc sqlite）
 - **不**设 TTL：知识只积累；新鲜度由调用方 `fresh=true` 控制
+- 记忆沉淀由 **search_lib 单层**承载（无独立 memory 表）
 - 浏览器（Moli）作为独立 provider 通过 CDP 接入（serve 常驻），**不与网关同进程**（cli 一次性也独立进程）
 
 ## 原材料与致谢

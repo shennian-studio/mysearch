@@ -118,7 +118,7 @@ const api = {
     },
   },
   import: async (items: any[]): Promise<{ imported: number }> => {
-    const r = await fetch('/api/memory/import', {
+    const r = await fetch('/api/lib/import-items', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ items }),

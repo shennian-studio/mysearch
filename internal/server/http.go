@@ -62,7 +62,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/search", s.handleSearch)
 	mux.HandleFunc("/api/webfetch", s.handleWebFetch)
 	mux.HandleFunc("/api/knowledge", s.handleKnowledge)
-	mux.HandleFunc("/api/memory/import", s.handleMemoryImport)
+	mux.HandleFunc("/api/lib/import-items", s.handleMemoryImport)
 	mux.HandleFunc("/api/lib", s.handleLibSearch)
 	mux.HandleFunc("/api/lib/import", s.handleLibImport)
 	mux.HandleFunc("/api/lib/dedup", s.handleLibDedup)
