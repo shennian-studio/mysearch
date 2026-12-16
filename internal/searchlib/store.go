@@ -72,6 +72,11 @@ func (s *Store) initBleve(indexPath string) error {
 	snippetMapping.Store = true
 	docMapping.AddFieldMappingsAt("snippet", snippetMapping)
 
+	queryMapping := bleve.NewTextFieldMapping()
+	queryMapping.Analyzer = "cjk"
+	queryMapping.Store = true
+	docMapping.AddFieldMappingsAt("query", queryMapping)
+
 	mapping.AddDocumentMapping("search_lib", docMapping)
 
 	index, err := bleve.New(indexPath, mapping)
@@ -198,11 +203,13 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 
 	// 1) bleve 检索（中文分词）
 	if s.index != nil {
-		bleveQuery := bleve.NewMatchQuery(query)
-		bleveQuery.SetField("title")
+		titleQuery := bleve.NewMatchQuery(query)
+		titleQuery.SetField("title")
 		snippetQuery := bleve.NewMatchQuery(query)
 		snippetQuery.SetField("snippet")
-		boolQuery := bleve.NewDisjunctionQuery(bleveQuery, snippetQuery)
+		queryQuery := bleve.NewMatchQuery(query)
+		queryQuery.SetField("query")
+		boolQuery := bleve.NewDisjunctionQuery(titleQuery, snippetQuery, queryQuery)
 		req := bleve.NewSearchRequestOptions(boolQuery, limit, 0, false)
 		res, err := s.index.Search(req)
 		if err == nil && res != nil && len(res.Hits) > 0 {
