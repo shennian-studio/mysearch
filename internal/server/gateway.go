@@ -100,6 +100,9 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 		max = 1
 	}
 
+	var out search.Outcome
+	var err error
+
 	// 搜索库是第一层缓存（fresh=true 时跳过，直接打外网）：命中就返回，避免重复付出外部请求
 	if !fresh && g.lib != nil {
 		items, err := g.lib.Search(query, max)
@@ -112,22 +115,32 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 			for _, it := range items {
 				results = append(results, it.ToResult(0))
 			}
-			out := search.Outcome{Results: results, Provider: "searchlib", FromLib: true}
+			out = search.Outcome{Results: results, Provider: "searchlib", FromLib: true}
 			// 置信度由公开算法算（结果数/引擎数/answer），不写死
 			out.Confidence = score.Rate(out, g.confParams())
-			return out, nil
+		} else {
+			g.libMisses.Add(1)
 		}
-		g.libMisses.Add(1)
 	}
 
-	// 策略：round-robin / sticky = 轮询（串行问源，首个有结果的源胜出，起点不同）；
-	// aggregate = 聚合（查询全部启用源，合并去重，上限 max）。每种策略各有一套独立实现。
-	switch g.cfg.Strategy {
-	case "aggregate":
-		return g.searchAggregate(query, tmpl, max)
-	default:
-		return g.searchPoll(query, tmpl, max)
+	// 如果搜索库无结果，去外网搜索
+	if len(out.Results) == 0 {
+		switch g.cfg.Strategy {
+		case "aggregate":
+			out, err = g.searchAggregate(query, tmpl, max)
+		default:
+			out, err = g.searchPoll(query, tmpl, max)
+		}
+		if err != nil {
+			return search.Outcome{}, err
+		}
 	}
+
+	// 统一去广告/垃圾/技术文档过滤：先剔除块名单域名，再剔除垃圾内容，技术文档优先排序
+	out.Results = search.FilterBlocked(out.Results, g.cfg.Search.BlockedDomains)
+	out.Results = search.FilterTechDoc(out.Results)
+
+	return out, nil
 }
 
 // BuildRanker 由公开配置构建排序算法：default 内置 / lua 运行时脚本（失败回落内置）。
