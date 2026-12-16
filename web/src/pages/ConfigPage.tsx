@@ -67,7 +67,7 @@ export function ConfigPage() {
       return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS
     } catch { return DEFAULT_PREFS }
   })
-  const [tplOpen, setTplOpen] = useState<Record<string, boolean>>({})
+  const [tplOpen, setTplOpen] = useState<Record<string, boolean>>({ __sxagg: false, __inst: false })
   const [grpOpen, setGrpOpen] = useState<Record<string, boolean>>({})
   const [rowOpen, setRowOpen] = useState<Record<string, boolean>>({})
   // 模板（供应商）编辑：每个供应商自己的冷却时长等
