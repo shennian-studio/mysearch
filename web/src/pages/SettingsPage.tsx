@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Settings as SettingsIcon, Loader2, CheckCircle, AlertCircle } from 'lucide-react'
+import { Settings as SettingsIcon, Loader2, CheckCircle, AlertCircle, Globe } from 'lucide-react'
 import { Card } from '../components/Card'
 import api from '../api'
 import type { Settings as SettingsType } from '../types'
@@ -386,6 +386,48 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
             {loading ? it.saving : it.saveBtn}
           </button>
           {msg && <span className={`text-xs font-medium ${msg.ok ? 'text-emerald-600' : 'text-red-600'}`}>{msg.text}</span>}
+        </div>
+      </Card>
+
+      <Card className="p-6">
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+          <Globe className="h-4 w-4" />{it.webFetchTitle}
+        </div>
+        <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{it.webFetchDesc}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.webFetchProxy}</label>
+            <input
+              value={s.webFetch?.proxy ?? ''}
+              onChange={(e) => setS({ ...s, webFetch: { ...(s.webFetch ?? { proxy: '', proxyDomains: [], defaultMode: 'proxy' }), proxy: e.target.value } })}
+              placeholder="http://192.168.31.213:10020"
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.webFetchProxyDesc}</div>
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.webFetchMode}</label>
+            <select
+              value={s.webFetch?.defaultMode ?? 'proxy'}
+              onChange={(e) => setS({ ...s, webFetch: { ...(s.webFetch ?? { proxy: '', proxyDomains: [], defaultMode: 'proxy' }), defaultMode: e.target.value } })}
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              <option value="proxy">{it.webFetchModeProxy}</option>
+              <option value="direct">{it.webFetchModeDirect}</option>
+            </select>
+          </div>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.webFetchDomains}</label>
+            <textarea
+              rows={6}
+              value={(s.webFetch?.proxyDomains ?? []).join('\n')}
+              onChange={(e) => setS({ ...s, webFetch: { ...(s.webFetch ?? { proxy: '', proxyDomains: [], defaultMode: 'proxy' }), proxyDomains: e.target.value.split('\n').map((x) => x.trim()).filter(Boolean) } })}
+              placeholder={'github.com\npypi.org\ngo.dev'}
+              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            />
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.webFetchDomainsDesc}</div>
+          </div>
         </div>
       </Card>
       {msg && !loading && (

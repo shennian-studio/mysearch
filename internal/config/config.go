@@ -4,6 +4,7 @@ package config
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -114,6 +115,49 @@ type MoliConfig struct {
 	CookieJar     string `json:"cookieJar,omitempty"`     // serve 优雅关闭时 cookie 落盘路径（--cookie-jar），空则不持久化
 }
 
+// WebFetchConfig webfetch 的域名级代理配置。
+// 按 URL 域名决定抓取是否走代理：命中 ProxyDomains 用 Proxy；
+// 未命中按 DefaultMode 兜底（proxy=也走代理，direct=直连）。
+type WebFetchConfig struct {
+	Proxy        string   `json:"proxy,omitempty"`        // 代理 URL（如 http://192.168.31.213:10020），空=无代理
+	ProxyDomains []string `json:"proxyDomains,omitempty"` // 走代理的域名（后缀匹配，github.com 命中 *.github.com）
+	DefaultMode  string   `json:"defaultMode,omitempty"`  // 兜底：proxy | direct（空=proxy）
+}
+
+// ProxyFor 返回 rawURL 应使用的代理 URL（空串 = 直连）。域名命中
+// ProxyDomains 走 Proxy；未命中按 DefaultMode 兜底。
+func (w *WebFetchConfig) ProxyFor(rawURL string) string {
+	if w == nil || w.Proxy == "" {
+		return "" // 未配置代理，一律直连
+	}
+	if w.matches(rawURL) {
+		return w.Proxy
+	}
+	if w.DefaultMode == "direct" {
+		return ""
+	}
+	return w.Proxy // 默认兜底走代理
+}
+
+// matches 判断 rawURL 主机名是否命中 ProxyDomains（后缀匹配）。
+func (w *WebFetchConfig) matches(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, d := range w.ProxyDomains {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if d == "" {
+			continue
+		}
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
 // SearchConfig 检索算法配置（公开可配，无魔法）。
 // Algorithm 从注册表选排序算法名："default"（内置）或 "lua"（运行时脚本，见 AlgorithmScript）。
 // 加自定义内置算法 = 注册 Ranker 工厂 + 选名字。DecayTauDays/DecayWeight 控制衰减；
@@ -188,6 +232,7 @@ type Config struct {
 	Log                LogConfig             `json:"log"`
 	MihomoSync         MihomoSyncConfig      `json:"mihomoSync"`
 	Moli               MoliConfig            `json:"moli"`
+	WebFetch           WebFetchConfig        `json:"webFetch"`
 	mu                 sync.RWMutex
 }
 
@@ -231,6 +276,9 @@ func DefaultConfig() *Config {
 		Moli: MoliConfig{
 			Mode: "cli", Bin: "moli", URL: "http://127.0.0.1:9222", WaitMs: 15000,
 			MaxTab: 8, MemoryLimitMb: 1024, CookieJar: "data/moli-cookies.txt",
+		},
+		WebFetch: WebFetchConfig{
+			DefaultMode: "proxy", // 兜底走代理（国内抓国外资料直连常失败）
 		},
 	}
 }
@@ -295,6 +343,10 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Moli.MaxConcurrent == 0 {
 		cfg.Moli.MaxConcurrent = 4 // 默认并发上限；负值 = 不限制
+	}
+	// webfetch 兜底模式默认走代理（国内抓国外资料直连常失败）
+	if cfg.WebFetch.DefaultMode == "" {
+		cfg.WebFetch.DefaultMode = "proxy"
 	}
 	if cfg.Memory.ConfidenceMin == 0 {
 		cfg.Memory.ConfidenceMin = 80
@@ -448,6 +500,7 @@ func (c *Config) Apply(next *Config) {
 	c.Log = next.Log
 	c.MihomoSync = next.MihomoSync
 	c.Moli = next.Moli
+	c.WebFetch = next.WebFetch
 }
 
 // SetTemplateCooldownMs 改某个模板的专属冷却时长（0 = 跟随全局）。
@@ -537,8 +590,8 @@ func isLocal(u string) bool {
 }
 
 var (
-	cfgMu    sync.Mutex
-	cfgCur   *Config
+	cfgMu  sync.Mutex
+	cfgCur *Config
 )
 
 // Set 记录全局配置（main 在 Load 后调用），供 moli.Fetch 等读取当前 mode/URL。

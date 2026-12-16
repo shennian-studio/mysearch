@@ -74,6 +74,15 @@ func (c *Config) Validate() ValidationResult {
 	if cf.Max < 0 || cf.Max > 100 {
 		addErr("search.confidence.max 非法: %d（应为 0-100）", cf.Max)
 	}
+	// —— webfetch 域名代理 ——
+	switch c.WebFetch.DefaultMode {
+	case "proxy", "direct", "":
+	default:
+		addErr("webFetch.defaultMode 非法: %q（应为 proxy / direct）", c.WebFetch.DefaultMode)
+	}
+	if c.WebFetch.Proxy != "" && !strings.HasPrefix(c.WebFetch.Proxy, "http") && !strings.HasPrefix(c.WebFetch.Proxy, "socks5") {
+		addWarn("webFetch.proxy 不是标准代理 URL: %q", c.WebFetch.Proxy)
+	}
 	if c.Bind == "" {
 		addWarn("bind 为空，将监听所有网卡")
 	}

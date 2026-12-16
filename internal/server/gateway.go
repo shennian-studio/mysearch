@@ -345,6 +345,8 @@ func (g *Gateway) WebFetch(rawURL string, waitMs int) (webfetch.Result, error) {
 		waitMs = g.cfg.Moli.WaitMs
 	}
 	o := moli.Opts{Wait: time.Duration(waitMs) * time.Millisecond}
+	// 域名级代理：命中 proxyDomains 走代理；否则按 defaultMode 兜底（国内抓国外站直连常失败）
+	o.Proxy = g.cfg.WebFetch.ProxyFor(rawURL)
 	return webfetch.Extract(bin, rawURL, o)
 }
 

@@ -360,7 +360,16 @@
     "emptyResultIsFailureDesc": "供应商被反爬拦截时常返回「成功但 0 条」，开启后按失败冷却隔离，避免一直敲被封引擎；默认开启",
     "cooldownStrategyFixed": "fixed（固定）",
     "cooldownStrategyLinear": "linear（线性）",
-    "cooldownStrategyExponential": "exponential（指数）"
+    "cooldownStrategyExponential": "exponential（指数）",
+    "webFetchTitle": "webfetch 域名代理",
+    "webFetchDesc": "按域名决定抓正文（webfetch）是否走代理：命中下方列表走代理，未命中按兜底模式。解决国内抓国外站（GitHub 等）被墙/慢。",
+    "webFetchProxy": "代理 URL",
+    "webFetchProxyDesc": "如 http://192.168.31.213:10020（mihomo-jp）；空=无代理，全部直连",
+    "webFetchDomains": "走代理域名",
+    "webFetchDomainsDesc": "每行一个，后缀匹配（github.com 命中 *.github.com、api.github.com）",
+    "webFetchMode": "兜底模式（未配置域名）",
+    "webFetchModeProxy": "proxy：未配置域名也走代理（推荐，国内抓国外资料）",
+    "webFetchModeDirect": "direct：未配置域名直连（只走上面列表）"
   },
   "theme": {
     "light": "浅色",

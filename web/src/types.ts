@@ -89,6 +89,11 @@ export type Settings = {
     waitMs: number
     maxConcurrent: number
   }
+  webFetch: {
+    proxy: string
+    proxyDomains: string[]
+    defaultMode: string
+  }
   memory: {
     dbPath: string
     confidenceMin: number
