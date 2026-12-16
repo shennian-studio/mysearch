@@ -64,17 +64,17 @@ func (s *Store) initBleve(indexPath string) error {
 
 	titleMapping := bleve.NewTextFieldMapping()
 	titleMapping.Analyzer = "cjk" // 中文/中日韩统一 CJK 分词器
-	titleMapping.Store = true
+	titleMapping.Store = false    // 不需要从 bleve 直接返回原文，通过 content_hash 到 SQLite 取完整记录
 	docMapping.AddFieldMappingsAt("title", titleMapping)
 
 	snippetMapping := bleve.NewTextFieldMapping()
 	snippetMapping.Analyzer = "cjk"
-	snippetMapping.Store = true
+	snippetMapping.Store = false
 	docMapping.AddFieldMappingsAt("snippet", snippetMapping)
 
 	queryMapping := bleve.NewTextFieldMapping()
 	queryMapping.Analyzer = "cjk"
-	queryMapping.Store = true
+	queryMapping.Store = false
 	docMapping.AddFieldMappingsAt("query", queryMapping)
 
 	mapping.AddDocumentMapping("search_lib", docMapping)
