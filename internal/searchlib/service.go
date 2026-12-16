@@ -52,9 +52,6 @@ func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
 			CiteRank:        i + 1,
 			CreatedAt:       now,
 		}
-		if r.PublishedAt != nil {
-			item.PublishedAt = strToMilli(*r.PublishedAt)
-		}
 		items = append(items, item)
 	}
 	return items
@@ -130,7 +127,6 @@ func (it *Item) ToResult(rank int) search.Result {
 		DisplayURL:  search.DisplayURL(it.URL),
 		Snippet:     it.Snippet,
 		Position:    it.Position,
-		PublishedAt: it.PublishedAtString(),
 		Score:       it.Score,
 		SourceType:  it.MetaSourceType,
 		Engine:      it.CiteProvider,

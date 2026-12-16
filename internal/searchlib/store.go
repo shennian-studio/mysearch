@@ -102,7 +102,6 @@ func (s *Store) initSQLite() error {
 		url TEXT,
 		snippet TEXT NOT NULL,
 		position INTEGER DEFAULT 0,
-		published_at INTEGER,
 		meta_source_type TEXT,
 		query TEXT,
 		cite_provider TEXT NOT NULL,
@@ -144,11 +143,11 @@ func (s *Store) importItem(it Item) error {
 
 	_, err := s.db.Exec(`INSERT INTO search_lib
 		(content_hash, title, url, snippet, position,
-		 published_at, meta_source_type, query, cite_provider, cite_retrieved_at,
+		 meta_source_type, query, cite_provider, cite_retrieved_at,
 		 cite_rank, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 		it.ContentHash, it.Title, it.URL, it.Snippet, it.Position,
-		it.PublishedAt, it.MetaSourceType, it.Query, it.CiteProvider,
+		it.MetaSourceType, it.Query, it.CiteProvider,
 		it.CiteRetrievedAt, it.CiteRank, it.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert search_lib: %w", err)
@@ -241,11 +240,11 @@ func (s *Store) fetchByHashes(hashes []string, limit int) ([]Item, error) {
 	for _, h := range hashes {
 		var it Item
 		err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
-			position, published_at, meta_source_type, query, cite_provider,
+			position, meta_source_type, query, cite_provider,
 			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib WHERE content_hash=?`, h).Scan(
 			&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
-			&it.Position, &it.PublishedAt, &it.MetaSourceType, &it.Query,
+			&it.Position, &it.MetaSourceType, &it.Query,
 			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 			&it.CreatedAt)
 		if err == nil {
@@ -263,7 +262,7 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 
 	if len(tokens) == 0 {
 		rows, err = s.db.Query(`SELECT id, content_hash, title, url, snippet,
-			position, published_at, meta_source_type, query, cite_provider,
+			position, meta_source_type, query, cite_provider,
 			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib ORDER BY created_at DESC LIMIT ?`, limit)
 	} else {
@@ -275,7 +274,7 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 			args = append(args, like, like)
 		}
 		query := `SELECT id, content_hash, title, url, snippet,
-			position, published_at, meta_source_type, query, cite_provider,
+			position, meta_source_type, query, cite_provider,
 			cite_retrieved_at, cite_rank, created_at
 			FROM search_lib WHERE ` + strings.Join(conds, " OR ") + `
 			ORDER BY created_at DESC LIMIT ?`
@@ -291,7 +290,7 @@ func (s *Store) searchLike(query string, limit int) ([]Item, error) {
 	for rows.Next() {
 		var it Item
 		if err := rows.Scan(&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
-			&it.Position, &it.PublishedAt, &it.MetaSourceType, &it.Query,
+			&it.Position, &it.MetaSourceType, &it.Query,
 			&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 			&it.CreatedAt); err != nil {
 			continue
@@ -308,11 +307,11 @@ func (s *Store) GetByHash(hash string) (*Item, error) {
 
 	var it Item
 	err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
-		position, published_at, meta_source_type, cite_provider,
+		position, meta_source_type, cite_provider,
 		cite_retrieved_at, cite_rank, created_at
 		FROM search_lib WHERE content_hash=?`, hash).Scan(
 		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
-		&it.Position, &it.PublishedAt, &it.MetaSourceType,
+		&it.Position, &it.MetaSourceType,
 		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 		&it.CreatedAt)
 	if err != nil {
@@ -328,11 +327,11 @@ func (s *Store) GetByID(id int64) (*Item, error) {
 
 	var it Item
 	err := s.db.QueryRow(`SELECT id, content_hash, title, url, snippet,
-		position, published_at, meta_source_type, cite_provider,
+		position, meta_source_type, cite_provider,
 		cite_retrieved_at, cite_rank, created_at
 		FROM search_lib WHERE id=?`, id).Scan(
 		&it.ID, &it.ContentHash, &it.Title, &it.URL, &it.Snippet,
-		&it.Position, &it.PublishedAt, &it.MetaSourceType,
+		&it.Position, &it.MetaSourceType,
 		&it.CiteProvider, &it.CiteRetrievedAt, &it.CiteRank,
 		&it.CreatedAt)
 	if err != nil {

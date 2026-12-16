@@ -3,7 +3,7 @@
 //
 // 字段风格参考 9router open-sse/handlers/search/normalizers.js 的 makeResult：
 //
-//	title / url / snippet / position / score(0-1) / published_at /
+//	title / url / snippet / position / score(0-1) /
 //	metadata.source_type + citation.*；favicon/image/raw 不落库（返回时按需透传）
 //
 // 搜索库核心区别于普通搜索缓存：
@@ -14,15 +14,6 @@ package searchlib
 
 import "time"
 
-// PublishedAtString 把 PublishedAt 转成 RFC3339 字符串指针，供 gateway 构造 search.Result。
-func (it *Item) PublishedAtString() *string {
-	if it.PublishedAt == 0 {
-		return nil
-	}
-	s := time.UnixMilli(it.PublishedAt).UTC().Format(time.RFC3339)
-	return &s
-}
-
 // Item 搜索库单条条目，9router makeResult 风格。
 type Item struct {
 	ID              int64
@@ -32,7 +23,6 @@ type Item struct {
 	Snippet         string  // 轻量摘要，检索展示用，必填
 	Position        int     // 排名位置，默认 0
 	Score           float64 // 本次查询的实时相关度 0-1（查询时自算，不落库）
-	PublishedAt     int64   // 内容时间（UnixMilli）
 	MetaSourceType  string  // metadata.source_type（web/document/note...）
 	Query           string  // 来源查询（provenance）：这条知识是哪个搜索带来的
 	CiteProvider    string  // citation.provider，导入来源，必填
