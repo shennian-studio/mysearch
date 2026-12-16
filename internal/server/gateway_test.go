@@ -3,11 +3,13 @@ package server
 // Gateway 核心调度逻辑测试：实例选择（健康优先）、冷却隔离与退避、失败/成功计数。
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"mysearch/internal/config"
+	"mysearch/internal/moli"
 	"mysearch/internal/monitor"
 )
 
@@ -29,7 +31,7 @@ func TestPickHealthyPrefersHigherRate(t *testing.T) {
 	g, cfg := newGateway(t)
 	insts := cfg.Instances
 	// 让 bing-1 健康率更差
-	g.markFail("bing-1", "bing")
+	g.markFail("bing-1", "bing", "error")
 	g.markOk("bing-2")
 	// bing-1 现在在冷却中 → 直接跳过
 	picked := g.pickHealthy(insts)
@@ -41,8 +43,8 @@ func TestPickHealthyPrefersHigherRate(t *testing.T) {
 func TestPickHealthyAllCoolingFallsBack(t *testing.T) {
 	g, cfg := newGateway(t)
 	insts := cfg.Instances
-	g.markFail("bing-1", "bing")
-	g.markFail("bing-2", "bing")
+	g.markFail("bing-1", "bing", "error")
+	g.markFail("bing-2", "bing", "error")
 	picked := g.pickHealthy(insts)
 	if picked == nil {
 		t.Fatal("should still pick an instance when all cooling")
@@ -57,7 +59,7 @@ func TestPickHealthyAllCoolingFallsBack(t *testing.T) {
 
 func TestMarkFailSetsCooldown(t *testing.T) {
 	g, _ := newGateway(t)
-	g.markFail("bing-1", "bing")
+	g.markFail("bing-1", "bing", "error")
 	h := g.health["bing-1"]
 	if h == nil {
 		t.Fatal("health entry should exist")
@@ -72,10 +74,10 @@ func TestMarkFailSetsCooldown(t *testing.T) {
 
 func TestMarkFailBackoffGrows(t *testing.T) {
 	g, _ := newGateway(t)
-	g.markFail("bing-1", "bing")
+	g.markFail("bing-1", "bing", "error")
 	first := g.health["bing-1"].CooldownUntil
 	time.Sleep(5 * time.Millisecond)
-	g.markFail("bing-1", "bing")
+	g.markFail("bing-1", "bing", "error")
 	second := g.health["bing-1"].CooldownUntil
 	if !second.After(first) {
 		t.Error("repeated failures should extend cooldown (backoff)")
@@ -88,7 +90,7 @@ func TestMarkFailBackoffGrows(t *testing.T) {
 func TestMarkFailUsesTemplateCooldown(t *testing.T) {
 	g, cfg := newGateway(t)
 	cfg.Templates["bing"].CooldownMs = 5000
-	g.markFail("bing-1", "bing")
+	g.markFail("bing-1", "bing", "error")
 	// 模板冷却 5000ms 生效（而不是全局 1000ms）
 	remaining := time.Until(g.health["bing-1"].CooldownUntil)
 	if remaining < 4*time.Second {
@@ -98,7 +100,7 @@ func TestMarkFailUsesTemplateCooldown(t *testing.T) {
 
 func TestMarkOkResets(t *testing.T) {
 	g, _ := newGateway(t)
-	g.markFail("bing-1", "bing")
+	g.markFail("bing-1", "bing", "error")
 	g.markOk("bing-1")
 	h := g.health["bing-1"]
 	if h.Fails != 0 {
@@ -145,5 +147,147 @@ func TestSelectTemplatesSkipsDisabled(t *testing.T) {
 		if n == "bing" {
 			t.Error("disabled template should not be selected")
 		}
+	}
+}
+
+// ---- 冷却策略与原因分级测试（借鉴 searxng 按原因挂起 + myrelay 策略可配）----
+
+func TestComputeCooldownStrategies(t *testing.T) {
+	base := time.Duration(1000) * time.Millisecond
+	cases := []struct {
+		name     string
+		strategy string
+		maxMs    int
+		fails    int
+		want     time.Duration
+	}{
+		{"fixed 不随失败放大", strategyFixed, 0, 5, time.Second},
+		{"linear 首败=base", strategyLinear, 0, 1, 2 * time.Second},
+		{"linear 三败=4x", strategyLinear, 0, 3, 4 * time.Second},
+		{"exponential 三败=8x", strategyExponential, 0, 3, 8 * time.Second},
+		{"linear 封顶", strategyLinear, 3000, 100, 3 * time.Second},
+		{"exponential 封顶", strategyExponential, 2500, 10, 2500 * time.Millisecond},
+		{"fixed 也封顶（base 超限时）", strategyFixed, 500, 1, 500 * time.Millisecond},
+	}
+	for _, c := range cases {
+		if got := computeCooldown(base, c.strategy, c.maxMs, c.fails); got != c.want {
+			t.Errorf("%s: computeCooldown = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestCooldownParamsCaptchaFixed(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.CooldownMs = 1000
+	cfg.Search.CaptchaCooldownMs = 0 // 用默认 1h
+	cfg.Templates["so360"] = &config.Template{Name: "so360", Type: "so360", Kind: "moli", Enabled: true, CaptchaCooldownMs: 3600000}
+	g := &Gateway{cfg: cfg}
+
+	// 全局：验证码 → 固定 1h，无放大
+	base, strategy, maxMs := g.cooldownParams("nonexistent", true)
+	if base != time.Hour {
+		t.Errorf("验证码全局 base = %v, want 1h", base)
+	}
+	if strategy != strategyFixed {
+		t.Errorf("验证码 strategy = %q, want fixed", strategy)
+	}
+	if maxMs != 0 {
+		t.Errorf("验证码不应有放大上限, got %d", maxMs)
+	}
+
+	// 模板覆盖：so360 的验证码冷却 1h
+	base, _, _ = g.cooldownParams("so360", true)
+	if base != time.Hour {
+		t.Errorf("so360 验证码 base = %v, want 1h", base)
+	}
+	cfg.Templates["so360"].CaptchaCooldownMs = 7200000
+	base, _, _ = g.cooldownParams("so360", true)
+	if base != 2*time.Hour {
+		t.Errorf("so360 验证码 base 覆盖 = %v, want 2h", base)
+	}
+}
+
+func TestCooldownParamsNormalStrategy(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.CooldownMs = 2000
+	cfg.Search.CooldownStrategy = "exponential"
+	cfg.Search.CooldownMaxMs = 60000
+	cfg.Templates["baidu"] = &config.Template{Name: "baidu", Type: "baidu", Kind: "moli", Enabled: true, CooldownMs: 5000, CooldownStrategy: "fixed"}
+	g := &Gateway{cfg: cfg}
+
+	// 全局：exponential + 30s? 不，max=60000
+	base, strategy, maxMs := g.cooldownParams("nonexistent", false)
+	if base != 2*time.Second {
+		t.Errorf("普通 base = %v, want 2s", base)
+	}
+	if strategy != "exponential" {
+		t.Errorf("普通 strategy = %q, want exponential", strategy)
+	}
+	if maxMs != 60000 {
+		t.Errorf("普通 maxMs = %d, want 60000", maxMs)
+	}
+
+	// 模板覆盖：baidu fixed + 5s
+	base, strategy, _ = g.cooldownParams("baidu", false)
+	if base != 5*time.Second {
+		t.Errorf("baidu base = %v, want 5s", base)
+	}
+	if strategy != "fixed" {
+		t.Errorf("baidu strategy = %q, want fixed", strategy)
+	}
+}
+
+func TestClassifyErr(t *testing.T) {
+	if got := classifyErr(fmt.Errorf("sogou-moli: %w", moli.ErrCaptcha)); got != "captcha" {
+		t.Errorf("ErrCaptcha 包装后 = %q, want captcha", got)
+	}
+	if got := classifyErr(fmt.Errorf("too many requests: 429")); got != "captcha" {
+		t.Errorf("429 文本 = %q, want captcha", got)
+	}
+	if got := classifyErr(fmt.Errorf("access denied")); got != "captcha" {
+		t.Errorf("access denied = %q, want captcha", got)
+	}
+	if got := classifyErr(fmt.Errorf("connection reset")); got != "error" {
+		t.Errorf("网络错误 = %q, want error", got)
+	}
+	if got := classifyErr(nil); got != "error" {
+		t.Errorf("nil = %q, want error", got)
+	}
+}
+
+func TestEmptyResultIsFailureDefault(t *testing.T) {
+	cfg := config.DefaultConfig()
+	g := &Gateway{cfg: cfg}
+	if !g.emptyResultIsFailure() {
+		t.Error("默认空结果应算失败")
+	}
+	no := false
+	cfg.Search.EmptyResultIsFailure = &no
+	if g.emptyResultIsFailure() {
+		t.Error("显式 false 时空结果应不算失败")
+	}
+}
+
+// TestPickHealthyHardCooldownNotResurrected 硬冷却（验证码）的实例即使在
+// "全部冷却"的兜底分支也不应被选出来——否则每次敲都重置冷却，永不恢复。
+func TestPickHealthyHardCooldownNotResurrected(t *testing.T) {
+	g, cfg := newGateway(t)
+	insts := cfg.Instances
+	// 两个实例都普通冷却
+	g.markFail("bing-1", "bing", "error")
+	g.markFail("bing-2", "bing", "error")
+	if g.pickHealthy(insts) == nil {
+		t.Fatal("全部普通冷却应兜底放行（防全挂），不能返回 nil")
+	}
+	// 全部验证码硬冷却 → 兜底分支应返回 nil（searxng 语义：挂起期间完全跳过）
+	g.markFail("bing-1", "bing", "captcha")
+	g.markFail("bing-2", "bing", "captcha")
+	if got := g.pickHealthy(insts); got != nil {
+		t.Errorf("全部验证码硬冷却应返回 nil（不复活），got %v", got)
+	}
+	// 一个硬冷却 + 一个健康 → 选健康的
+	g.markOk("bing-2")
+	if got := g.pickHealthy(insts); got == nil || got.ID != "bing-2" {
+		t.Errorf("应选健康实例 bing-2, got %v", got)
 	}
 }

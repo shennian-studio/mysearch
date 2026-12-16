@@ -28,6 +28,11 @@ import (
 // errCaptchaPage 表示抓到的页面是反爬验证码页（提前结束等待用）。
 var errCaptchaPage = errors.New("cdp: 反爬验证码页")
 
+// ErrCaptcha 表示抓到的页面是反爬验证码页且自愈（清 cookie 重试）失败。
+// 上层可用 errors.Is 识别，按验证码级冷却隔离该引擎
+// （参考 searxng 的 SearxEngineCaptchaException：验证码 → 单独挂起时长，不放大）。
+var ErrCaptcha = errors.New("moli: 反爬验证码页")
+
 // cdpFetchMu 串行化 CDPFetch：serve 会话是同一个 page target，并发 navigate 会冲突。
 // 用户要求单次抓取（不并发），此锁保证即使上层误并发也不会打架。
 var cdpFetchMu sync.Mutex

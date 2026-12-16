@@ -3,7 +3,9 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,6 +42,10 @@ type healthEntry struct {
 	Fails         int   // 连续失败次数（决定冷却放大）
 	Success       int64 // 累计成功
 	Failure       int64 // 累计失败
+	// HardCooldown 硬冷却（验证码/访问限制）：冷却期内不被兜底复活。
+	// 参考 searxng 挂起语义——被验证码拦截的引擎在 suspend_time 内完全跳过，
+	// 即使其他引擎都在冷却也不该提前敲它（否则每次敲都重置冷却，永不复原）。
+	HardCooldown bool
 }
 
 // Rate 健康值 0-100：按成功/失败平均算，无记录默认 100（新实例不歧视）
@@ -373,6 +379,11 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	}
 	// 选实例：先过滤冷却中的，再按健康值（成功/失败平均）降序——健康优先，无状态无 sticky
 	inst := g.pickHealthy(insts)
+	if inst == nil {
+		// 全部实例硬冷却（验证码/访问限制）：挂起期间完全跳过（searxng 语义），
+		// 不复活必被再次拦截的实例。返回明确的不可用错误。
+		return search.Outcome{}, fmt.Errorf("%s: 全部实例处于验证码/访问限制冷却", name)
+	}
 
 	// 本地搜索库：直接查 FTS5，不走网络，不做冷却/健康分
 	if tpl.Type == "local" {
@@ -435,18 +446,31 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		}
 	}
 	if err != nil {
-		g.markFail(inst.ID, name)
+		g.markFail(inst.ID, name, classifyErr(err))
 		if g.monitor != nil {
 			g.monitor.Record(502, name)
 		}
 		return search.Outcome{}, err
 	}
+	// 空结果先判定（在被反爬拦截时，供应商常返回"成功但 0 条"，不算成功，
+	// 否则失败计数清零、永不冷却，会一直敲同一个被封的引擎）。
+	if len(out.Results) == 0 {
+		if g.emptyResultIsFailure() {
+			g.markFail(inst.ID, name, "empty")
+			if g.monitor != nil {
+				g.monitor.Record(502, name)
+			}
+		} else {
+			g.markOk(inst.ID)
+			if g.monitor != nil {
+				g.monitor.Record(200, name)
+			}
+		}
+		return search.Outcome{}, fmt.Errorf("%s: empty results", name)
+	}
 	g.markOk(inst.ID)
 	if g.monitor != nil {
 		g.monitor.Record(200, name)
-	}
-	if len(out.Results) == 0 {
-		return search.Outcome{}, fmt.Errorf("%s: empty results", name)
 	}
 	return out, nil
 }
@@ -498,26 +522,35 @@ func (g *Gateway) pickHealthy(insts []*config.Instance) *config.Instance {
 		}
 	}
 	if best == nil {
-		// 全在冷却 → 兜底选冷却最早结束的那个，避免完全不可用
+		// 全在冷却 → 兜底选冷却最早结束的那个，避免完全不可用。
+		// 硬冷却（验证码/访问限制）的实例除外：searxng 语义下它们应完整挂起，
+		// 提前敲只会每次重置冷却，永不恢复。
 		var soonest time.Time
 		for _, i := range insts {
 			h := g.health[i.ID]
 			if h == nil {
 				return i
 			}
+			if h.HardCooldown {
+				continue
+			}
 			if soonest.IsZero() || h.CooldownUntil.Before(soonest) {
 				soonest, best = h.CooldownUntil, i
 			}
 		}
 	}
-	if best == nil && len(insts) > 0 {
-		best = insts[0]
-	}
+	// best 可能为 nil：全部实例硬冷却（验证码）且无可用替代——调用方应
+	// 视为"该模板当前不可用"，而不是复活一个必被再次拦截的实例。
 	return best
 }
 
-// markFail 失败：累计失败 + 按该供应商专属冷却时长隔离（次数越多冷却越久）
-func (g *Gateway) markFail(id, template string) {
+// markFail 记录一次失败并按退避策略计算隔离时长（借鉴 searxng 按原因分级挂起
+// + myrelay 的策略可配/封顶）。reason 区分失败类型：
+//   - "captcha"：反爬验证码/访问限制。按固定时长隔离（不放大），
+//     对应 searxng 的 SearxEngineCaptchaException（验证码 → 单独 suspend_time）。
+//   - 其他（"error"/"empty"）：普通失败。按 strategy 退避（fixed/linear/exponential），
+//     封顶 CooldownMaxMs，次数越多冷却越久。
+func (g *Gateway) markFail(id, template, reason string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	h := g.health[id]
@@ -527,14 +560,107 @@ func (g *Gateway) markFail(id, template string) {
 	}
 	h.Fails++
 	h.Failure++
-	base := g.cfg.CooldownMs
-	if tpl := g.cfg.Template(template); tpl != nil && tpl.CooldownMs > 0 {
-		base = tpl.CooldownMs
+
+	isCaptcha := reason == "captcha"
+	h.HardCooldown = isCaptcha
+	base, strategy, maxMs := g.cooldownParams(template, isCaptcha)
+	dur := computeCooldown(base, strategy, maxMs, h.Fails)
+	h.CooldownUntil = time.Now().Add(dur)
+}
+
+// cooldownParams 解析该失败应使用的（基础时长, 策略, 上限）。
+//
+// 验证码类：固定时长，优先模板 CaptchaCooldownMs，否则全局 CaptchaCooldownMs，
+// 默认 1 小时（searxng settings.yml 的 SearxEngineCaptcha=3600s）。
+// 普通类：模板 CooldownMs 覆盖全局 CooldownMs；策略模板覆盖全局（默认 linear）；
+// 上限 CooldownMaxMs（默认 30 分钟）。
+func (g *Gateway) cooldownParams(template string, isCaptcha bool) (base time.Duration, strategy string, maxMs int) {
+	if isCaptcha {
+		base = time.Duration(g.cfg.Search.CaptchaCooldownMs) * time.Millisecond
+		if base <= 0 {
+			base = time.Hour
+		}
+		if tpl := g.cfg.Template(template); tpl != nil && tpl.CaptchaCooldownMs > 0 {
+			base = time.Duration(tpl.CaptchaCooldownMs) * time.Millisecond
+		}
+		return base, strategyFixed, 0
 	}
+	base = time.Duration(g.cfg.CooldownMs) * time.Millisecond
 	if base <= 0 {
-		base = 30000
+		base = 30 * time.Second
 	}
-	h.CooldownUntil = time.Now().Add(time.Duration(base*(1+h.Fails)) * time.Millisecond)
+	strategy = g.cfg.Search.CooldownStrategy
+	if strategy == "" {
+		strategy = strategyLinear
+	}
+	maxMs = g.cfg.Search.CooldownMaxMs
+	if maxMs <= 0 {
+		maxMs = 1800000 // 30 分钟
+	}
+	if tpl := g.cfg.Template(template); tpl != nil {
+		if tpl.CooldownMs > 0 {
+			base = time.Duration(tpl.CooldownMs) * time.Millisecond
+		}
+		if tpl.CooldownStrategy != "" {
+			strategy = tpl.CooldownStrategy
+		}
+	}
+	return base, strategy, maxMs
+}
+
+// 退避策略常量（对应 myrelay 的 cooldownStrategy）。
+const (
+	strategyFixed       = "fixed"
+	strategyLinear      = "linear"
+	strategyExponential = "exponential"
+)
+
+// computeCooldown 按策略计算本次冷却时长并封顶。
+//   - fixed       = base
+//   - linear      = base*(1+N)（N=连续失败次数）
+//   - exponential = base*2^N
+// maxMs>0 时封顶（防无限增长，对应 myrelay cooldownMaxMs / searxng max_ban_time_on_fail）。
+func computeCooldown(base time.Duration, strategy string, maxMs, fails int) time.Duration {
+	ms := float64(base.Milliseconds())
+	switch strategy {
+	case strategyFixed:
+		// ms 不变
+	case strategyExponential:
+		ms *= math.Pow(2, float64(fails))
+	default: // linear
+		ms *= 1 + float64(fails)
+	}
+	if maxMs > 0 && ms > float64(maxMs) {
+		ms = float64(maxMs)
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
+// classifyErr 把 provider 返回的错误分类为冷却原因。
+// 验证码/访问限制类 → "captcha"（长隔离）；其余 → "error"。
+func classifyErr(err error) string {
+	if err == nil {
+		return "error"
+	}
+	if errors.Is(err, moli.ErrCaptcha) {
+		return "captcha"
+	}
+	s := strings.ToLower(err.Error())
+	for _, kw := range []string{"captcha", "antispider", "access denied", "too many request", "rate limit", "访问异常", "验证码", "429"} {
+		if strings.Contains(s, kw) {
+			return "captcha"
+		}
+	}
+	return "error"
+}
+
+// emptyResultIsFailure 空结果是否算失败（默认 true）。被反爬拦截时供应商常返回
+// "成功但 0 条"，若不算失败则永不冷却，会一直敲同一个被封的引擎。
+func (g *Gateway) emptyResultIsFailure() bool {
+	if g.cfg.Search.EmptyResultIsFailure != nil {
+		return *g.cfg.Search.EmptyResultIsFailure
+	}
+	return true
 }
 
 func (g *Gateway) markOk(id string) {
@@ -548,6 +674,7 @@ func (g *Gateway) markOk(id string) {
 	h.Success++
 	h.Fails = 0
 	h.CooldownUntil = time.Time{}
+	h.HardCooldown = false
 }
 
 // MonitorOverview / StatusBlocks / ProviderStats / Memory —— 面板监控数据

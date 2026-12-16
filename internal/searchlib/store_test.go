@@ -46,7 +46,6 @@ func TestStoreImportAndSearch(t *testing.T) {
 		URL:             "https://example.com/a",
 		Snippet:         "这是摘要",
 		Position:        1,
-		PublishedAt:     NowMilli(),
 		MetaSourceType:  "web",
 		CiteProvider:    "baidu-moli",
 		CiteRetrievedAt: NowMilli(),

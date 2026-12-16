@@ -63,6 +63,10 @@ type Template struct {
 	// CooldownMs 该供应商专属冷却时长（失败后的隔离时间）；0 = 用全局 cfg.CooldownMs
 	// SearXNG 这类公共实例多的源设长一些（如 3600000 = 1h），普通源短一些
 	CooldownMs int `json:"cooldownMs,omitempty"`
+	// CaptchaCooldownMs 该模板命中反爬验证码时的冷却时长（毫秒）；0 = 用全局
+	CaptchaCooldownMs int `json:"captchaCooldownMs,omitempty"`
+	// CooldownStrategy 该模板的退避策略覆盖：fixed | linear | exponential；空 = 用全局
+	CooldownStrategy string `json:"cooldownStrategy,omitempty"`
 	// Models 保留与 myrelay 对齐的字段语义；搜索模板里代表"可用引擎/类别"
 	Models []string `json:"models,omitempty"`
 }
@@ -130,6 +134,23 @@ type SearchConfig struct {
 	// BlockedDomains 垃圾域名块名单（host 或 ".子域"），命中即不入库不返回；空数组=关闭。
 	BlockedDomains []string         `json:"blockedDomains"`
 	Confidence     ConfidenceConfig `json:"confidence"`
+
+	// ---- 冷却/熔断（借鉴 searxng 的按原因分级挂起 + myrelay 的策略可配）----
+	//
+	// CooldownStrategy 退避策略：
+	//   fixed       = base（固定）
+	//   linear      = base*(1+N)（线性，N 为连续失败次数）
+	//   exponential = base*2^N（指数）
+	// CooldownMaxMs 冷却时长上限（毫秒），防止无限增长；<=0 用默认 1800000（30 分钟）。
+	// CaptchaCooldownMs 命中反爬验证码/访问限制时的冷却时长（毫秒）；
+	// 0=用 CooldownMs 的同策略。这类错误恢复慢，需要更长的隔离。
+	CooldownStrategy  string `json:"cooldownStrategy"`
+	CooldownMaxMs     int    `json:"cooldownMaxMs"`
+	CaptchaCooldownMs int    `json:"captchaCooldownMs"`
+	// EmptyResultIsFailure 空结果是否算失败（进冷却）。
+	// 默认 true：被反爬拦截时供应商通常返回"成功但 0 条"，若不算失败则永不隔离，
+	// 会一直敲同一个被封的引擎。
+	EmptyResultIsFailure *bool `json:"emptyResultIsFailure"`
 }
 
 // ConfidenceConfig 置信度算法公开阈值（0-100 封顶）。
