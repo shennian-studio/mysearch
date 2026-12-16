@@ -22,6 +22,7 @@ export function Header({ tab, onMenu, onRefresh, refreshing, collapsed, onCollap
     'proxy-pool': t('nav.proxyPool'),
     logs: t('nav.logs'),
     settings: t('nav.settings'),
+    lib: t('nav.lib'),
   }
   const descMap: Record<Tab, string> = {
     search: t('navDesc.search'),
@@ -31,6 +32,7 @@ export function Header({ tab, onMenu, onRefresh, refreshing, collapsed, onCollap
     'proxy-pool': t('navDesc.proxyPool'),
     logs: t('navDesc.logs'),
     settings: t('navDesc.settings'),
+    lib: t('navDesc.lib'),
   }
 
   return (

@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, Trash2, Database, Plus, Loader2, Info, CheckCircle, AlertCircle } from 'lucide-react'
+import { Search, Trash2, Database, Plus, Loader2, Info, CheckCircle, AlertCircle, Activity } from 'lucide-react'
 import { Card, StatCard, Badge } from '../components/Card'
 import api from '../api'
 
@@ -30,12 +30,43 @@ export function LibPage() {
   const [dictLoading, setDictLoading] = useState(false)
   const [docLoading, setDocLoading] = useState(false)
   const [rebuildLoading, setRebuildLoading] = useState(false)
+  // Journal mode（SQLite 日志模式，WAL/DELETE 等）
+  const [journalMode, setJournalMode] = useState<string | null>(null)
+  const [journalLoading, setJournalLoading] = useState(false)
+  const [journalModeInput, setJournalModeInput] = useState('')
 
   const loadIndexStats = async () => {
     try {
       const s = await api.libIndexStats()
       setIndexStats(s)
     } catch {}
+  }
+
+  const loadJournalMode = async () => {
+    setJournalLoading(true)
+    try {
+      const m = await api.libJournalMode.get()
+      setJournalMode(m.mode)
+    } catch {
+      setJournalMode(null)
+    } finally {
+      setJournalLoading(false)
+    }
+  }
+
+  const handleSetJournalMode = async () => {
+    if (!journalModeInput) return
+    setJournalLoading(true)
+    try {
+      const m = await api.libJournalMode.set(journalModeInput)
+      setJournalMode(m.mode)
+      setJournalModeInput('')
+      setImsg({ ok: true, text: t('lib.journalModeSet', { mode: m.mode }) })
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.failSetJournalMode', { err: err.message }) })
+    } finally {
+      setJournalLoading(false)
+    }
   }
 
   const loadIndexDict = async () => {
@@ -89,6 +120,7 @@ export function LibPage() {
   useEffect(() => {
     run()
     loadIndexStats()
+    loadJournalMode()
   }, [run])
 
   const del = async (contentHash: string) => {
@@ -295,15 +327,30 @@ export function LibPage() {
             sub="MB"
             color="#8b5cf6"
           />
+          <StatCard
+            icon={Activity}
+            label={t('lib.journalMode')}
+            value={journalMode ?? '—'}
+            color="#6366f1"
+          />
           <div className="flex items-end">
-            <button
-              onClick={handleIndexRebuild}
-              disabled={rebuildLoading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-amber-500/20 transition disabled:opacity-40"
-            >
-              {rebuildLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-              {rebuildLoading ? t('lib.rebuilding') : t('lib.rebuild')}
-            </button>
+            <div className="flex gap-1">
+              <input
+                value={journalModeInput}
+                onChange={(e) => setJournalModeInput(e.target.value)}
+                placeholder="wal/delete/memory/off"
+                className="rounded-lg border px-3 py-2 text-xs outline-none"
+                style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+              <button
+                onClick={handleSetJournalMode}
+                disabled={journalLoading}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition disabled:opacity-40"
+              >
+                {journalLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                {journalLoading ? t('lib.loading') : t('lib.setJournalMode')}
+              </button>
+            </div>
           </div>
         </div>
 

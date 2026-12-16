@@ -101,6 +101,22 @@ const api = {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
   },
+  libJournalMode: {
+    get: async (): Promise<{ mode: string }> => {
+      const r = await fetch('/api/lib/journal-mode')
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return r.json()
+    },
+    set: async (mode: string): Promise<{ mode: string }> => {
+      const r = await fetch('/api/lib/journal-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return r.json()
+    },
+  },
   import: async (items: any[]): Promise<{ imported: number }> => {
     const r = await fetch('/api/memory/import', {
       method: 'POST',

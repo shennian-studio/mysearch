@@ -413,6 +413,10 @@
     "loadingDoc": "加载文档中…",
     "indexNoFields": "暂无字段",
     "indexRebuilt": "索引已重建",
-    "failIndexRebuild": "重建失败：{err}"
+    "failIndexRebuild": "重建失败：{err}",
+    "journalMode": "日志模式",
+    "setJournalMode": "设置",
+    "journalModeSet": "日志模式已设置为：{mode}",
+    "failSetJournalMode": "设置日志模式失败：{err}"
   }
 }
