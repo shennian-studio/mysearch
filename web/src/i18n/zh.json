@@ -90,7 +90,8 @@
     "moli": "Moli",
     "moliMem": "Moli 内存",
     "moliMissing": "未安装",
-    "moliIdle": "空闲"
+    "moliIdle": "空闲",
+    "moliTabs": "MOLI 标签页"
   },
   "config": {
     "templates": "模板",

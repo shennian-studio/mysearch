@@ -49,6 +49,13 @@ func (s *Server) handleMoliStatus(w http.ResponseWriter, r *http.Request) {
 		out["running"] = st.Running
 		out["pid"] = st.PID
 		out["rss_mb"] = st.RSSMb
+		// ServeManager 只管理自己启动的 serve pid；外部 serve（独立启动）时
+		// RSS 为 0，扫描 /proc 补真实 moli 进程内存（同机 CDP）。
+		if st.RSSMb <= 0 {
+			if _, rss, ok := runningMoli(); ok {
+				out["rss_mb"] = rss
+			}
+		}
 		out["tabs"] = st.Tabs
 		out["version"] = st.Version
 		jsonResp(w, 200, out)

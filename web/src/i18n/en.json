@@ -90,7 +90,8 @@
     "moli": "Moli",
     "moliMem": "Moli memory",
     "moliMissing": "not installed",
-    "moliIdle": "idle"
+    "moliIdle": "idle",
+    "moliTabs": "MOLI Tabs"
   },
   "config": {
     "templates": "Templates",

@@ -178,6 +178,7 @@ export function OverviewTabs({ stats, onRefresh }: { stats: Status; onRefresh: (
               <DeployItem label={t('status.go')} value={svc?.go_version || '—'} />
               <DeployItem label={t('status.moli')} value={moliSt?.ok ? (moliSt.version || '—') : (moliSt?.error ? t('status.moliMissing') : '—')} />
               <DeployItem label={t('status.moliMem')} value={moliSt?.rss_mb != null ? Math.round(moliSt.rss_mb) + 'MB' : (moliSt?.ok ? (moliSt.running ? '…' : t('status.moliIdle')) : '—')} />
+              <DeployItem label={t('status.moliTabs')} value={moliSt?.tabs != null ? `${moliSt.tabs} / ${moliSt.maxTab ?? '?'}` : (moliSt?.ok ? (moliSt.running ? '…' : '—') : '—')} />
             </div>
           </Card>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
