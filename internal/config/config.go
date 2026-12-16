@@ -278,7 +278,7 @@ func DefaultConfig() *Config {
 			MaxTab: 8, MemoryLimitMb: 1024, CookieJar: "data/moli-cookies.txt",
 		},
 		WebFetch: WebFetchConfig{
-			DefaultMode: "proxy", // 兜底走代理（国内抓国外资料直连常失败）
+			DefaultMode: "direct", // 兜底直连：仅 proxyDomains 名单走代理（国内站直连快，国外被墙站进名单）
 		},
 	}
 }
@@ -346,7 +346,7 @@ func Load(path string) (*Config, error) {
 	}
 	// webfetch 兜底模式默认走代理（国内抓国外资料直连常失败）
 	if cfg.WebFetch.DefaultMode == "" {
-		cfg.WebFetch.DefaultMode = "proxy"
+		cfg.WebFetch.DefaultMode = "direct"
 	}
 	if cfg.Memory.ConfidenceMin == 0 {
 		cfg.Memory.ConfidenceMin = 80
