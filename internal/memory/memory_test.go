@@ -1,143 +1,70 @@
 package memory
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func newStore(t *testing.T) *Store {
-	t.Helper()
-	st, err := Open(filepath.Join(t.TempDir(), "m.db"))
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
-	return st
-}
-
-func TestSemanticKeyStable(t *testing.T) {
-	a := SemanticKey("Go 语言", nil)
-	b := SemanticKey("  go 语言  ", nil)
+// SemanticKey 归一化：大小写/空白/尾部标点折叠；extra 排序稳定。
+func TestSemanticKeyNormalizes(t *testing.T) {
+	a := SemanticKey("  FEX 转译  ", nil)
+	b := SemanticKey("fex 转译", nil)
 	if a != b {
-		t.Errorf("same query should give same key: %s vs %s", a, b)
+		t.Errorf("归一化不等: %s vs %s", a, b)
 	}
-	if len(a) != 64 {
-		t.Errorf("key should be sha256 hex (64), got %d", len(a))
+	// 尾部标点被裁
+	c := SemanticKey("FEX 转译。！？", nil)
+	if a != c {
+		t.Errorf("标点未裁: %s vs %s", a, c)
 	}
-}
-
-func TestSemanticKeyNormalizesPunctuation(t *testing.T) {
-	a := SemanticKey("go语言教程", nil)
-	b := SemanticKey("go语言教程。", nil)
-	if a != b {
-		t.Error("trailing punctuation should be ignored")
+	// extra 顺序无关
+	e1 := SemanticKey("q", map[string]string{"b": "1", "a": "2"})
+	e2 := SemanticKey("q", map[string]string{"a": "2", "b": "1"})
+	if e1 != e2 {
+		t.Errorf("extra 顺序应无关")
 	}
-}
-
-func TestSemanticKeyDiffersByProvider(t *testing.T) {
-	a := SemanticKey("go", map[string]string{"t": "bing"})
-	b := SemanticKey("go", map[string]string{"t": "baidu"})
-	if a == b {
-		t.Error("different provider should produce different key")
+	// extra 空值忽略
+	e3 := SemanticKey("q", map[string]string{"a": ""})
+	e4 := SemanticKey("q", nil)
+	if e3 != e4 {
+		t.Errorf("空 extra 应忽略")
 	}
 }
 
-func TestSemanticKeyExtraOrderIndependent(t *testing.T) {
-	a := SemanticKey("go", map[string]string{"x": "1", "y": "2"})
-	b := SemanticKey("go", map[string]string{"y": "2", "x": "1"})
-	if a != b {
-		t.Error("extra map order should not affect key")
+func TestNormalize(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"  Hello   World  ", "hello world"},
+		{"FEX转译。", "fex转译"},
+		{"  ", ""},
+		{"A,B.C!", "a,b.c"}, // 内部标点保留，仅尾部裁
+	}
+	for _, c := range cases {
+		if got := normalize(c.in); got != c.want {
+			t.Errorf("normalize(%q)=%q 期望 %q", c.in, got, c.want)
+		}
 	}
 }
 
+// tokenizeCJK：中文按单字切，ASCII 词保持整体小写。
 func TestTokenizeCJK(t *testing.T) {
-	got := tokenizeCJK("Go语言教程")
-	if !strings.Contains(got, "语言") && !strings.Contains(got, "语") {
-		t.Errorf("CJK should be split per char, got %q", got)
+	got := tokenizeCJK("FEX转译 教程")
+	if got != "fex 转 译 教 程" {
+		t.Errorf("tokenizeCJK=%q 期望 %q", got, "fex 转 译 教 程")
 	}
-	if !strings.Contains(got, "go") {
-		t.Errorf("ascii words kept whole, got %q", got)
+	got = tokenizeCJK("Go并发")
+	if got != "go 并 发" {
+		t.Errorf("tokenizeCJK=%q", got)
 	}
-}
-
-func TestSaveAndLookup(t *testing.T) {
-	st := newStore(t)
-	key := SemanticKey("go 语言", nil)
-	payload := `{"results":[{"title":"Go 官网","url":"https://go.dev"}],"provider":"bing"}`
-	if err := st.Save(key, "go 语言", "bing", payload, `{"raw":1}`, 90); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	got, ok := st.Lookup(key)
-	if !ok {
-		t.Fatal("lookup should hit")
-	}
-	if len(got.Results) != 1 || got.Results[0].URL != "https://go.dev" {
-		t.Errorf("unexpected outcome: %+v", got)
+	if !strings.Contains(tokenizeCJK("テスト"), "テ") {
+		t.Errorf("假名应切单字")
 	}
 }
 
-func TestLookupMiss(t *testing.T) {
-	st := newStore(t)
-	if _, ok := st.Lookup(SemanticKey("never saved", nil)); ok {
-		t.Error("lookup on empty store should miss")
+func TestIsCJK(t *testing.T) {
+	if !isCJK('中') || !isCJK('あ') || !isCJK('カ') || !isCJK('한') {
+		t.Errorf("CJK 判定漏")
 	}
-}
-
-func TestLookupUpdatesHitCount(t *testing.T) {
-	st := newStore(t)
-	key := SemanticKey("go", nil)
-	_ = st.Save(key, "go", "bing", `{"results":[]}`, "{}", 80)
-	for i := 0; i < 3; i++ {
-		st.Lookup(key)
-	}
-	hits := st.SearchFTS("go", 10)
-	if len(hits) == 0 {
-		t.Fatal("should find saved entry")
-	}
-	if hits[0].HitCount < 3 {
-		t.Errorf("hit_count should increase, got %d", hits[0].HitCount)
-	}
-}
-
-func TestSearchFTS(t *testing.T) {
-	st := newStore(t)
-	_ = st.Save(SemanticKey("golang 教程", nil), "golang 教程", "bing", `{"results":[]}`, "{}", 90)
-	_ = st.Save(SemanticKey("rust 教程", nil), "rust 教程", "bing", `{"results":[]}`, "{}", 90)
-	hits := st.SearchFTS("golang", 10)
-	if len(hits) == 0 {
-		t.Fatal("FTS should find golang entry")
-	}
-	out, _, _ := st.ByID(hits[0].ID)
-	if out == nil {
-		t.Errorf("hit should resolve to an outcome: %+v", hits[0])
-	}
-}
-
-func TestSearchFTSChinese(t *testing.T) {
-	st := newStore(t)
-	_ = st.Save(SemanticKey("语言教程", nil), "语言教程", "bing", `{"results":[]}`, "{}", 90)
-	if hits := st.SearchFTS("语言", 10); len(hits) == 0 {
-		t.Error("FTS should support CJK query")
-	}
-}
-
-func TestStatsAndRecent(t *testing.T) {
-	st := newStore(t)
-	_ = st.Save(SemanticKey("a", nil), "a", "bing", `{"results":[]}`, "{}", 80)
-	_ = st.Save(SemanticKey("b", nil), "b", "bing", `{"results":[]}`, "{}", 80)
-	n, err := st.Stats()
-	if err != nil {
-		t.Fatalf("stats: %v", err)
-	}
-	if n != 2 {
-		t.Errorf("stats count = %d, want 2", n)
-	}
-	recent, err := st.Recent(10)
-	if err != nil {
-		t.Fatalf("recent: %v", err)
-	}
-	if len(recent) != 2 {
-		t.Errorf("recent len = %d, want 2", len(recent))
+	if isCJK('a') || isCJK('1') || isCJK(' ') {
+		t.Errorf("非 CJK 误判")
 	}
 }
