@@ -201,15 +201,29 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 		limit = 10
 	}
 
-	// 1) bleve 检索（中文分词）
+	// 1) bleve 检索（中文分词 + 前缀匹配）
+	// 前缀匹配对字母+数字混合词（如 Qwen4）和原始查询词前缀检索特别有用
 	if s.index != nil {
-		titleQuery := bleve.NewMatchQuery(query)
-		titleQuery.SetField("title")
-		snippetQuery := bleve.NewMatchQuery(query)
-		snippetQuery.SetField("snippet")
-		queryQuery := bleve.NewMatchQuery(query)
-		queryQuery.SetField("query")
-		boolQuery := bleve.NewDisjunctionQuery(titleQuery, snippetQuery, queryQuery)
+		// 全词匹配
+		titleMatch := bleve.NewMatchQuery(query)
+		titleMatch.SetField("title")
+		snippetMatch := bleve.NewMatchQuery(query)
+		snippetMatch.SetField("snippet")
+		queryMatch := bleve.NewMatchQuery(query)
+		queryMatch.SetField("query")
+
+		// 前缀匹配（Qwen -> Qwen4/Qwen3.8，Qwen4 开源 -> Qwen4 开源 小模型...）
+		titlePrefix := bleve.NewPrefixQuery(query)
+		titlePrefix.SetField("title")
+		snippetPrefix := bleve.NewPrefixQuery(query)
+		snippetPrefix.SetField("snippet")
+		queryPrefix := bleve.NewPrefixQuery(query)
+		queryPrefix.SetField("query")
+
+		boolQuery := bleve.NewDisjunctionQuery(
+			titleMatch, snippetMatch, queryMatch,
+			titlePrefix, snippetPrefix, queryPrefix,
+		)
 		req := bleve.NewSearchRequestOptions(boolQuery, limit, 0, false)
 		res, err := s.index.Search(req)
 		if err == nil && res != nil && len(res.Hits) > 0 {
