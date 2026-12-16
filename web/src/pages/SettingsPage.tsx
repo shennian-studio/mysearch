@@ -292,6 +292,58 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               </div>
             </div>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchRetryDesc}</div>
+            <div className="mt-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+              <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.cooldownTitle}</div>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                <div>
+                  <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.cooldownStrategy}</label>
+                  <select
+                    value={s.search?.cooldownStrategy || 'linear'}
+                    onChange={(e) => setS({ ...s, search: { ...s.search, cooldownStrategy: e.target.value } })}
+                    className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                    style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                  >
+                    <option value="fixed">{it.cooldownStrategyFixed}</option>
+                    <option value="linear">{it.cooldownStrategyLinear}</option>
+                    <option value="exponential">{it.cooldownStrategyExponential}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.cooldownMaxMs}</label>
+                  <input
+                    type="number" min="0" step="10000"
+                    value={s.search?.cooldownMaxMs || 1800000}
+                    onChange={(e) => setS({ ...s, search: { ...s.search, cooldownMaxMs: Number(e.target.value) || 0 } })}
+                    className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                    style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                  />
+                </div>
+              </div>
+              <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.cooldownStrategyDesc} {it.cooldownMaxMsDesc}</div>
+              <div className="mt-2">
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.captchaCooldownMs}</label>
+                <input
+                  type="number" min="0" step="60000"
+                  value={s.search?.captchaCooldownMs || 3600000}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, captchaCooldownMs: Number(e.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+                <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.captchaCooldownMsDesc}</div>
+              </div>
+              <label className="mt-2 flex cursor-pointer items-start gap-2 text-sm" style={{ color: 'var(--text)' }}>
+                <input
+                  type="checkbox"
+                  checked={s.search?.emptyResultIsFailure !== false}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, emptyResultIsFailure: e.target.checked } })}
+                  className="mt-0.5 h-4 w-4 rounded accent-emerald-500"
+                />
+                <span>
+                  <span className="font-medium">{it.emptyResultIsFailure}</span>
+                  <span className="block text-xs leading-relaxed" style={{ color: 'var(--text-sub)' }}>{it.emptyResultIsFailureDesc}</span>
+                </span>
+              </label>
+            </div>
             <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.searchBlockedDomains}</div>
             <input
               type="text"

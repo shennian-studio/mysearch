@@ -230,7 +230,14 @@
     "sxAggDesc": "从 searx.space 官方注册表拉取实例，按每站标注推荐访问方式：direct=直连，mihomo=代理节点出口，ech+moli=echproxy(DoH+ECH)出口+浏览器渲染。点测试可对该站真探一次。",
     "sxAggFilter": "筛选实例域名…",
     "sxTest": "测试",
-    "sxAggEmpty": "暂无实例（注册表拉取失败时回落内置清单）"
+    "sxAggEmpty": "暂无实例（注册表拉取失败时回落内置清单）",
+    "tplCooldownAdv": "退避策略 / 验证码冷却（本供应商，覆盖全局）",
+    "tplStrategy": "退避策略",
+    "tplCaptchaCooldown": "验证码冷却（秒）",
+    "strategyFixed": "fixed（固定）",
+    "strategyLinear": "linear（线性）",
+    "strategyExponential": "exponential（指数）",
+    "cooldownAdvHint": "验证码冷却固定时长不放大；退避策略覆盖全局，空=跟全局。验证码/访问限制用验证码冷却，普通失败走退避策略（封顶全局 cooldownMaxMs）"
   },
   "monitor": {
     "title": "运行监控",
@@ -341,7 +348,19 @@
     "saving": "保存中…",
     "saved": "已保存并写入 config.json",
     "fail": "保存失败：{err}",
-    "note": "修改端口/监听地址后需重启服务才生效；其他项即时生效。"
+    "note": "修改端口/监听地址后需重启服务才生效；其他项即时生效。",
+    "cooldownTitle": "冷却 / 熔断（借鉴 searxng 按原因分级 + myrelay 策略可配）",
+    "cooldownStrategy": "退避策略",
+    "cooldownStrategyDesc": "fixed=固定 base；linear=base×(1+N)；exponential=base×2^N（N=连续失败次数）。验证码/访问限制类固定用 captchaCooldownMs，不走退避",
+    "cooldownMaxMs": "冷却上限（毫秒）",
+    "cooldownMaxMsDesc": "退避冷却封顶，防无限增长；0 = 默认 1800000（30 分钟）",
+    "captchaCooldownMs": "验证码冷却（毫秒）",
+    "captchaCooldownMsDesc": "命中反爬验证码/访问限制时的隔离时长，固定不放大；0 = 默认 3600000（1 小时）",
+    "emptyResultIsFailure": "空结果计入失败",
+    "emptyResultIsFailureDesc": "供应商被反爬拦截时常返回「成功但 0 条」，开启后按失败冷却隔离，避免一直敲被封引擎；默认开启",
+    "cooldownStrategyFixed": "fixed（固定）",
+    "cooldownStrategyLinear": "linear（线性）",
+    "cooldownStrategyExponential": "exponential（指数）"
   },
   "theme": {
     "light": "浅色",

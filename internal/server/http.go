@@ -135,12 +135,21 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, 200, map[string]any{
 			"bind": s.cfg.Bind, "port": s.cfg.Port, "token": s.cfg.Token,
 			"default": s.cfg.Default, "strategy": s.cfg.Strategy,
-			// cooldownMs 必须返回：前端保存配置时会把整个对象回传，
-			// 漏掉它会把全局冷却时长冲成 0
-			"cooldownMs": s.cfg.CooldownMs,
-			"templates":  s.cfg.Templates,
-			"instances":  s.cfg.Instances, "proxyPools": s.cfg.ProxyPools,
-			"memory": s.cfg.Memory, "log": s.cfg.Log, "mihomoSync": s.cfg.MihomoSync,
+			// 必须返回 Apply 覆盖的全部字段：ConfigPage 保存时会把这整个对象回传
+			// （...cfg + 变更字段），漏掉哪个，保存就会把哪个冲成零值。
+			// 此前漏了 aggregateTimeoutMs/cacheFill/search/moli，导致在供应商页
+			// 保存一次就清空整个 SearchConfig（算法/置信度/冷却新字段）与 moli 配置。
+			"aggregateTimeoutMs": s.cfg.AggregateTimeoutMs,
+			"cooldownMs":         s.cfg.CooldownMs,
+			"cacheFill":          s.cfg.CacheFill,
+			"templates":          s.cfg.Templates,
+			"instances":          s.cfg.Instances,
+			"proxyPools":         s.cfg.ProxyPools,
+			"memory":             s.cfg.Memory,
+			"search":             s.cfg.Search,
+			"log":                s.cfg.Log,
+			"mihomoSync":         s.cfg.MihomoSync,
+			"moli":               s.cfg.Moli,
 		})
 	case http.MethodPost:
 		var next config.Config

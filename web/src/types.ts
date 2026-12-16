@@ -109,6 +109,10 @@ export type Settings = {
     retryCount: number
     retrySleepMs: number
     blockedDomains: string[]
+    cooldownStrategy: string
+    cooldownMaxMs: number
+    captchaCooldownMs: number
+    emptyResultIsFailure: boolean
     confidence: {
       base: number
       step8: number

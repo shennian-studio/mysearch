@@ -5,7 +5,7 @@ import {
   Zap, Layers, Server, Clock, CheckCircle, AlertCircle, ChevronRight, ChevronDown,
   Filter, RotateCcw, BarChart3, Info, Sun, Moon, Monitor as MonitorIcon,
   TrendingUp, Cpu, HardDrive, Globe, Upload, Paperclip, Plus, Copy, Edit2,
-  Trash2, Link, FileText, RefreshCw, Power, SlidersHorizontal,
+  Trash2, Link, FileText, RefreshCw, Power, SlidersHorizontal, Shield,
 } from 'lucide-react'
 import { Card, StatCard, Badge, Modal } from '../components/Card'
 import { Section } from '../components/Section'
@@ -72,7 +72,7 @@ export function ConfigPage() {
   const [rowOpen, setRowOpen] = useState<Record<string, boolean>>({})
   // 模板（供应商）编辑：每个供应商自己的冷却时长等
   const [editingTpl, setEditingTpl] = useState<string | null>(null)
-  const [tplForm, setTplForm] = useState({ label: '', upstream: '', kind: 'api', cooldownSec: '0', enabled: true, noAuth: false, help: '' })
+  const [tplForm, setTplForm] = useState({ label: '', upstream: '', kind: 'api', cooldownSec: '0', cooldownStrategy: '', captchaCooldownSec: '0', enabled: true, noAuth: false, help: '' })
 
   useEffect(() => { localStorage.setItem('provider_page_prefs', JSON.stringify(prefs)) }, [prefs])
   useEffect(() => { setTplOpen(prev => ({ ...prev, scrape: prefs.expandTemplates, api: prefs.expandTemplates })) }, [prefs.expandTemplates])
@@ -123,6 +123,8 @@ export function ConfigPage() {
       upstream: tp.upstream || '',
       kind: tp.kind || 'api',
       cooldownSec: String(Math.round((tp.cooldownMs || 0) / 1000)),
+      cooldownStrategy: tp.cooldownStrategy || '',
+      captchaCooldownSec: String(Math.round((tp.captchaCooldownMs || 0) / 1000)),
       enabled: tp.enabled !== false,
       noAuth: !!tp.noAuth,
       help: tp.help || '',
@@ -132,6 +134,7 @@ export function ConfigPage() {
   const saveTpl = () => {
     if (!editingTpl) return
     const sec = Math.max(0, Number(tplForm.cooldownSec) || 0)
+    const csec = Math.max(0, Number(tplForm.captchaCooldownSec) || 0)
     const next = {
       ...templates,
       [editingTpl]: {
@@ -140,6 +143,8 @@ export function ConfigPage() {
         upstream: tplForm.upstream,
         kind: tplForm.kind,
         cooldownMs: sec * 1000,
+        cooldownStrategy: tplForm.cooldownStrategy || undefined,
+        captchaCooldownMs: csec * 1000,
         enabled: tplForm.enabled,
         noAuth: tplForm.noAuth,
         help: tplForm.help,
@@ -401,6 +406,39 @@ export function ConfigPage() {
                 ))}
               </div>
               <div className="mt-1.5 text-[11px]" style={{ color: 'var(--text-dim)' }}>{t('config.escalationHint')}</div>
+            </div>
+
+            {/* 退避策略 + 验证码冷却 —— 本供应商专属（覆盖全局，同 myrelay per-template） */}
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border)', background: 'var(--panel-2)' }}>
+              <div className="mb-2 flex items-center gap-2">
+                <Shield className="h-3.5 w-3.5 text-amber-400" />
+                <span className="text-xs font-semibold" style={{ color: 'var(--text)' }}>{t('config.tplCooldownAdv')}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px]" style={{ color: 'var(--text-sub)' }}>{t('config.tplStrategy')}</label>
+                  <select value={tplForm.cooldownStrategy}
+                    onChange={e => setTplForm({ ...tplForm, cooldownStrategy: e.target.value })}
+                    className="w-full rounded border px-3 py-2 text-sm outline-none"
+                    style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }}>
+                    <option value="">{t('config.followGlobal')}</option>
+                    <option value="fixed">{t('config.strategyFixed')}</option>
+                    <option value="linear">{t('config.strategyLinear')}</option>
+                    <option value="exponential">{t('config.strategyExponential')}</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px]" style={{ color: 'var(--text-sub)' }}>{t('config.tplCaptchaCooldown')}</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" min={0} value={tplForm.captchaCooldownSec}
+                      onChange={e => setTplForm({ ...tplForm, captchaCooldownSec: e.target.value })}
+                      className="w-full rounded border px-3 py-2 text-sm outline-none"
+                      style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+                    <span className="shrink-0 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.cooldownSec')}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-1.5 text-[11px]" style={{ color: 'var(--text-dim)' }}>{t('config.cooldownAdvHint')}</div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">

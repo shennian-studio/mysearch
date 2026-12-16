@@ -235,5 +235,23 @@ func (s *SearchConfig) Validate() error {
 	if cf.Max < 0 || cf.Max > 100 {
 		return fmt.Errorf("search.confidence.max 非法: %d（应为 0-100）", cf.Max)
 	}
+	switch s.CooldownStrategy {
+	case "", strategyFixed, strategyLinear, strategyExponential:
+	default:
+		return fmt.Errorf("search.cooldownStrategy 非法: %q（应为 fixed|linear|exponential 或空=linear）", s.CooldownStrategy)
+	}
+	if s.CooldownMaxMs < 0 {
+		return fmt.Errorf("search.cooldownMaxMs 非法: %d（应为 >=0，0=默认 1800000）", s.CooldownMaxMs)
+	}
+	if s.CaptchaCooldownMs < 0 {
+		return fmt.Errorf("search.captchaCooldownMs 非法: %d（应为 >=0，0=默认 3600000）", s.CaptchaCooldownMs)
+	}
 	return nil
 }
+
+// 冷却退避策略常量（与 gateway 保持一致，供校验/默认值复用）。
+const (
+	strategyFixed       = "fixed"
+	strategyLinear      = "linear"
+	strategyExponential = "exponential"
+)

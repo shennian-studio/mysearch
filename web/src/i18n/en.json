@@ -230,7 +230,14 @@
     "sxAggDesc": "Instances pulled from the official searx.space registry, each labeled with the recommended access path: direct, mihomo (proxy egress), ech+moli (echproxy DoH+ECH egress + browser). Click test to probe that instance for real.",
     "sxAggFilter": "filter instance domains…",
     "sxTest": "Test",
-    "sxAggEmpty": "no instances (fell back to built-in list)"
+    "sxAggEmpty": "no instances (fell back to built-in list)",
+    "tplCooldownAdv": "Backoff strategy / captcha cooldown (per-template, overrides global)",
+    "tplStrategy": "Backoff strategy",
+    "tplCaptchaCooldown": "Captcha cooldown (s)",
+    "strategyFixed": "fixed",
+    "strategyLinear": "linear",
+    "strategyExponential": "exponential",
+    "cooldownAdvHint": "Captcha cooldown is fixed (no backoff); strategy overrides global, empty=follow global. Captcha/access-denied uses captcha cooldown, normal failures use backoff (capped by global cooldownMaxMs)"
   },
   "monitor": {
     "title": "Monitor",
@@ -341,7 +348,19 @@
     "saving": "Saving…",
     "saved": "Saved and written to config.json",
     "fail": "Save failed: {err}",
-    "note": "Changing port/bind address requires service restart to take effect; others apply immediately."
+    "note": "Changing port/bind address requires service restart to take effect; others apply immediately.",
+    "cooldownTitle": "Cooldown / Circuit breaker (searxng per-reason + myrelay strategy)",
+    "cooldownStrategy": "Backoff strategy",
+    "cooldownStrategyDesc": "fixed=base; linear=base×(1+N); exponential=base×2^N (N=consecutive fails). Captcha/access-denied uses captchaCooldownMs fixed, no backoff",
+    "cooldownMaxMs": "Cooldown cap (ms)",
+    "cooldownMaxMsDesc": "Cap backoff to prevent unbounded growth; 0 = default 1800000 (30 min)",
+    "captchaCooldownMs": "Captcha cooldown (ms)",
+    "captchaCooldownMsDesc": "Isolation for anti-bot captcha/access-denied, fixed (no backoff); 0 = default 3600000 (1 h)",
+    "emptyResultIsFailure": "Count empty result as failure",
+    "emptyResultIsFailureDesc": "Providers blocked by anti-bot often return 'ok but 0 results'; enable to cooldown them instead of retrying forever. Default on",
+    "cooldownStrategyFixed": "fixed",
+    "cooldownStrategyLinear": "linear",
+    "cooldownStrategyExponential": "exponential"
   },
   "theme": {
     "light": "Light",
