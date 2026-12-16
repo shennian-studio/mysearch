@@ -10,12 +10,12 @@
     "lib": "Search Library"
   },
   "navDesc": {
-    "search": "Memory-first meta search",
-    "overview": "Memory-first meta search overview",
-    "knowledge": "Search accumulated memories",
+    "search": "Search-library-first meta search",
+    "overview": "Search-library-first meta search overview",
+    "knowledge": "Search accumulated knowledge",
     "config": "Templates / instances",
     "proxyPool": "Proxy pool management",
-    "settings": "Global settings (bind/port/default provider/memory thresholds)",
+    "settings": "Global settings (bind/port/default provider/backup & dedup)",
     "logs": "Request / system logs and service actions",
     "lib": "Built-in search library (search/import/delete)"
   },
@@ -30,17 +30,17 @@
     "expand": "Expand sidebar"
   },
   "search": {
-    "placeholder": "Ask anything… (local memory first, upstream fallback)",
+    "placeholder": "Ask anything… (local search library first, upstream fallback)",
     "provider": "Provider",
     "allProviders": "All (smart routing)",
-    "fresh": "Fresh (bypass memory)",
+    "fresh": "Fresh (bypass search library)",
     "resultsCount": "Count",
     "cacheHit": "Local memory hit · confidence",
     "upstream": "Live upstream",
     "results": "results",
     "exit": "exit",
-    "empty": "Type a query to start · identical queries hit local memory first",
-    "emptySub": "Check \"Fresh\" to bypass memory and go upstream",
+    "empty": "Type a query to start · identical queries hit the local search library first",
+    "emptySub": "Check \"Fresh\" to bypass the search library and go upstream",
     "answer": "Direct answer",
     "fetchContent": "Fetch content"
   },

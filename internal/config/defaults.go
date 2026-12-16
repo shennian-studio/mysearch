@@ -59,7 +59,7 @@ func DefaultTemplates() []TemplateDef {
 		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		// SearXNG 公共实例 429 频繁，冷却学 SearXNG 自身的 suspended_times：1 小时
 		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索：默认从 searx.space 聚合表拉实例，按每站标注自动选出口（长冷却 1h）", true, false, 3600000, "scrape", fieldsSearXNG},
-		{"local", "local", "本地搜索库", "", "", "基于 SQLite FTS5 的本地搜索历史库，只查不抓，不依赖外网", true, false, 0, "scrape", nil},
+		{"local", "local", "本地搜索库", "", "", "基于 bleve 倒排 + SQLite 的本地搜索历史库，只查不抓，不依赖外网", true, false, 0, "scrape", nil},
 		// —— API 源（调搜索服务商）——
 		{"firecrawl", "firecrawl", "Firecrawl", "", "https://firecrawl.dev", "keyless 免 key（每 IP 每日限额）", true, true, 0, "api", nil},
 		{"tavily", "tavily", "Tavily", "", "https://tavily.com", "keyless 免 key / 有 key 1000 credits/月", true, true, 0, "api", nil},

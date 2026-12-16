@@ -154,7 +154,7 @@ func buildTools(gw Searcher, templates []string) []Tool {
 		tname := name
 		desc := fmt.Sprintf("使用 %s 供应商搜索；先查本地知识库，低可信再走该供应商。", tname)
 		if tname == "local" {
-			desc = "查询本地搜索库（SQLite FTS5），不联网，只返回历史沉淀的搜索结果；适合回忆之前搜过的内容"
+			desc = "查询本地搜索库（bleve 倒排 + SQLite），不联网，只返回历史沉淀的搜索结果；适合回忆之前搜过的内容"
 		}
 		tools = append(tools, Tool{
 			Name:        "search_" + tname,

@@ -393,7 +393,7 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		return search.Outcome{}, fmt.Errorf("%s: 全部实例处于验证码/访问限制冷却", name)
 	}
 
-	// 本地搜索库：直接查 FTS5，不走网络，不做冷却/健康分
+	// 本地搜索库：直接查 search_lib（bleve 倒排 + SQLite），不走网络，不做冷却/健康分
 	if tpl.Type == "local" {
 		return g.searchLocal(query, max)
 	}
