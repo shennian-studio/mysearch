@@ -65,8 +65,8 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	rawURL := base + "?" + params.Encode()
 	key := moli.HostOf(rawURL) + ":direct"
 
-	opts := moli.Opts{Wait: wait, Timeout: p.timeout}
-	html, challenge, err := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+	opts := moli.Opts{Wait: wait, Timeout: p.timeout, WaitSelector: "li.b_algo"}
+	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("bing-moli: %w", err)
 	}
@@ -80,7 +80,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 		opts.WaitScript = ""
 		opts.WaitSelector = ""
-		html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+		html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
 		if err2 == nil {
 			return parseBing(html2, max), nil
 		}

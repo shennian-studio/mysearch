@@ -13,7 +13,22 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"mysearch/internal/config"
 )
+
+// Fetch 统一入口：mode=cdp 用 CDPFetch（serve 会话，cookie 复用 + 渲染稳）；
+// 否则 FetchWithCookie（CLI 一次性进程）。
+//
+// CDP 模式下返回的 challenge 恒为 nil：serve 浏览器常驻保留 cookie，实测无验证码/挑战；
+// 若 CDP 会话真遇到验证码，外层解析会得到空结果（与 CLI 挑战分支不同，CDP 不做纯 HTTP 过挑战）。
+func Fetch(bin, rawURL string, o Opts, pool *CookiePool, key string) (string, *ChallengeInfo, error) {
+	if cfg := config.Get(); cfg != nil && cfg.Moli.Mode == "cdp" {
+		html, err := CDPFetch(cfg.Moli.URL, rawURL, o)
+		return html, nil, err
+	}
+	return FetchWithCookie(bin, rawURL, o, pool, key)
+}
 
 // FetchWithCookie 用 moli CLI 抓取 rawURL，并自动注入 cookie 池中的 cookie。
 //

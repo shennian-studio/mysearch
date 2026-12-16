@@ -29,6 +29,7 @@ type Server struct {
 	started time.Time
 	mcpH    http.HandlerFunc
 	web     fs.FS
+	moliSrv *moli.ServeManager // serve（cdp）生命周期与资源控制；cli 模式下 nil 可空
 }
 
 // BuildVersion 构建版本，由 main 注入（发行时 -ldflags）。
@@ -36,7 +37,14 @@ var BuildVersion = "dev"
 
 func New(cfg *config.Config, gw *Gateway, web fs.FS, logger *logx.Logger) *Server {
 	tmpls := cfg.TemplateNames()
-	return &Server{gw: gw, cfg: cfg, cfgPath: "config.json", log: logger, started: time.Now(), mcpH: msmcp.Handler(gw, tmpls), web: web}
+	return &Server{
+		gw: gw, cfg: cfg, cfgPath: "config.json", log: logger, started: time.Now(),
+		mcpH: msmcp.Handler(gw, tmpls), web: web,
+		moliSrv: moli.NewServeManager(moli.ServeConfig{
+			Bin: cfg.Moli.Bin, URL: cfg.Moli.URL, CookieJar: cfg.Moli.CookieJar,
+			MaxTab: cfg.Moli.MaxTab, MemoryLimitMb: cfg.Moli.MemoryLimitMb,
+		}),
+	}
 }
 
 // SetConfigPath 设置配置文件真实路径（由 main 传入 --config 的值）
@@ -75,6 +83,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/proxy/", s.handleProxy)
 	mux.HandleFunc("/api/logs", s.handleLogs)
 	mux.HandleFunc("/api/moli/status", s.handleMoliStatus)
+	mux.HandleFunc("/api/moli/control", s.handleMoliControl)
+	mux.HandleFunc("/api/moli/enforce", s.handleMoliEnforce)
 	mux.HandleFunc("/api/searxng/instances", s.handleSearxngInstances)
 	mux.HandleFunc("/api/searxng/test", s.handleSearxngTest)
 	mux.HandleFunc("/api/service/status", s.handleServiceStatus)

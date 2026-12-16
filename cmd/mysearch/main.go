@@ -38,6 +38,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("load config: %v", err)
 	}
+	config.Set(cfg) // moli.Fetch 等读取当前 mode/URL
 	if *port > 0 {
 		cfg.Port = *port
 	}
@@ -104,6 +105,20 @@ func main() {
 	srv.SetConfigPath(*cfgPath)
 	logger.System(logx.Info, "mysearch started", map[string]any{"bind": cfg.Bind, "port": cfg.Port, "pid": os.Getpid()})
 
+	// serve（cdp）模式：起常驻 serve（cookie 落盘 --cookie-jar 复用）+ 监控 goroutine（tab/内存施限）。
+	// cli 模式跳过（每次 fetch 一次性进程，无常驻）。
+	if cfg.Moli.Mode == "cdp" {
+		if err := srv.MoliServe().Start(); err != nil {
+			logger.System(logx.Warn, "moli serve 启动失败（可 /api/moli/control 重试）", map[string]any{"error": err.Error()})
+		} else {
+			logger.System(logx.Info, "moli serve 运行中", map[string]any{
+				"url": cfg.Moli.URL, "maxTab": cfg.Moli.MaxTab,
+				"memoryLimitMb": cfg.Moli.MemoryLimitMb, "cookieJar": cfg.Moli.CookieJar,
+			})
+			go moliServeMonitor(srv.MoliServe(), logger)
+		}
+	}
+
 	// 自动备份（VACUUM INTO 一致性快照，自动包含 WAL 数据）。
 	// BackupIntervalSec > 0 时启用；每隔该秒数备份一次到 data/backups/，保留最近 BackupKeep 份。
 	// 始终启动后台 goroutine，运行时修改配置即时生效（intervalSec=0 时不执行备份，仅短暂轮询）。
@@ -153,5 +168,18 @@ func main() {
 	log.Printf("mysearch listening on %s (lib=%s)", addr, libDbPath)
 	if err := http.ListenAndServe(addr, srv.Handler()); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// moliServeMonitor 周期施限（tab 超上限关最旧 tab / RSS 超内存上限重启），日志记录动作。
+func moliServeMonitor(s *moli.ServeManager, logger *logx.Logger) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for range t.C {
+		if action, err := s.EnforceLimits(); err != nil {
+			logger.System(logx.Warn, "moli serve 施限失败", map[string]any{"error": err.Error()})
+		} else if action != "" {
+			logger.System(logx.Info, "moli serve 施限", map[string]any{"action": action})
+		}
 	}
 }

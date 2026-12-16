@@ -1,6 +1,12 @@
-// Package shenma 实现通过 Moli 无头浏览器（CLI 一次性 fetch）抓取神马搜索结果页。
+// Package shenma 实现通过 Moli 无头浏览器抓取神马搜索结果页。
 // 神马为国内源（m.sm.cn），moli 直连即可（无需 echproxy 出口），但保留 ech_proxy 可选。
 // 结果块的标题与真实 URL 位于 data-reco 属性（HTML 实体编码的 JSON：article_title / norm_url）。
+//
+// 注意（2026-12-16）：神马 m.sm.cn 会间歇触发 x5 滑块验证码（punish，
+// 页面内含 x5secdata / window._config_={"action":"captcha" ...}），此时
+// 返回约 1KB 的验证码页，不含 data-reco。CDP/serve 无法自动化拖动滑块
+//（真浏览器也会遇到），waitSelector 在 25s 内永远等不到 → 返回 0 条。
+// 上层应按可重试错误处理，不要死等。
 package shenma
 
 import (
@@ -49,7 +55,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 			wait = time.Duration(ms) * time.Millisecond
 		}
 	}
-	// 移动版结果页（结构与桌面一致，含 data-reco）
+	// 神马搜索结果页（手机端 m.sm.cn，含 data-reco）
 	params := url.Values{"q": {query}}
 	rawURL := "https://m.sm.cn/s?" + params.Encode()
 	mode := "direct"
@@ -63,7 +69,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		Proxy: ctx.Extra["ech_proxy"], CACert: ctx.Extra["ech_ca"],
 		WaitSelector: "[data-reco]",
 	}
-	html, challenge, err := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("shenma-moli: %w", err)
 	}
@@ -76,7 +82,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		p.pool.Set(key, cookie, 0)
 		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 		opts.WaitScript = ""
-		html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+		html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
 		if err2 == nil {
 			return parseShenma(html2, max), nil
 		}

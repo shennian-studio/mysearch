@@ -8,6 +8,7 @@ toolchain go1.26.12
 require (
 	github.com/North-web-dev/impersonate-http v0.6.0
 	github.com/blevesearch/bleve/v2 v2.3.3
+	github.com/gorilla/websocket v1.5.3
 	github.com/yuin/gopher-lua v1.1.2
 	golang.org/x/net v0.65.0
 	modernc.org/sqlite v1.62.0

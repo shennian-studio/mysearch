@@ -173,7 +173,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		rawURL := strings.TrimRight(inst, "/") + "/search?" + params.Encode()
 
 		// 带 cookie 池的统一抓取：池中有 cookie 则自动注入 Header
-		html, challenge, err := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+		html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
 		if err != nil {
 			lastErr = err
 			continue
@@ -191,7 +191,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 			opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 			opts.WaitScript = ""
 			opts.WaitSelector = "article.result"
-			html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+			html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
 			if err2 == nil {
 				if out2 := parseSearXNG(html2, max); len(out2.Results) > 0 {
 					out2.Provider = "searxng-moli@" + inst
@@ -226,7 +226,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		opts2.WaitScript = ""
 		opts2.WaitSelector = "article.result"
 		// 重取时也带上池中的 cookie（若有）
-		html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts2, p.pool, key)
+		html2, _, err2 := moli.Fetch(bin, rawURL, opts2, p.pool, key)
 		if err2 != nil {
 			lastErr = err2
 			continue

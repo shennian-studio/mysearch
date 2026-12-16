@@ -104,6 +104,10 @@ type MoliConfig struct {
 	URL           string `json:"url,omitempty"`           // cdp: CDP 地址，如 http://127.0.0.1:9222
 	WaitMs        int    `json:"waitMs,omitempty"`        // 页面加载等待毫秒
 	MaxConcurrent int    `json:"maxConcurrent,omitempty"` // 全局并发抓取上限（0=默认4；负值=不限制）
+	// serve（cdp）模式：常驻浏览器生命周期与资源控制
+	MaxTab        int    `json:"maxTab,omitempty"`        // tab 上限（0=默认8）；超限关最旧 tab
+	MemoryLimitMb int    `json:"memoryLimitMb,omitempty"` // 进程 RSS 上限（0=默认1024MB）；超限重启 serve 回收
+	CookieJar     string `json:"cookieJar,omitempty"`     // serve 优雅关闭时 cookie 落盘路径（--cookie-jar），空则不持久化
 }
 
 // SearchConfig 检索算法配置（公开可配，无魔法）。
@@ -205,6 +209,7 @@ func DefaultConfig() *Config {
 		},
 		Moli: MoliConfig{
 			Mode: "cli", Bin: "moli", URL: "http://127.0.0.1:9222", WaitMs: 15000,
+			MaxTab: 8, MemoryLimitMb: 1024, CookieJar: "data/moli-cookies.txt",
 		},
 	}
 }
@@ -402,4 +407,23 @@ func (c *Config) MemoryDedup() int {
 func isLocal(u string) bool {
 	s := strings.ToLower(strings.TrimSpace(u))
 	return s == "" || strings.HasPrefix(s, "local:") || strings.HasPrefix(s, "本机")
+}
+
+var (
+	cfgMu    sync.Mutex
+	cfgCur   *Config
+)
+
+// Set 记录全局配置（main 在 Load 后调用），供 moli.Fetch 等读取当前 mode/URL。
+func Set(c *Config) {
+	cfgMu.Lock()
+	cfgCur = c
+	cfgMu.Unlock()
+}
+
+// Get 返回全局配置；未设置时返回 nil（调用方需判空）。
+func Get() *Config {
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
+	return cfgCur
 }

@@ -45,14 +45,20 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	rawURL := "https://www.baidu.com/s?" + params.Encode()
 	key := moli.HostOf(rawURL) + ":direct"
 
-	opts := moli.Opts{Wait: wait, Timeout: p.timeout}
-	html, challenge, err := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+	// 关键：百度 SERP 的结果块是 JS 动态插入的，默认 --wait domcontentloaded 返回太早（拿到验证码页/空页）。
+	// 用 --wait-selector 等结果块出现（.result.c-container），渲染完再取，否则 ParseBaidu 恒 0 条。
+	opts := moli.Opts{Wait: wait, Timeout: p.timeout, WaitSelector: ".result.c-container"}
+	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("baidu-moli: %w", err)
 	}
 
 	// 挑战页（Anubis metarefresh）：纯 HTTP 过挑战拿 cookie，写回池，再带 cookie 重取。
-	if challenge != nil && challenge.Kind == "metarefresh" {
+	// 注意：百度 SERP 自带 <meta http-equiv="refresh" content="0; url=/s?wd=...">（刷新同页搜索），
+	// DetectChallenge 的 MetaRefreshRe 会把它误判为 metarefresh。那不是挑战（Anubis 挑战的 refresh
+	// 指向 pass-challenge），若走挑战分支会清空 WaitSelector、退回 domcontentloaded 导致重取太早 → 恒 0 条。
+	// 故 baidu 的 refresh 指向 /s?（同页搜索刷新）时不走挑战分支，直接解析原 HTML。
+	if challenge != nil && challenge.Kind == "metarefresh" && !isBaiduSelfRefresh(challenge.Refresh) {
 		cookie, cerr := moli.SolveMetaRefresh(rawURL, challenge.Refresh, opts.Proxy, opts.CACert, search.DefaultUA, p.timeout)
 		if cerr != nil {
 			return search.Outcome{}, fmt.Errorf("baidu-moli challenge(%s): %w", rawURL, cerr)
@@ -61,7 +67,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 		opts.WaitScript = ""
 		opts.WaitSelector = ""
-		html2, _, err2 := moli.FetchWithCookie(bin, rawURL, opts, p.pool, key)
+		html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
 		if err2 == nil {
 			return ParseBaidu(html2, max), nil
 		}
@@ -107,9 +113,10 @@ func ParseBaidu(html string, max int) search.Outcome {
 				u = lm[1]
 			}
 		}
-		if u == "" || strings.HasPrefix(u, "#") || strings.Contains(u, "baidu.com") {
-			// 跳过跳转壳（baidu.com/link|baidu.php|ubs.baidu.com|recommend_list 等）、推广与内部链接：
-			// 真实结果的 mu 是资源站真实域名，广告/推荐才落到 baidu.com 域。
+		if u == "" || strings.HasPrefix(u, "#") || isBaiduShell(u) {
+			// 跳过跳转壳/推广/内部页（baidu.com/link|baidu.php|ubs.baidu.com|nourl.ubs|recommend_list|passport/wappass）。
+			// 注意：不能按 "baidu.com" 子串过滤——baike/zhidao/wenku.baidu.com 是真实内容页，
+			// 真实结果的 mu 是资源站真实域名（含百度百科等自家内容站），只有跳转壳/广告才命中 shell 特征。
 			continue
 		}
 		snippet := snippetAfter(block)
@@ -119,6 +126,29 @@ func ParseBaidu(html string, max int) search.Outcome {
 		}
 	}
 	return search.Outcome{Results: out, Provider: "baidu-moli"}
+}
+
+// isBaiduShell 判定 mu/href 是否为百度的跳转壳/推广/内部页（应跳过），而非真实内容页。
+// 精确匹配 shell 特征，避免按 "baidu.com" 子串误杀 baike/zhidao/wenku 等真实内容站。
+func isBaiduShell(u string) bool {
+	for _, s := range []string{
+		"baidu.com/link", "baidu.php", "ubs.baidu.com", "nourl.ubs",
+		"recommend_list", "passport.baidu.com", "wappass.baidu.com",
+		"seapi.baidu.com", "top.baidu.com",
+		// 广告/推广/商业域
+		"ads.baidu.com", "cpro.baidu.com", "pos.baidu.com", "e.baidu.com",
+	} {
+		if strings.Contains(u, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// isBaiduSelfRefresh 判定 refresh 目标是否为百度搜索页同页刷新（/s?wd=...），而非挑战跳转。
+// 百度 SERP 自带 <meta refresh url=/s?...>（刷新当前搜索），不是 Anubis 挑战（refresh 指向 pass-challenge）。
+func isBaiduSelfRefresh(refresh string) bool {
+	return strings.Contains(refresh, "/s?") || strings.Contains(refresh, "baidu.com/s?")
 }
 
 // snippetAfter 取第一个结果块 h3 之后的纯文本摘要（去 script/style，截断）。
