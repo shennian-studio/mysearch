@@ -86,7 +86,9 @@ make check       # fmt-check + vet + test
 | `POST /api/webfetch` | POST | `{url, wait_ms?}` → `{title, text, html_len, text_len}`（只抓不存） |
 | `GET /api/knowledge?q=...` | GET | 只查本地知识库（倒排检索） |
 | `GET /api/status` | GET | 网关健康/模板/实例数 |
+| `GET /healthz` | GET | 存活探针（ok/pid/version/uptime） |
 | `GET /api/config` | GET | 运行时配置快照 |
+| `GET /api/settings` | GET | 完整设置（模板/实例/代理池/Web 偏好） |
 | `GET /api/moli/status` | GET | moli 可执行检测 + 版本 + 运行中进程内存 |
 | `GET /api/searxng/instances` | GET | SearXNG 聚合实例表（含每站推荐访问方式标注） |
 | `POST /api/searxng/test` | POST | `{url, mode, query?}` → 单站连通性真探（mode: direct / mihomo / ech+moli） |
@@ -102,11 +104,19 @@ make check       # fmt-check + vet + test
 | `POST /api/lib/import-items` | POST | items 批量导入（KnowledgePage，统一 search_lib 命名） |
 | `POST /api/lib/dedup` | POST | 搜索库去重（按 content_hash） |
 | `GET /api/lib/index-stats` | GET | 倒排索引统计 |
+| `GET /api/lib/index-dict` | GET | 词典统计（分词/词频） |
+| `GET /api/lib/index-doc` | GET | 文档索引统计 |
+| `GET /api/lib/journal-mode` | GET | 搜索库 SQLite journal 模式 |
 | `GET /api/monitor/overview` | GET | 请求计数/成功率/状态块 |
 | `GET /api/monitor/providers` | GET | 供应商状态（冷却/健康） |
+| `GET /api/monitor/blocks` | GET | 熔断/封禁记录 |
+| `GET /api/monitor/lib` | GET | 搜索库监控（条目数/索引统计） |
 | `GET /api/monitor/memory` | GET | 记忆库监控 |
 | `GET /api/memory/processes` | GET | 系统进程（moli/echproxy 等内存） |
-| `GET /api/templates` / `GET /api/proxy/` | GET | 模板清单 / 代理池 |
+| `GET /api/templates` | GET | 模板清单 |
+| `POST /api/proxy/mihomo/preview` | POST | 预览 mihomo listeners（不写任何东西） |
+| `POST /api/proxy/mihomo/import` | POST | 把 mihomo listeners 创建成代理池 |
+| `POST /api/proxy/test` | POST | 走指定代理做连通性测试 |
 | `GET /api/webfetch` | GET | webfetch（按需抓正文，只返回不存储） |
 | `POST /mcp` | POST | MCP JSON-RPC（initialize / tools/list / tools/call） |
 
