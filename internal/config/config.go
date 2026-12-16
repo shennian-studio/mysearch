@@ -74,10 +74,8 @@ type Template struct {
 
 // MemoryConfig 记忆层配置
 type MemoryConfig struct {
-	DBPath         string `json:"dbPath"`
-	ConfidenceMin  int    `json:"confidenceMin"` // 高于此分直接返回缓存
-	MaxResults     int    `json:"maxResults"`
-	ScoreThreshold int    `json:"scoreThreshold"`
+	DBPath     string `json:"dbPath"`
+	MaxResults int    `json:"maxResults"`
 	// 自动备份：BackupIntervalSec 秒执行一次 VACUUM INTO 快照到 data/backups/，
 	// 0 表示不启用自动备份（仍可手动运行 mysearch-backup CLI）；BackupKeep 保留最近 N 份。
 	BackupIntervalSec int `json:"backupIntervalSec"`
@@ -244,8 +242,8 @@ func DefaultConfig() *Config {
 		Instances:  []*Instance{},
 		ProxyPools: map[string]*ProxyPool{},
 		Memory: MemoryConfig{
-			DBPath: "data/mysearch.db", ConfidenceMin: 80,
-			MaxResults: 10, ScoreThreshold: 60,
+			DBPath: "data/mysearch.db",
+			MaxResults: 10,
 			BackupIntervalSec: 0, BackupKeep: 5,
 		},
 		Search: SearchConfig{
@@ -348,9 +346,6 @@ func Load(path string) (*Config, error) {
 	if cfg.WebFetch.DefaultMode == "" {
 		cfg.WebFetch.DefaultMode = "direct"
 	}
-	if cfg.Memory.ConfidenceMin == 0 {
-		cfg.Memory.ConfidenceMin = 80
-	}
 	if cfg.Memory.BackupKeep == 0 {
 		cfg.Memory.BackupKeep = 5 // 默认保留最近 5 份自动备份
 	}
@@ -375,9 +370,6 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Memory.MaxResults == 0 {
 		cfg.Memory.MaxResults = 10
-	}
-	if cfg.Memory.ScoreThreshold == 0 {
-		cfg.Memory.ScoreThreshold = 60
 	}
 	if cfg.Search.Algorithm == "" {
 		cfg.Search.Algorithm = "default"

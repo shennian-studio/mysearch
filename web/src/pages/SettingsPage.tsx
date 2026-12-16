@@ -140,27 +140,11 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
               style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
-            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryConfidenceMin}</label>
-            <input
-              type="number"
-              value={s.memory.confidenceMin}
-              onChange={(e) => setS({ ...s, memory: { ...s.memory, confidenceMin: Number(e.target.value) || s.memory.confidenceMin } })}
-              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
-              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
-            />
             <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryMaxResults}</label>
             <input
               type="number"
               value={s.memory.maxResults}
               onChange={(e) => setS({ ...s, memory: { ...s.memory, maxResults: Number(e.target.value) || s.memory.maxResults } })}
-              className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
-              style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
-            />
-            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.memoryScoreThreshold}</label>
-            <input
-              type="number"
-              value={s.memory.scoreThreshold}
-              onChange={(e) => setS({ ...s, memory: { ...s.memory, scoreThreshold: Number(e.target.value) || s.memory.scoreThreshold } })}
               className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
               style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />

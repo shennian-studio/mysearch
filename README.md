@@ -63,7 +63,7 @@ make check       # fmt-check + vet + test
     { "id": "bing-1", "template": "bing", "name": "Bing", "enabled": true, "proxyPool": "" }
   ],
   "proxyPools": {},
-  "memory": { "dbPath": "data/mysearch.db", "confidenceMin": 80, "maxResults": 10, "scoreThreshold": 60 }
+  "memory": { "dbPath": "data/mysearch.db", "maxResults": 10 }
 }
 ```
 
@@ -74,7 +74,7 @@ make check       # fmt-check + vet + test
   - 注册表见 `internal/provider/registry.go`，API 型实现见 `internal/provider/api.go`
   - SearXNG 类源默认从 **searx.space 聚合表**拉实例，按每站标注自动选出口（`ech+moli` / `mihomo` / `direct`），见 `docs/searxng公共实例清单.md`
 - `instances[*].proxyPool`：引用 `proxyPools` 的 key；空 = 直连
-- `memory.confidenceMin` / `scoreThreshold`：精确命中/FTS 模糊命中的可信度阈值（0-100）
+- `memory.maxResults`：单次最大结果数（默认 10）；`dbPath` 记忆库路径；`backupIntervalSec`/`backupKeep`/`dedupIntervalSec` 见备份/去重说明
 - `moli`：`mode`（`cli` 一次性 / `cdp` serve 常驻）、`bin`（二进制路径）、`url`（serve 地址，如 `http://127.0.0.1:9222`）、`maxTab`（>8 关最旧）、`memoryLimitMb`（>1024 重启回收）、`cookieJar`（serve cookie 落盘）、`maxConcurrent`（cli 并发上限）
 - `webFetch`：`proxy`（出口代理，如 `mihomo-jp`）/ `proxyDomains`（域名级代理）/ `defaultMode`（`direct`/`proxy`）；webfetch 单发走 cli 抓取
 

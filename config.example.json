@@ -506,9 +506,7 @@
   "proxyPools": {},
   "memory": {
     "dbPath": "data/mysearch.db",
-    "confidenceMin": 80,
-    "maxResults": 10,
-    "scoreThreshold": 60
+    "maxResults": 10
   },
   "log": {
     "dir": "data/logs",
