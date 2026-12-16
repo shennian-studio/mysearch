@@ -305,6 +305,85 @@ func Load(path string) (*Config, error) {
 	if cfg.Memory.DedupIntervalSec == 0 {
 		cfg.Memory.DedupIntervalSec = 0 // 默认不启用自动去重，手动触发
 	}
+	// —— 顶层 / search 零值兜底（0=默认 的字段，json 缺失或被冲成 0 时恢复默认）——
+	// 注意：bool 字段（CacheFill / Search.EmptyResultIsFailure）不在此兜底——
+	// bool 无法区分"未设"与"故意 false"，json 缺失时 DefaultConfig 的初值已保留，
+	// 显式 false 必须尊重（否则用户关闭会被重启翻转）。
+	if cfg.Default == "" {
+		cfg.Default = "duckduckgo"
+	}
+	if cfg.Strategy == "" {
+		cfg.Strategy = "round-robin"
+	}
+	if cfg.AggregateTimeoutMs == 0 {
+		cfg.AggregateTimeoutMs = 8000
+	}
+	if cfg.CooldownMs == 0 {
+		cfg.CooldownMs = 30000
+	}
+	if cfg.Memory.MaxResults == 0 {
+		cfg.Memory.MaxResults = 10
+	}
+	if cfg.Memory.ScoreThreshold == 0 {
+		cfg.Memory.ScoreThreshold = 60
+	}
+	if cfg.Search.Algorithm == "" {
+		cfg.Search.Algorithm = "default"
+	}
+	if cfg.Search.DecayTauDays == 0 {
+		cfg.Search.DecayTauDays = 30
+	}
+	if cfg.Search.DecayWeight == 0 {
+		cfg.Search.DecayWeight = 0.1
+	}
+	if cfg.Search.ProviderTimeoutMs == 0 {
+		cfg.Search.ProviderTimeoutMs = 20000
+	}
+	if cfg.Search.MaxResults == 0 {
+		cfg.Search.MaxResults = 5
+	}
+	if cfg.Search.MaxResultsCap == 0 {
+		cfg.Search.MaxResultsCap = 50
+	}
+	if cfg.Search.RetryCount == 0 {
+		cfg.Search.RetryCount = 1
+	}
+	if cfg.Search.RetrySleepMs == 0 {
+		cfg.Search.RetrySleepMs = 500
+	}
+	scf := &cfg.Search.Confidence
+	if scf.Base == 0 {
+		scf.Base = 40
+	}
+	if scf.Step8 == 0 {
+		scf.Step8 = 30
+	}
+	if scf.Step4 == 0 {
+		scf.Step4 = 20
+	}
+	if scf.Step2 == 0 {
+		scf.Step2 = 10
+	}
+	if scf.Step1 == 0 {
+		scf.Step1 = 5
+	}
+	if scf.Engine3 == 0 {
+		scf.Engine3 = 15
+	}
+	if scf.Engine2 == 0 {
+		scf.Engine2 = 8
+	}
+	if scf.Answer == 0 {
+		scf.Answer = 10
+	}
+	if scf.Max == 0 {
+		scf.Max = 100
+	}
+	// 坏配置拒绝启动：校验不通过说明 config.json 被手改坏或含非法值，
+	// 带病运行会悄悄丢功能，宁可启动时报错让人知道。
+	if err := cfg.ValidateOrError(); err != nil {
+		return nil, err
+	}
 	return cfg, nil
 }
 
@@ -318,7 +397,34 @@ func (c *Config) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(b, '\n'), 0o600)
+	// 原子写：先写临时文件再 rename，避免写一半崩溃留下损坏的配置。
+	// 损坏的配置会让下次启动 Load 失败，服务起不来。
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Snapshot 返回当前配置的独立深拷贝（读锁内 json 往返）。
+// 供"局部改、优先保留原值"的配置合并使用：
+// GET 返回完整快照（不再手写白名单，避免漏字段）；
+// POST 以快照为基底做 json.Unmarshal，只覆盖请求体里出现的字段，
+// 缺失字段原样保留——从根上避免"部分字段回传被 Apply 冲成零值"。
+func (c *Config) Snapshot() *Config {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	b, err := json.Marshal(c)
+	if err != nil {
+		// 纯数据 struct 不应序列化失败；兜底默认配置，绝不返回 nil
+		return DefaultConfig()
+	}
+	var cp Config
+	if err := json.Unmarshal(b, &cp); err != nil {
+		return DefaultConfig()
+	}
+	cp.mu = sync.RWMutex{} // 独立实例，新锁（避免复制已锁状态）
+	return &cp
 }
 
 // Apply 就地把一份新配置的运行时字段合并进当前配置。

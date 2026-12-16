@@ -132,38 +132,26 @@ func jsonResp(w http.ResponseWriter, status int, v any) {
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		jsonResp(w, 200, map[string]any{
-			"bind": s.cfg.Bind, "port": s.cfg.Port, "token": s.cfg.Token,
-			"default": s.cfg.Default, "strategy": s.cfg.Strategy,
-			// 必须返回 Apply 覆盖的全部字段：ConfigPage 保存时会把这整个对象回传
-			// （...cfg + 变更字段），漏掉哪个，保存就会把哪个冲成零值。
-			// 此前漏了 aggregateTimeoutMs/cacheFill/search/moli，导致在供应商页
-			// 保存一次就清空整个 SearchConfig（算法/置信度/冷却新字段）与 moli 配置。
-			"aggregateTimeoutMs": s.cfg.AggregateTimeoutMs,
-			"cooldownMs":         s.cfg.CooldownMs,
-			"cacheFill":          s.cfg.CacheFill,
-			"templates":          s.cfg.Templates,
-			"instances":          s.cfg.Instances,
-			"proxyPools":         s.cfg.ProxyPools,
-			"memory":             s.cfg.Memory,
-			"search":             s.cfg.Search,
-			"log":                s.cfg.Log,
-			"mihomoSync":         s.cfg.MihomoSync,
-			"moli":               s.cfg.Moli,
-		})
+		// 返回完整快照，不再手写白名单：未来加字段不会漏，
+		// 前端回传时也不会因缺字段被冲成零值。
+		jsonResp(w, 200, s.cfg.Snapshot())
 	case http.MethodPost:
-		var next config.Config
-		if json.NewDecoder(r.Body).Decode(&next) != nil {
+		// 优先保留原值、局部改：以当前配置快照为基底做 json.Unmarshal，
+		// 请求体里出现的字段才覆盖，缺失字段原样保留（Go 的 Unmarshal
+		// 对已填充 struct 只写出现过的 key）。从根上避免"供应商页保存
+		// 一次就清空 SearchConfig/moli/cacheFill"这类部分回传丢字段。
+		merged := s.cfg.Snapshot()
+		if json.NewDecoder(r.Body).Decode(merged) != nil {
 			jsonResp(w, 400, map[string]any{"error": "invalid json"})
 			return
 		}
-		// 校验新配置：有错误则拒绝保存并返回明细（不静默接受坏配置）
-		if v := next.Validate(); !v.OK() {
+		// 校验合并后的新配置：有错误则拒绝保存并返回明细（不静默接受坏配置）
+		if v := merged.Validate(); !v.OK() {
 			jsonResp(w, 400, map[string]any{"error": "配置校验失败", "errors": v.Errors, "warns": v.Warns})
 			return
 		}
 		// 就地合并，保留同一指针，Gateway 才能立刻读到新配置
-		s.cfg.Apply(&next)
+		s.cfg.Apply(merged)
 		if err := s.cfg.Save(s.cfgPath); err != nil {
 			jsonResp(w, 500, map[string]any{"error": err.Error()})
 			return
@@ -508,100 +496,36 @@ func (s *Server) handleMemoryImport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
-	c := s.cfg
 	switch r.Method {
 	case http.MethodGet:
-		jsonResp(w, 200, map[string]any{
-			"bind":               c.Bind,
-			"port":               c.Port,
-			"token":              c.Token,
-			"default":            c.Default,
-			"strategy":           c.Strategy,
-			"aggregateTimeoutMs": c.AggregateTimeoutMs,
-			"cooldownMs":         c.CooldownMs,
-			"cacheFill":          c.CacheFill,
-			"moli": map[string]any{
-				"mode":          c.Moli.Mode,
-				"bin":           c.Moli.Bin,
-				"waitMs":        c.Moli.WaitMs,
-				"maxConcurrent": c.Moli.MaxConcurrent,
-			},
-			"memory": map[string]any{
-				"dbPath":            c.Memory.DBPath,
-				"confidenceMin":     c.Memory.ConfidenceMin,
-				"maxResults":        c.Memory.MaxResults,
-				"scoreThreshold":    c.Memory.ScoreThreshold,
-				"backupIntervalSec": c.Memory.BackupIntervalSec,
-				"backupKeep":        c.Memory.BackupKeep,
-				"dedupIntervalSec":  c.Memory.DedupIntervalSec,
-			},
-			"search": c.Search,
-		})
+		// 完整快照：前端 SettingsPage 只取所需子集，但保存回传时字段完整，
+		// 配合下方快照合并，不会因缺字段丢配置。
+		jsonResp(w, 200, s.cfg.Snapshot())
 	case http.MethodPost:
-		var req struct {
-			Bind               string `json:"bind"`
-			Port               int    `json:"port"`
-			Token              string `json:"token"`
-			Default            string `json:"default"`
-			Strategy           string `json:"strategy"`
-			AggregateTimeoutMs int    `json:"aggregateTimeoutMs"`
-			CooldownMs         int    `json:"cooldownMs"`
-			CacheFill          bool   `json:"cacheFill"`
-			Moli               struct {
-				MaxConcurrent int `json:"maxConcurrent"`
-			} `json:"moli"`
-			Memory struct {
-				DBPath            string `json:"dbPath"`
-				ConfidenceMin     int    `json:"confidenceMin"`
-				MaxResults        int    `json:"maxResults"`
-				ScoreThreshold    int    `json:"scoreThreshold"`
-				BackupIntervalSec int    `json:"backupIntervalSec"`
-				BackupKeep        int    `json:"backupKeep"`
-				DedupIntervalSec  int    `json:"dedupIntervalSec"`
-			} `json:"memory"`
-			Search *config.SearchConfig `json:"search"`
-		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil {
+		// 优先保留原值、局部改：以当前快照为基底合并，缺失字段原样保留。
+		merged := s.cfg.Snapshot()
+		if json.NewDecoder(r.Body).Decode(merged) != nil {
 			jsonResp(w, 400, map[string]any{"error": "invalid json"})
 			return
 		}
-		c.Bind = req.Bind
-		c.Port = req.Port
-		c.Token = req.Token
-		c.Default = req.Default
-		c.Strategy = req.Strategy
-		c.AggregateTimeoutMs = req.AggregateTimeoutMs
-		c.CooldownMs = req.CooldownMs
-		c.CacheFill = req.CacheFill
-		c.Moli.MaxConcurrent = req.Moli.MaxConcurrent
-		// 运行时立即生效
-		moli.SetMaxConcurrent(c.Moli.MaxConcurrent)
-		c.Memory.DBPath = req.Memory.DBPath
-		c.Memory.ConfidenceMin = req.Memory.ConfidenceMin
-		c.Memory.MaxResults = req.Memory.MaxResults
-		c.Memory.ScoreThreshold = req.Memory.ScoreThreshold
-		c.Memory.BackupIntervalSec = req.Memory.BackupIntervalSec
-		c.Memory.BackupKeep = req.Memory.BackupKeep
-		c.Memory.DedupIntervalSec = req.Memory.DedupIntervalSec
-		if req.Search != nil {
-			if err := req.Search.Validate(); err != nil {
-				jsonResp(w, 400, map[string]any{"error": err.Error()})
-				return
-			}
-			// blockedDomains 是列表：未带=保留现值，[]=显式清空（防止设置保存误清块名单）
-			keepBlocked := c.Search.BlockedDomains
-			c.Search = *req.Search
-			if req.Search.BlockedDomains == nil {
-				c.Search.BlockedDomains = keepBlocked
-			}
-			// 算法即时生效：重建 store ranker（default/lua），无需重启
-			s.gw.lib.Store().SetRanker(BuildRanker(*req.Search))
-		}
-		if req.AggregateTimeoutMs < 0 {
+		if merged.AggregateTimeoutMs < 0 {
 			jsonResp(w, 400, map[string]any{"error": "aggregateTimeoutMs 非法: 应为 >=0（0=默认 8000）"})
 			return
 		}
-		if err := c.Save(s.cfgPath); err != nil {
+		if err := merged.Search.Validate(); err != nil {
+			jsonResp(w, 400, map[string]any{"error": err.Error()})
+			return
+		}
+		// 运行时立即生效（合并后）
+		moli.SetMaxConcurrent(merged.Moli.MaxConcurrent)
+		// 算法即时生效：重建 store ranker（default/lua），无需重启。
+		// lib 可能为 nil（测试/无库场景），需保护。
+		if s.gw.lib != nil {
+			s.gw.lib.Store().SetRanker(BuildRanker(merged.Search))
+		}
+		// 就地合并，保留同一指针，Gateway 才能立刻读到新配置
+		s.cfg.Apply(merged)
+		if err := s.cfg.Save(s.cfgPath); err != nil {
 			jsonResp(w, 500, map[string]any{"error": err.Error()})
 			return
 		}

@@ -4,6 +4,7 @@ package server
 // 覆盖不依赖外网的路径：健康检查、配置读写校验、模板列表、搜索参数校验、管理端点。
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -302,5 +303,99 @@ func TestMain(m *testing.M) {
 	case <-time.After(20 * time.Second):
 		fmt.Fprintln(os.Stderr, "server package tests timed out (20s)")
 		os.Exit(1)
+	}
+}
+
+// 部分字段回传：优先保留原值。POST 只带 cooldownMs，其余字段必须原样保留。
+func TestConfigPostPreservesMissingFields(t *testing.T) {
+	s, ts := newTestServer(t)
+	_, before := getJSON(t, ts, "/api/config")
+
+	// 只改 cooldownMs，不带 search/cacheFill/moli/aggregateTimeoutMs
+	payload := map[string]any{"cooldownMs": 50000}
+	b, _ := json.Marshal(payload)
+	resp, err := http.Post(ts.URL+"/api/config", "application/json", bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("post: %v", err)
+	}
+	resp.Body.Close()
+
+	_, after := getJSON(t, ts, "/api/config")
+	if after["cooldownMs"] != float64(50000) {
+		t.Errorf("cooldownMs 未生效: %v", after["cooldownMs"])
+	}
+	for _, k := range []string{"search", "cacheFill", "moli", "aggregateTimeoutMs"} {
+		if before[k] == nil {
+			continue
+		}
+		bs, _ := json.Marshal(before[k])
+		as, _ := json.Marshal(after[k])
+		if string(bs) != string(as) {
+			t.Errorf("%s 被清空/改变:\n before=%s\n after =%s", k, bs, as)
+		}
+	}
+	// 运行内存也同步（Apply 已生效）
+	if s.cfg.CooldownMs != 50000 {
+		t.Errorf("内存 cooldownMs=%d", s.cfg.CooldownMs)
+	}
+}
+
+// search 内部部分回传：只改 retryCount，其余 search 子字段保留。
+func TestConfigPostPartialSearchMerge(t *testing.T) {
+	s, ts := newTestServer(t)
+	_, before := getJSON(t, ts, "/api/config")
+	bs, _ := json.Marshal(before["search"])
+
+	payload := map[string]any{"search": map[string]any{"retryCount": 3}}
+	b, _ := json.Marshal(payload)
+	resp, err := http.Post(ts.URL+"/api/config", "application/json", bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("post: %v", err)
+	}
+	resp.Body.Close()
+
+	_, after := getJSON(t, ts, "/api/config")
+	as, _ := json.Marshal(after["search"])
+	if !bytes.Contains(as, []byte(`"retryCount":3`)) {
+		t.Errorf("retryCount 未生效: %s", as)
+	}
+	// decayTauDays 等其余 search 字段应保留（原值非 0，未被冲成 0）
+	var searchAfter map[string]any
+	_ = json.Unmarshal(as, &searchAfter)
+	if searchAfter["decayTauDays"] == nil || searchAfter["decayTauDays"] == float64(0) {
+		t.Errorf("search.decayTauDays 被清空: %v", searchAfter["decayTauDays"])
+	}
+	if string(bs) == string(as) {
+		t.Errorf("search 完全未变，说明合并未生效")
+	}
+	if s.cfg.Search.RetryCount != 3 {
+		t.Errorf("内存 retryCount=%d", s.cfg.Search.RetryCount)
+	}
+}
+
+// settings 部分回传同样保留原值。
+func TestSettingsPostPreservesMissing(t *testing.T) {
+	s, ts := newTestServer(t)
+	_, before := getJSON(t, ts, "/api/settings")
+
+	payload := map[string]any{"cooldownMs": 77777}
+	b, _ := json.Marshal(payload)
+	resp, err := http.Post(ts.URL+"/api/settings", "application/json", bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("post: %v", err)
+	}
+	resp.Body.Close()
+
+	_, after := getJSON(t, ts, "/api/settings")
+	if after["cooldownMs"] != float64(77777) {
+		t.Errorf("cooldownMs 未生效: %v", after["cooldownMs"])
+	}
+	bs, _ := json.Marshal(before["search"])
+	as, _ := json.Marshal(after["search"])
+	if string(bs) != string(as) {
+		t.Errorf("settings 保存后 search 被改变:\n before=%s\n after =%s", bs, as)
+	}
+	if s.cfg.CooldownMs != 77777 {
+		t.Errorf("内存 cooldownMs=%d", s.cfg.CooldownMs)
 	}
 }
