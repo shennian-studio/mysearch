@@ -6,6 +6,7 @@ go 1.26.0
 toolchain go1.26.12
 
 require (
+	codeberg.org/readeck/go-readability/v2 v2.1.3
 	github.com/North-web-dev/impersonate-http v0.6.0
 	github.com/blevesearch/bleve/v2 v2.3.3
 	github.com/gorilla/websocket v1.5.3
@@ -15,7 +16,6 @@ require (
 )
 
 require (
-	codeberg.org/readeck/go-readability/v2 v2.1.3 // indirect
 	github.com/RoaringBitmap/roaring v0.9.4 // indirect
 	github.com/andybalholm/brotli v1.3.0 // indirect
 	github.com/andybalholm/cascadia v1.3.3 // indirect
