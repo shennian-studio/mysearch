@@ -22,6 +22,9 @@ mysearch-run.log
 # 注意：只忽略根 dist/；web/dist 是前端构建产物，需入库（CI 校验"改源码忘提交 dist"）
 /dist/
 
+# embed 复制产物（make build 时从 web/dist 复制到 embed 目标，不入库）
+/cmd/mysearch/web/dist/
+
 # 交叉编译产物（CI/本地模拟产生）
 mysearch-linux-*
 echproxy-linux-*
