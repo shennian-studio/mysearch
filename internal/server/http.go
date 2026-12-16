@@ -62,7 +62,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/search", s.handleSearch)
 	mux.HandleFunc("/api/webfetch", s.handleWebFetch)
 	mux.HandleFunc("/api/knowledge", s.handleKnowledge)
-	mux.HandleFunc("/api/memory/recent", s.handleRecent)
 	mux.HandleFunc("/api/memory/import", s.handleMemoryImport)
 	mux.HandleFunc("/api/lib", s.handleLibSearch)
 	mux.HandleFunc("/api/lib/import", s.handleLibImport)
@@ -467,12 +466,6 @@ func (s *Server) handleKnowledge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResp(w, 200, out)
-}
-
-func (s *Server) handleRecent(w http.ResponseWriter, r *http.Request) {
-	// 直接访问 store 的 Recent 需要 Gateway 暴露；这里通过 KnowledgeSearch("") 拿概览不行，
-	// 简化：用 knowledge 空查询返回最近。后续可专门暴露。
-	jsonResp(w, 200, map[string]any{"note": "use /api/knowledge?q= for memory browse"})
 }
 
 func (s *Server) handleMemoryImport(w http.ResponseWriter, r *http.Request) {

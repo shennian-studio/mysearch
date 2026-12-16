@@ -103,7 +103,6 @@ make check       # fmt-check + vet + test
 | `GET /api/monitor/overview` | GET | 请求计数/成功率/状态块 |
 | `GET /api/monitor/providers` | GET | 供应商状态（冷却/健康） |
 | `GET /api/monitor/memory` | GET | 记忆库监控 |
-| `GET /api/memory/recent` / `GET /api/memory/import` | GET | 最近记忆 / 导入 |
 | `GET /api/memory/processes` | GET | 系统进程（moli/echproxy 等内存） |
 | `GET /api/templates` / `GET /api/proxy/` | GET | 模板清单 / 代理池 |
 | `GET /api/webfetch` | GET | webfetch（按需抓正文，只返回不存储） |
