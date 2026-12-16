@@ -111,6 +111,10 @@ func parseQuark(html string, max int) search.Outcome {
 		if t == "" || u == "" || seen[u] {
 			continue
 		}
+		// 跳过字典/翻译类垃圾页
+		if search.IsDictionaryPage(t, u) {
+			continue
+		}
 		// 过滤站内导航链接
 		if strings.Contains(u, "quark.cn") && !strings.Contains(u, "so.quark.cn") {
 			continue

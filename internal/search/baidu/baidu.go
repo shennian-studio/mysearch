@@ -125,6 +125,10 @@ func ParseBaidu(html string, max int) search.Outcome {
 			// 真实结果的 mu 是资源站真实域名（含百度百科等自家内容站），只有跳转壳/广告才命中 shell 特征。
 			continue
 		}
+		// 跳过字典/翻译类垃圾页
+		if search.IsDictionaryPage(title, u) {
+			continue
+		}
 		snippet := snippetAfter(block)
 		out = append(out, search.MakeResult(title, u, snippet, "baidu-moli", len(out)))
 		if len(out) >= max {

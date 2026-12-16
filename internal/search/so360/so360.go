@@ -106,6 +106,10 @@ func parse360(html string, max int) search.Outcome {
 		if u == "" || t == "" || strings.HasPrefix(u, "#") {
 			continue
 		}
+		// 跳过字典/翻译类垃圾页
+		if search.IsDictionaryPage(t, u) {
+			continue
+		}
 		snippet := ""
 		if idx := strings.Index(block, "</h3>"); idx >= 0 {
 			snippet = strings.TrimSpace(search.StripTags(block[idx+5:]))

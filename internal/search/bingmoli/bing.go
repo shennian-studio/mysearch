@@ -112,6 +112,10 @@ func parseBing(html string, max int) search.Outcome {
 		if u == "" || t == "" || strings.HasPrefix(u, "#") {
 			continue
 		}
+		// 跳过字典/翻译类垃圾页
+		if search.IsDictionaryPage(t, u) {
+			continue
+		}
 		var s string
 		if sm := snipRe.FindStringSubmatch(li); len(sm) >= 2 {
 			s = search.StripTags(sm[1])

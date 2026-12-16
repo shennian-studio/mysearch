@@ -11,10 +11,28 @@ import (
 // 各引擎 SERP 的推广/广告结果块通常带这些标记，可用于解析层过滤。
 var adRe = regexp.MustCompile(`(?i)\bad\b|ec_ad|ad_wrapper|data-isad|data-ad|sponsor|推广|广告|赞助`)
 
+// dictRe 通用字典/翻译网页标题特征：含“什么意思”、“翻译”、“音标”、“读音”、“用法”、“例句”、“在线翻译”等。
+var dictRe = regexp.MustCompile(`(?i)什么意思|在线翻译|音标|读音|用法|例句|在线.*翻译|翻译.*在线`)
+
+// dictDomainRe 常见字典/翻译域名。
+var dictDomainRe = regexp.MustCompile(`(?i)dict\.(youdao|cn|com)|海词|有道词典`)
+
 // IsAdBlock 判断一个结果块 HTML 片段是否为推广/广告。
 // 各供应商在 Parse 时按需调用，跳过命中的广告块。
 func IsAdBlock(block string) bool {
 	return adRe.MatchString(block)
+}
+
+// IsDictionaryPage 判断一个搜索结果是否为字典/翻译类垃圾页。
+// 依据：标题含字典/翻译关键词，或 URL 命中字典域名。
+func IsDictionaryPage(title, rawURL string) bool {
+	if dictRe.MatchString(title) {
+		return true
+	}
+	if dictDomainRe.MatchString(rawURL) {
+		return true
+	}
+	return false
 }
 
 // IsBlockedDomain 判断 rawURL 是否命中块名单：host 精确等于 b 或以其 ".b" 结尾（子域也拦）。
