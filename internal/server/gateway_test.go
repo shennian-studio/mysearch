@@ -4,6 +4,7 @@ package server
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -289,5 +290,71 @@ func TestPickHealthyHardCooldownNotResurrected(t *testing.T) {
 	g.markOk("bing-2")
 	if got := g.pickHealthy(insts); got == nil || got.ID != "bing-2" {
 		t.Errorf("应选健康实例 bing-2, got %v", got)
+	}
+}
+
+// TestHealthPersistence 冷却落盘并可恢复（模拟重启）。
+func TestHealthPersistence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "health.json")
+	g, _ := newGateway(t)
+	g.SetHealthPath(path)
+	g.markFail("x-1", "x", "captcha") // 验证码 → 硬冷却
+	g.flushHealth()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("健康文件未写: %v", err)
+	}
+
+	// 模拟重启：新 Gateway 从同一文件恢复
+	g2, _ := newGateway(t)
+	g2.SetHealthPath(path)
+	g2.LoadHealth()
+	g2.mu.Lock()
+	h := g2.health["x-1"]
+	g2.mu.Unlock()
+	if h == nil {
+		t.Fatal("冷却未恢复")
+	}
+	if !h.HardCooldown {
+		t.Errorf("硬冷却未恢复")
+	}
+	if !h.CooldownUntil.After(time.Now()) {
+		t.Errorf("冷却时间未恢复: %v", h.CooldownUntil)
+	}
+	if h.Fails != 1 || h.Failure != 1 {
+		t.Errorf("失败计数未恢复: fails=%d failure=%d", h.Fails, h.Failure)
+	}
+}
+
+// TestLoadHealthClearsExpiredCooldown 已过期的冷却清除，计数保留。
+func TestLoadHealthClearsExpiredCooldown(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "health.json")
+	os.WriteFile(path, []byte(`{"x-1":{"cooldown_until":"2000-01-01T00:00:00Z","fails":3,"success":5,"failure":2,"hard_cooldown":true}}`), 0o600)
+	g, _ := newGateway(t)
+	g.SetHealthPath(path)
+	g.LoadHealth()
+	g.mu.Lock()
+	h := g.health["x-1"]
+	g.mu.Unlock()
+	if h == nil {
+		t.Fatal("x-1 未加载")
+	}
+	if !h.CooldownUntil.IsZero() {
+		t.Errorf("过期冷却未清除: %v", h.CooldownUntil)
+	}
+	if h.HardCooldown {
+		t.Errorf("过期硬冷却未清除")
+	}
+	if h.Fails != 3 || h.Success != 5 || h.Failure != 2 {
+		t.Errorf("计数应保留: %+v", h)
+	}
+}
+
+// TestHealthNoPathNoPersist 未设路径时 markFail 不写文件。
+func TestHealthNoPathNoPersist(t *testing.T) {
+	g, _ := newGateway(t) // healthPath 默认 ""
+	g.markFail("x-1", "x", "error")
+	g.flushHealth()
+	if g.healthPath != "" {
+		t.Errorf("默认不应有持久化路径")
 	}
 }

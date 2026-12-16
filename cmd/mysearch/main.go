@@ -86,6 +86,10 @@ func main() {
 	countersPath := filepath.Join(filepath.Dir(libDbPath), "counters.json")
 	mon := monitor.New(countersPath, 10, 20) // 20 格 × 10 分钟，照搬 myrelay
 	gw := server.NewGateway(cfg, mon, libSvc)
+	// 健康/冷却持久化：重启后保留冷却与失败计数（被封引擎不因重启复活）
+	healthPath := filepath.Join(filepath.Dir(libDbPath), "health.json")
+	gw.SetHealthPath(healthPath)
+	gw.LoadHealth()
 
 	// 内嵌前端：webFS 根是 web/，取 web/dist 子目录
 	var web fs.FS

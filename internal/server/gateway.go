@@ -3,9 +3,11 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,17 +37,21 @@ type Gateway struct {
 	lastGood    string       // sticky 策略：记住上次成功的源，优先从该源开始
 	libHits     atomic.Int64 // searchlib 首层缓存命中数
 	libMisses   atomic.Int64 // searchlib 首层缓存未命中数（落外网）
+	// 健康/冷却持久化：重启后保留冷却与失败计数，被封引擎不因重启复活。
+	healthPath    string      // 持久化文件；空=不持久化（测试）
+	healthDirty   atomic.Bool // 有待写标记（防抖合并高频写）
+	healthFlushMu sync.Mutex  // 防并发 flush
 }
 
 type healthEntry struct {
-	CooldownUntil time.Time
-	Fails         int   // 连续失败次数（决定冷却放大）
-	Success       int64 // 累计成功
-	Failure       int64 // 累计失败
+	CooldownUntil time.Time `json:"cooldown_until"`
+	Fails         int       `json:"fails"`   // 连续失败次数（决定冷却放大）
+	Success       int64     `json:"success"` // 累计成功
+	Failure       int64     `json:"failure"` // 累计失败
 	// HardCooldown 硬冷却（验证码/访问限制）：冷却期内不被兜底复活。
 	// 参考 searxng 挂起语义——被验证码拦截的引擎在 suspend_time 内完全跳过，
 	// 即使其他引擎都在冷却也不该提前敲它（否则每次敲都重置冷却，永不复原）。
-	HardCooldown bool
+	HardCooldown bool `json:"hard_cooldown"`
 }
 
 // Rate 健康值 0-100：按成功/失败平均算，无记录默认 100（新实例不歧视）
@@ -566,6 +572,7 @@ func (g *Gateway) markFail(id, template, reason string) {
 	base, strategy, maxMs := g.cooldownParams(template, isCaptcha)
 	dur := computeCooldown(base, strategy, maxMs, h.Fails)
 	h.CooldownUntil = time.Now().Add(dur)
+	g.markDirty()
 }
 
 // cooldownParams 解析该失败应使用的（基础时长, 策略, 上限）。
@@ -619,6 +626,7 @@ const (
 //   - fixed       = base
 //   - linear      = base*(1+N)（N=连续失败次数）
 //   - exponential = base*2^N
+//
 // maxMs>0 时封顶（防无限增长，对应 myrelay cooldownMaxMs / searxng max_ban_time_on_fail）。
 func computeCooldown(base time.Duration, strategy string, maxMs, fails int) time.Duration {
 	ms := float64(base.Milliseconds())
@@ -675,6 +683,84 @@ func (g *Gateway) markOk(id string) {
 	h.Fails = 0
 	h.CooldownUntil = time.Time{}
 	h.HardCooldown = false
+	g.markDirty()
+}
+
+// SetHealthPath 设置健康/冷却持久化文件路径（空=不持久化，测试环境）。
+func (g *Gateway) SetHealthPath(path string) {
+	g.healthPath = path
+}
+
+// LoadHealth 启动时恢复健康/冷却：重启后保留冷却与失败计数，
+// 被封引擎不因重启复活（冷却未到期则继续挂起）。已过期的冷却清除，
+// 累计成功/失败计数保留。
+func (g *Gateway) LoadHealth() {
+	if g.healthPath == "" {
+		return
+	}
+	b, err := os.ReadFile(g.healthPath)
+	if err != nil {
+		return // 无文件或读失败：正常启动，空健康
+	}
+	var m map[string]*healthEntry
+	if err := json.Unmarshal(b, &m); err != nil {
+		return // 损坏文件：忽略，不阻塞启动
+	}
+	now := time.Now()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for id, h := range m {
+		if h == nil {
+			continue
+		}
+		if h.CooldownUntil.Before(now) {
+			// 冷却已过：清除挂起，保留计数（下次失败从累计继续放大）
+			h.CooldownUntil = time.Time{}
+			h.HardCooldown = false
+		}
+		g.health[id] = h
+	}
+}
+
+// markDirty 标记健康有变化并防抖落盘（2s 合并高频写）。
+func (g *Gateway) markDirty() {
+	if g.healthPath == "" {
+		return
+	}
+	if g.healthDirty.CompareAndSwap(false, true) {
+		go func() {
+			time.Sleep(2 * time.Second)
+			g.flushHealth()
+		}()
+	}
+}
+
+// flushHealth 原子写健康快照到磁盘。
+func (g *Gateway) flushHealth() {
+	g.healthFlushMu.Lock()
+	defer g.healthFlushMu.Unlock()
+	path := g.healthPath
+	if path == "" {
+		g.healthDirty.Store(false)
+		return
+	}
+	g.mu.Lock()
+	b, err := json.Marshal(g.health)
+	g.mu.Unlock()
+	if err != nil {
+		g.healthDirty.Store(false)
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		g.healthDirty.Store(false)
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		g.healthDirty.Store(false)
+		return
+	}
+	g.healthDirty.Store(false)
 }
 
 // MonitorOverview / StatusBlocks / ProviderStats / Memory —— 面板监控数据
