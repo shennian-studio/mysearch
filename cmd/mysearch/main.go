@@ -52,7 +52,15 @@ func main() {
 	}
 
 	// 搜索库（自建搜索库，轻量摘要，不存全文；9router 命名风格）
-	libDbPath := filepath.Join(filepath.Dir(*cfgPath), "search_lib.db")
+	// 路径取 memory.dbPath（相对路径按配置文件所在目录解析），回写绝对路径供 /api/status 展示
+	libDbPath := cfg.Memory.DBPath
+	if !filepath.IsAbs(libDbPath) {
+		libDbPath = filepath.Join(filepath.Dir(*cfgPath), libDbPath)
+	}
+	if abs, err := filepath.Abs(libDbPath); err == nil {
+		libDbPath = abs
+	}
+	cfg.Memory.DBPath = libDbPath
 	if err := os.MkdirAll(filepath.Dir(libDbPath), 0o755); err != nil {
 		log.Fatalf("mkdir data: %v", err)
 	}

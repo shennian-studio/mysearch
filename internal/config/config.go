@@ -242,7 +242,7 @@ func DefaultConfig() *Config {
 		Instances:  []*Instance{},
 		ProxyPools: map[string]*ProxyPool{},
 		Memory: MemoryConfig{
-			DBPath:            "data/mysearch.db",
+			DBPath:            "search_lib.db",
 			MaxResults:        10,
 			BackupIntervalSec: 0, BackupKeep: 5,
 		},
@@ -310,7 +310,7 @@ func Load(path string) (*Config, error) {
 		cfg.Bind = "0.0.0.0"
 	}
 	if cfg.Memory.DBPath == "" {
-		cfg.Memory.DBPath = "data/mysearch.db"
+		cfg.Memory.DBPath = "search_lib.db"
 	}
 	if cfg.Log.Dir == "" {
 		cfg.Log.Dir = "data/logs"

@@ -505,7 +505,7 @@
   ],
   "proxyPools": {},
   "memory": {
-    "dbPath": "data/mysearch.db",
+    "dbPath": "search_lib.db",
     "maxResults": 10
   },
   "log": {
