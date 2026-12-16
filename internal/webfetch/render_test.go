@@ -111,3 +111,36 @@ func TestRenderCapsLongBody(t *testing.T) {
 		t.Errorf("输出超上限: %d", len(out))
 	}
 }
+
+// 主内容提取接入：文章页应去导航/广告；纯导航页应回退全文（不退化）。
+func TestFromMetaMainContentExtract(t *testing.T) {
+	article := `<html><head><title>文章标题</title></head><body>
+<nav><a href="/a">频道A</a><a href="/b">频道B</a><a href="/c">频道C</a></nav>
+<main><article><h1>正文大标题</h1><p>这是正文第一段。</p><p>这是正文第二段。</p></article></main>
+</body></html>`
+	meta := moli.FetchMeta{FinalURL: "https://e.com/p", Status: 200, Title: "文章标题", HTML: article}
+	r := FromMeta("https://e.com/req", meta)
+	if !strings.Contains(r.Text, "正文大标题") {
+		t.Errorf("正文未保留: %q", r.Text)
+	}
+	// 主内容提取应去掉导航链接（回退全文才可能保留）
+	if strings.Contains(r.Text, "频道A") {
+		t.Errorf("导航未去除（主内容提取失败?）: %q", r.Text)
+	}
+}
+
+func TestFromMetaNavOnlyFallsBack(t *testing.T) {
+	nav := `<html><head><title>导航站</title></head><body>
+<nav><a href="/a">频道A</a><a href="/b">频道B</a><a href="/c">频道C</a><a href="/d">频道D</a></nav>
+</body></html>`
+	meta := moli.FetchMeta{FinalURL: "https://e.com/", Status: 200, Title: "导航站", HTML: nav}
+	r := FromMeta("https://e.com/req", meta)
+	// 纯导航页：主内容提取判不可读 → 回退全文；全文提取也会跳过 nav →
+	// 正文为空是合理的（本就无正文）。只验证不 panic + 元数据保留。
+	if r.Title != "导航站" {
+		t.Errorf("标题应保留: %q", r.Title)
+	}
+	if r.URL != "https://e.com/req" || r.StatusCode != 200 {
+		t.Errorf("元数据错: %+v", r)
+	}
+}

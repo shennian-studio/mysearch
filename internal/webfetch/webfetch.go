@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"mysearch/internal/contentextract"
 	"mysearch/internal/fetch"
 	"mysearch/internal/moli"
 )
@@ -104,6 +105,16 @@ func FromMeta(rawURL string, meta moli.FetchMeta) Result {
 		title = fetch.ExtractTitle(meta.HTML)
 	}
 	text := fetch.ExtractMarkdown(meta.HTML)
+	// 主内容提取（readability 去广告/导航/按钮）优先；非文章页或无主内容
+	// 时 contentextract 返回 OK=false，回退全文提取，不退化。
+	if cr := contentextract.Extract(meta.HTML, rawURL); cr.OK {
+		if ct := fetch.ExtractMarkdown(cr.HTML); strings.TrimSpace(ct) != "" {
+			text = ct
+		}
+		if cr.Title != "" {
+			title = cr.Title
+		}
+	}
 	truncated := false
 	if len(text) > MaxOutputChars {
 		text = text[:MaxOutputChars]
