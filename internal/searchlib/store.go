@@ -512,7 +512,7 @@ func (s *Store) Resync() error {
 // normalizeQuery 把查询拆成小写 token，去除标点。
 func normalizeQuery(s string) []string {
 	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.TrimRight(s, "。！？!?,.，,;；:：")
+	s = strings.TrimRight(s, "。！？!?.，;；:：")
 	fields := strings.Fields(s)
 	out := make([]string, 0, len(fields))
 	for _, f := range fields {

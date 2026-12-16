@@ -179,15 +179,12 @@ func (p *firecrawlProvider) Label() string { return "Firecrawl" }
 func (p *firecrawlProvider) NoAuth() bool  { return true }
 func (p *firecrawlProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	// keyless：绝不带 Authorization 头（空 Bearer 会 401）
-	data, status, err := doJSON(ctx, "POST", "https://api.firecrawl.dev/v2/search", "Authorization", "Bearer "+ctx.APIKey, nil,
-		map[string]any{"query": q, "limit": min(max, 20)})
+	authKey, authVal := "", ""
 	if ctx.APIKey != "" {
-		data, status, err = doJSON(ctx, "POST", "https://api.firecrawl.dev/v2/search", "Authorization", "Bearer "+ctx.APIKey, nil,
-			map[string]any{"query": q, "limit": min(max, 20)})
-	} else {
-		data, status, err = doJSON(ctx, "POST", "https://api.firecrawl.dev/v2/search", "", "", nil,
-			map[string]any{"query": q, "limit": min(max, 20)})
+		authKey, authVal = "Authorization", "Bearer "+ctx.APIKey
 	}
+	data, status, err := doJSON(ctx, "POST", "https://api.firecrawl.dev/v2/search", authKey, authVal, nil,
+		map[string]any{"query": q, "limit": min(max, 20)})
 	if err != nil {
 		return search.Outcome{}, err
 	}

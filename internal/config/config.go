@@ -242,8 +242,8 @@ func DefaultConfig() *Config {
 		Instances:  []*Instance{},
 		ProxyPools: map[string]*ProxyPool{},
 		Memory: MemoryConfig{
-			DBPath: "data/mysearch.db",
-			MaxResults: 10,
+			DBPath:            "data/mysearch.db",
+			MaxResults:        10,
 			BackupIntervalSec: 0, BackupKeep: 5,
 		},
 		Search: SearchConfig{

@@ -121,13 +121,14 @@ func initAnnotations(inst *config.Instance) {
 func (s *Server) searxngCtx() search.Ctx {
 	proxy, noProxy, ipFamily := "", "", ""
 	extra := map[string]string{}
-	for _, inst := range s.cfg.InstancesFor("searxng") {
+	// 只取第一个启用的 searxng 实例（聚合表拉取用其出口配置）
+	if insts := s.cfg.InstancesFor("searxng"); len(insts) > 0 {
+		inst := insts[0]
 		proxy, noProxy, ipFamily = s.cfg.EgressOf(inst)
 		initAnnotations(inst)
 		for k, v := range inst.Extra {
 			extra[k] = v
 		}
-		break
 	}
 	// egress 映射里的 mihomo 出口：注册表源在境外，需用它拉取
 	if raw := extra["egress"]; raw != "" {

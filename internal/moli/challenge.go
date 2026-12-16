@@ -93,8 +93,8 @@ var captchaStrongMarkers = []string{
 	"/cdn-cgi/challenge-platform/",
 	"x5secdata",              // 神马 x5 滑块
 	"\"action\":\"captcha\"", // 神马 punish 页 window._config_
-	"访问异常页面",              // 360 反爬：同 IP 频繁访问 → 要验证码
-	"请输入验证码以便正常访问",       // 360 反爬文案
+	"访问异常页面",                 // 360 反爬：同 IP 频繁访问 → 要验证码
+	"请输入验证码以便正常访问",           // 360 反爬文案
 }
 
 // captchaWeakMarkers 弱特征：单个不足以判定（正常页面也可能提到），

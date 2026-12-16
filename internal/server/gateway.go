@@ -836,7 +836,7 @@ func (g *Gateway) Status() map[string]any {
 		h[id] = map[string]any{
 			"fails": e.Fails, "success": e.Success, "failure": e.Failure,
 			"rate": e.Rate(), "cooldown": e.CooldownUntil.After(time.Now()),
-			"cooldown_left_ms": max64(0, e.CooldownUntil.Sub(time.Now()).Milliseconds()),
+			"cooldown_left_ms": max64(0, time.Until(e.CooldownUntil).Milliseconds()),
 		}
 	}
 	return map[string]any{"health": h, "templates": len(g.cfg.Templates), "instances": len(g.cfg.Instances)}

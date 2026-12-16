@@ -129,7 +129,7 @@ func (c *Config) Validate() ValidationResult {
 			addErr("实例 %q 缺少 template", inst.ID)
 		} else if tpl, ok := c.Templates[inst.Template]; !ok {
 			addErr("实例 %q 指向不存在的模板 %q", inst.ID, inst.Template)
-		} else if tpl != nil && tpl.Enabled == false {
+		} else if tpl != nil && !tpl.Enabled {
 			addWarn("实例 %q 的模板 %q 已禁用", inst.ID, inst.Template)
 		}
 
@@ -167,7 +167,7 @@ func (c *Config) Validate() ValidationResult {
 	if c.Default != "" {
 		if tpl, ok := c.Templates[c.Default]; !ok {
 			addErr("default 指向不存在的模板 %q", c.Default)
-		} else if tpl != nil && tpl.Enabled == false {
+		} else if tpl != nil && !tpl.Enabled {
 			addWarn("default 模板 %q 已禁用", c.Default)
 		}
 	}

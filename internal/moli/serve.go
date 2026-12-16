@@ -27,11 +27,11 @@ import (
 
 // ServeConfig 是 serve 生命周期参数（由 config.Moli 派生），无魔法值。
 type ServeConfig struct {
-	Bin           string // moli 可执行路径，空则 "moli"（走 PATH）
-	URL           string // CDP 地址，如 http://127.0.0.1:9222（缺省补 9222）
-	CookieJar     string // 优雅关闭 cookie 落盘路径（--cookie-jar）；空则不持久化
-	MaxTab        int    // tab 上限，<=0 用默认 8
-	MemoryLimitMb int    // 进程 RSS 上限，<=0 用默认 1024
+	Bin           string        // moli 可执行路径，空则 "moli"（走 PATH）
+	URL           string        // CDP 地址，如 http://127.0.0.1:9222（缺省补 9222）
+	CookieJar     string        // 优雅关闭 cookie 落盘路径（--cookie-jar）；空则不持久化
+	MaxTab        int           // tab 上限，<=0 用默认 8
+	MemoryLimitMb int           // 进程 RSS 上限，<=0 用默认 1024
 	StartTimeout  time.Duration // 等待 CDP 就绪超时，<=0 用默认 15s
 }
 
