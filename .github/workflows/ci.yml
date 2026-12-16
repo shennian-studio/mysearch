@@ -75,6 +75,10 @@ jobs:
           cd web
           npm ci --no-audit --no-fund
           npm run typecheck
+      - name: 前端单测
+        run: |
+          cd web
+          npm run test
       - name: 全新环境验收（干净目录走完整链路）
         run: ./deploy/scripts/verify-fresh.sh
       - name: 文档命令自检（make 目标/脚本路径/docs 引用）
