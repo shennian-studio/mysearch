@@ -78,13 +78,24 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 }
 
 var (
-	blockRe = regexp.MustCompile(`<div[^>]*class="[^"]*\bresult\b[^"]*c-container[^"]*"`)
+	blockRe = regexp.MustCompile(`<div[^>]*class="([^"]*\bresult[^"]*)"[^>]*>`)
 	h3Re    = regexp.MustCompile(`(?s)<h3[^>]*>(.*?)</h3>`)
 	muRe    = regexp.MustCompile(`\bmu="([^"]+)"`)
 	linkRe  = regexp.MustCompile(`(?s)<a[^>]*href="([^"]+)"`)
 	stripRe = regexp.MustCompile(`(?s)<script.*?</script>|<style.*?</style>|<!--.*?-->`)
 	tagRe   = regexp.MustCompile(`<[^>]+>`)
 )
+
+// adRe 判定一个 result 块是否为百度推广/广告：
+// - class 属性包含 ad（如 result c-container ad）
+// - 块内含 ec_ad / ad_wrapper / data-isad 等百度广告标记
+// - 块内含 "推广"/"广告" 显式广告标识文字
+var adRe = regexp.MustCompile(`(?i)\bad\b|ec_ad|ad_wrapper|data-isad|推广|广告`)
+
+// isBaiduAd 判定 result 块是否为百度推广/广告结果。
+func isBaiduAd(block string) bool {
+	return adRe.MatchString(block)
+}
 
 // ParseBaidu 解析百度 SERP HTML 为结果集。
 func ParseBaidu(html string, max int) search.Outcome {
@@ -96,6 +107,12 @@ func ParseBaidu(html string, max int) search.Outcome {
 			end = idxs[k+1][0]
 		}
 		block := html[idx[0]:end]
+
+		// 跳过百度推广/广告块（class 含 ad / ec_ad / ad_wrapper / data-isad / 推广 / 广告等标记）
+		if isBaiduAd(block) {
+			continue
+		}
+
 		hm := h3Re.FindStringSubmatch(block)
 		if len(hm) < 2 {
 			continue
