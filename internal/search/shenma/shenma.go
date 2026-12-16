@@ -103,6 +103,10 @@ func parseShenma(html string, max int) search.Outcome {
 			continue
 		}
 		title = search.StripTags(title)
+		// 跳过神马推广/广告：标题含推广/广告/赞助
+		if strings.Contains(title, "推广") || strings.Contains(title, "广告") || strings.Contains(title, "赞助") {
+			continue
+		}
 		if seen[u] {
 			continue
 		}

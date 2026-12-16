@@ -96,6 +96,10 @@ func parseMarginalia(html string, max int) search.Outcome {
 		if strings.Contains(block, "fa-filter") {
 			continue
 		}
+		// 跳过 Marginalia 推广/广告块
+		if search.IsAdBlock(block) {
+			continue
+		}
 		lm := linkRe.FindStringSubmatch(block)
 		if len(lm) < 3 {
 			continue

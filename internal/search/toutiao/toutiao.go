@@ -103,6 +103,12 @@ func parseToutiao(html string, max int) search.Outcome {
 			continue // 热搜块
 		}
 		seg := html[b.start:b.end]
+
+		// 跳过头条推广/广告块
+		if search.IsAdBlock(seg) {
+			continue
+		}
+
 		m := linkRe.FindStringSubmatch(seg)
 		if len(m) < 3 {
 			continue

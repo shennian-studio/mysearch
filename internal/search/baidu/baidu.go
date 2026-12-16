@@ -86,17 +86,6 @@ var (
 	tagRe   = regexp.MustCompile(`<[^>]+>`)
 )
 
-// adRe 判定一个 result 块是否为百度推广/广告：
-// - class 属性包含 ad（如 result c-container ad）
-// - 块内含 ec_ad / ad_wrapper / data-isad 等百度广告标记
-// - 块内含 "推广"/"广告" 显式广告标识文字
-var adRe = regexp.MustCompile(`(?i)\bad\b|ec_ad|ad_wrapper|data-isad|推广|广告`)
-
-// isBaiduAd 判定 result 块是否为百度推广/广告结果。
-func isBaiduAd(block string) bool {
-	return adRe.MatchString(block)
-}
-
 // ParseBaidu 解析百度 SERP HTML 为结果集。
 func ParseBaidu(html string, max int) search.Outcome {
 	out := []search.Result{}
@@ -109,7 +98,7 @@ func ParseBaidu(html string, max int) search.Outcome {
 		block := html[idx[0]:end]
 
 		// 跳过百度推广/广告块（class 含 ad / ec_ad / ad_wrapper / data-isad / 推广 / 广告等标记）
-		if isBaiduAd(block) {
+		if search.IsAdBlock(block) {
 			continue
 		}
 

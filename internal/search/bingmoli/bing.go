@@ -93,6 +93,10 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 func parseBing(html string, max int) search.Outcome {
 	out := []search.Result{}
 	for _, li := range liRe.FindAllString(html, -1) {
+		// 跳过必应推广/广告块
+		if search.IsAdBlock(li) {
+			continue
+		}
 		hm := h2Block.FindStringSubmatch(li)
 		if len(hm) < 2 {
 			continue

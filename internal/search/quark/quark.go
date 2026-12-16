@@ -95,6 +95,12 @@ func parseQuark(html string, max int) search.Outcome {
 			end = idxs[bi+1][0]
 		}
 		seg := html[loc[0]:end]
+
+		// 跳过夸克推广/广告块
+		if search.IsAdBlock(seg) {
+			continue
+		}
+
 		tm := titleRe.FindStringSubmatch(seg)
 		lm := linkRe.FindStringSubmatch(seg)
 		if len(tm) < 2 || len(lm) < 2 {

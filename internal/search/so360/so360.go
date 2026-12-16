@@ -86,6 +86,12 @@ func parse360(html string, max int) search.Outcome {
 	out := []search.Result{}
 	for _, m := range resListRe.FindAllStringSubmatch(html, -1) {
 		block := m[1]
+
+		// 跳过360推广/广告块
+		if search.IsAdBlock(block) {
+			continue
+		}
+
 		hm := h3Re.FindStringSubmatch(block)
 		if len(hm) < 2 {
 			continue

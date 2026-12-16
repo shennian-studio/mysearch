@@ -91,6 +91,12 @@ func parseSogou(html string, max int) search.Outcome {
 	}
 	for _, m := range blocks {
 		block := m[1]
+
+		// 跳过搜狗推广/广告块
+		if search.IsAdBlock(block) {
+			continue
+		}
+
 		hm := h3Re.FindStringSubmatch(block)
 		if len(hm) < 2 {
 			continue
@@ -136,6 +142,10 @@ func parseByH3(html string, max int) search.Outcome {
 		t := search.StripTags(inner)
 		u := strings.ReplaceAll(um[1], "&amp;", "&")
 		if u == "" || t == "" {
+			continue
+		}
+		// 跳过标题含推广/广告的块
+		if strings.Contains(t, "推广") || strings.Contains(t, "广告") || strings.Contains(t, "赞助") {
 			continue
 		}
 		if strings.HasPrefix(u, "#") {

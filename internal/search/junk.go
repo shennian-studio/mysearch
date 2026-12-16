@@ -3,8 +3,19 @@ package search
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 )
+
+// adRe 通用广告块特征：class 含 ad / ec_ad / ad_wrapper / data-isad / 推广 / 广告 / sponsor 等。
+// 各引擎 SERP 的推广/广告结果块通常带这些标记，可用于解析层过滤。
+var adRe = regexp.MustCompile(`(?i)\bad\b|ec_ad|ad_wrapper|data-isad|data-ad|sponsor|推广|广告|赞助`)
+
+// IsAdBlock 判断一个结果块 HTML 片段是否为推广/广告。
+// 各供应商在 Parse 时按需调用，跳过命中的广告块。
+func IsAdBlock(block string) bool {
+	return adRe.MatchString(block)
+}
 
 // IsBlockedDomain 判断 rawURL 是否命中块名单：host 精确等于 b 或以其 ".b" 结尾（子域也拦）。
 // 块名单为空时不做过滤（不过滤不是 bug，是显式关闭）。

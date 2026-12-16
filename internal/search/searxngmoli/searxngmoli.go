@@ -271,6 +271,12 @@ func parseSearXNG(html string, max int) search.Outcome {
 	out := []search.Result{}
 	for _, art := range articleRe.FindAllStringSubmatch(html, -1) {
 		block := art[1]
+
+		// 跳过 SearXNG 推广/广告块
+		if search.IsAdBlock(block) {
+			continue
+		}
+
 		hm := h3Re.FindStringSubmatch(block)
 		if len(hm) < 2 {
 			continue
