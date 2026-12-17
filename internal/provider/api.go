@@ -55,6 +55,17 @@ func doJSON(ctx search.Ctx, method, rawURL, authHeader, authValue string, header
 	return data, resp.StatusCode, nil
 }
 
+// apiBase 返回 API 源的 base URL。
+// 默认走官方端点；ctx.Extra["api_base"] 可覆盖（指向自建代理/兼容网关/测试服务器）。
+// 例：{"api_base": "https://my-proxy.example.com"} → brave 请求打到
+// https://my-proxy.example.com/res/v1/web/search?q=...
+func apiBase(ctx search.Ctx, def string) string {
+	if v := strings.TrimSpace(ctx.Extra["api_base"]); v != "" {
+		return strings.TrimRight(v, "/")
+	}
+	return def
+}
+
 func str(v any) string {
 	s, _ := v.(string)
 	return s
@@ -101,7 +112,7 @@ func (p *braveProvider) Search(q string, max int, ctx search.Ctx) (search.Outcom
 	if ctx.APIKey == "" {
 		return search.Outcome{}, fmt.Errorf("brave: missing apiKey")
 	}
-	u := fmt.Sprintf("https://api.search.brave.com/res/v1/web/search?q=%s&count=%d", url.QueryEscape(q), min(max, 20))
+	u := fmt.Sprintf("%s/res/v1/web/search?q=%s&count=%d", apiBase(ctx, "https://api.search.brave.com"), url.QueryEscape(q), min(max, 20))
 	data, status, err := doJSON(ctx, "GET", u, "X-Subscription-Token", ctx.APIKey, nil, nil)
 	if err != nil {
 		return search.Outcome{}, err
@@ -137,9 +148,9 @@ func (p *serperProvider) Search(q string, max int, ctx search.Ctx) (search.Outco
 		return search.Outcome{}, fmt.Errorf("serper: missing apiKey")
 	}
 	isNews := strings.EqualFold(ctx.Extra["search_type"], "news")
-	u := "https://google.serper.dev/search"
+	u := apiBase(ctx, "https://google.serper.dev") + "/search"
 	if isNews {
-		u = "https://google.serper.dev/news"
+		u = apiBase(ctx, "https://google.serper.dev") + "/news"
 	}
 	payload := map[string]any{"q": q, "num": min(max, 10)}
 	if isNews {
@@ -183,7 +194,7 @@ func (p *firecrawlProvider) Search(q string, max int, ctx search.Ctx) (search.Ou
 	if ctx.APIKey != "" {
 		authKey, authVal = "Authorization", "Bearer "+ctx.APIKey
 	}
-	data, status, err := doJSON(ctx, "POST", "https://api.firecrawl.dev/v2/search", authKey, authVal, nil,
+	data, status, err := doJSON(ctx, "POST", apiBase(ctx, "https://api.firecrawl.dev")+"/v2/search", authKey, authVal, nil,
 		map[string]any{"query": q, "limit": min(max, 20)})
 	if err != nil {
 		return search.Outcome{}, err
@@ -212,7 +223,7 @@ func (p *diffbotProvider) Search(q string, max int, ctx search.Ctx) (search.Outc
 	if ctx.APIKey == "" {
 		return search.Outcome{}, fmt.Errorf("diffbot: missing apiKey")
 	}
-	data, status, err := doJSON(ctx, "POST", "https://llm.diffbot.com/api/v1/web_search", "Authorization", "Bearer "+ctx.APIKey, nil,
+	data, status, err := doJSON(ctx, "POST", apiBase(ctx, "https://llm.diffbot.com")+"/api/v1/web_search", "Authorization", "Bearer "+ctx.APIKey, nil,
 		map[string]any{"text": []string{q}, "size": min(max, 10)})
 	if err != nil {
 		return search.Outcome{}, err
@@ -242,7 +253,7 @@ func (p *pseProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome,
 	if ctx.APIKey == "" || ctx.Extra["cx"] == "" {
 		return search.Outcome{}, fmt.Errorf("google-pse: missing apiKey or cx")
 	}
-	u := fmt.Sprintf("https://www.googleapis.com/customsearch/v1?key=%s&cx=%s&q=%s&num=%d",
+	u := fmt.Sprintf("%s/customsearch/v1?key=%s&cx=%s&q=%s&num=%d", apiBase(ctx, "https://www.googleapis.com"),
 		url.QueryEscape(ctx.APIKey), url.QueryEscape(ctx.Extra["cx"]), url.QueryEscape(q), min(max, 10))
 	data, status, err := doJSON(ctx, "GET", u, "", "", nil, nil)
 	if err != nil {
@@ -297,7 +308,7 @@ func (p *tavilyProvider) Search(q string, max int, ctx search.Ctx) (search.Outco
 	if ctx.Extra["exclude_domains"] != "" {
 		payload["exclude_domains"] = strings.FieldsFunc(ctx.Extra["exclude_domains"], func(r rune) bool { return r == ',' || r == ' ' })
 	}
-	data, status, err := doJSON(ctx, "POST", "https://api.tavily.com/search", authHeader, authValue, headers, payload)
+	data, status, err := doJSON(ctx, "POST", apiBase(ctx, "https://api.tavily.com")+"/search", authHeader, authValue, headers, payload)
 	if err != nil {
 		return search.Outcome{}, err
 	}
@@ -386,7 +397,7 @@ func (p *exaProvider) Label() string { return "Exa" }
 func (p *exaProvider) NoAuth() bool  { return true }
 func (p *exaProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	if ctx.APIKey == "" {
-		init, session, err := rpcMCP(ctx, "https://mcp.exa.ai/mcp", "initialize", map[string]any{
+		init, session, err := rpcMCP(ctx, apiBase(ctx, "https://mcp.exa.ai")+"/mcp", "initialize", map[string]any{
 			"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
 			"clientInfo": map[string]any{"name": "mysearch", "version": "1.0"},
 		}, "", nil)
@@ -398,7 +409,7 @@ func (p *exaProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome,
 		if objective == "" {
 			objective = "Find web pages that answer: " + q
 		}
-		res, _, err := rpcMCP(ctx, "https://mcp.exa.ai/mcp", "tools/call", map[string]any{
+		res, _, err := rpcMCP(ctx, apiBase(ctx, "https://mcp.exa.ai")+"/mcp", "tools/call", map[string]any{
 			"name": "web_search_exa", "arguments": map[string]any{"query": q, "objective": objective, "numResults": min(max, 10)},
 		}, session, nil)
 		if err != nil {
@@ -407,7 +418,7 @@ func (p *exaProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome,
 		text := extractText(res)
 		return parseExaText(text, max), nil
 	}
-	data, status, err := doJSON(ctx, "POST", "https://api.exa.ai/search", "x-api-key", ctx.APIKey, nil, map[string]any{
+	data, status, err := doJSON(ctx, "POST", apiBase(ctx, "https://api.exa.ai")+"/search", "x-api-key", ctx.APIKey, nil, map[string]any{
 		"query": q, "numResults": min(max, 10), "type": "auto",
 		"contents": map[string]any{"text": map[string]any{"maxCharacters": 1000}},
 	})
@@ -474,7 +485,7 @@ func (p *parallelProvider) Search(q string, max int, ctx search.Ctx) (search.Out
 	if ctx.APIKey != "" {
 		hdr["x-api-key"] = ctx.APIKey
 	}
-	init, session, err := rpcMCP(ctx, "https://search.parallel.ai/mcp", "initialize", map[string]any{
+	init, session, err := rpcMCP(ctx, apiBase(ctx, "https://search.parallel.ai")+"/mcp", "initialize", map[string]any{
 		"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "mysearch", "version": "1.0"},
 	}, "", hdr)
@@ -496,7 +507,7 @@ func (p *parallelProvider) Search(q string, max int, ctx search.Ctx) (search.Out
 			}
 		}
 	}
-	res, _, err := rpcMCP(ctx, "https://search.parallel.ai/mcp", "tools/call", map[string]any{
+	res, _, err := rpcMCP(ctx, apiBase(ctx, "https://search.parallel.ai")+"/mcp", "tools/call", map[string]any{
 		"name": "web_search", "arguments": map[string]any{
 			"objective": objective, "search_queries": queries, "session_id": newHexID(),
 		},
