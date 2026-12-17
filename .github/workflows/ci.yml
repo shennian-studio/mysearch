@@ -3,9 +3,6 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
-  schedule:
-    # 每天一次：捕捉环境漂移（依赖更新、Go/Node 版本变化导致的失败）
-    - cron: "17 3 * * *"
 
 permissions:
   contents: read
