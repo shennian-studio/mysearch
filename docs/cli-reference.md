@@ -55,6 +55,18 @@ mysearch-cli health
 **注意**：`health` 同时做两件事——`/healthz` 存活探针（豁免鉴权，任何人可探活）
 与 `/api/status` 鉴权自检（受保护）。所以 `auth_ok` 才是令牌是否正确的判据。
 
+## 限流
+
+服务端默认启用限流（每客户端 120 次/分、webfetch 10 次/分、全局并发搜索 8 /
+webfetch 2）。触发时返回 **429** + `Retry-After` 头：
+
+```json
+{"error": "rate limit exceeded", "retry_after": 3}
+```
+
+CLI 遇 429 会以退出码 1 失败并把错误打到 stderr（AI 可据此退避重试）。
+webfetch 配额独立且更严 —— 每次都起一个浏览器进程。
+
 ## 错误输出
 
 统一结构，stderr 输出：

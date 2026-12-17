@@ -30,6 +30,8 @@ export MYSEARCH_TOKEN=...                     # 服务端启用鉴权时必填
 - `mysearch-cli health` 同时做存活 + **鉴权自检**：`auth_ok` 字段才代表令牌正确。
 - 浏览器首次访问会弹令牌输入框（存 localStorage），不是白屏。
 - 鉴权失败次数在 `/api/monitor/overview` 的 `auth_failures`——被爆破能看见。
+- **限流**：429 + `Retry-After`；命中次数 `rate_limited`。webfetch 配额独立且更严
+  （每次起浏览器进程）。反代后面要设 `trustProxyHeaders: true`，否则全算代理 IP。
 - 配了 token 且监听 0.0.0.0 时，服务自动收回 127.0.0.1（fail-safe）。
 
 服务未运行时的标准处置（**不要盲目重启**，先看状态）：
@@ -210,4 +212,6 @@ cd web && npx tsc --noEmit && npx vitest run
 | 前端显示旧内容 | `make build` | 前端产物没 embed |
 | DB 写不进去 | `lib stats` + `status.db_path` | 库路径/权限 |
 | 所有请求 401 | `health` 看 `auth_ok` | 令牌缺失/错误；看 `monitor overview` 的 auth_failures |
+| 收到 429 | `monitor overview` 看 rate_limited | 触发限流；看 `rate_limit.clients` 判断是否被单客户端刷 |
+| 反代后所有人一起被限流 | 检查 trustProxyHeaders | 反代后需开 true（否则全算代理 IP） |
 | 局域网访问不了 | `status` 看 bind | 配了 token 已自动收回 127.0.0.1（fail-safe），走反向代理 |

@@ -95,6 +95,15 @@ mysearch-cli help                                # 全部命令
   - 注册表见 `internal/provider/registry.go`，API 型实现见 `internal/provider/api.go`
   - SearXNG 类源默认从 **searx.space 聚合表**拉实例，按每站标注自动选出口（`ech+moli` / `mihomo` / `direct`），见 `docs/searxng公共实例清单.md`
 - `instances[*].proxyPool`：引用 `proxyPools` 的 key；空 = 直连
+- `rateLimit`：请求限流（生产防护，防止单个客户端刷爆服务）
+  - `requestsPerMinute` 每客户端每分钟请求数（默认 120）；`burst` 突发容量（默认 20）
+  - `webfetchPerMinute` / `webfetchBurst`：webfetch 独立配额（默认 10 / 3）——
+    **每次 webfetch 都起一个 moli 浏览器进程**，是最贵的操作
+  - `maxConcurrentSearch` / `maxConcurrentWebfetch`：全局并发上限（默认 8 / 2）
+  - `trustProxyHeaders` 是否信任 `X-Forwarded-For`（**仅在确实位于反向代理之后时开启**，
+    直接暴露时开启等于允许伪造 IP 绕过限流）
+  - 触发限流返回 **429 + `Retry-After` 头**；命中次数在 `/api/monitor/overview`
+    的 `rate_limited` 字段
 - `token`：访问令牌（Bearer）。**留空 = 不启用鉴权**；填了之后所有 `/api/*` 与 `/mcp`
   都需携带 `Authorization: Bearer <token>`（也支持 `X-Mysearch-Token` 头 /
   GET 的 `?token=`）。多个令牌用 `tokens` 数组（轮换期新旧并存），或用环境变量
