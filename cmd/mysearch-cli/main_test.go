@@ -23,7 +23,8 @@ func TestParseFlags(t *testing.T) {
 	}
 	if len(fs.rest) != 2 || fs.rest[0] != "query" || fs.rest[1] != "words" {
 		t.Errorf("rest = %v, want [query words]", fs.rest)
-	}}
+	}
+}
 
 func TestParseFlagsDuplicateKeys(t *testing.T) {
 	fs := parseFlags([]string{"--arg:a=1", "--arg:b=2"})

@@ -102,9 +102,12 @@ clean:
 	rm -f $(BIN) $(BIN).new
 	rm -rf $(DIST_DIR) $(EMBED_DIR)
 
-## install: 安装到 GOPATH/bin
+## install: 安装到 GOPATH/bin（网关 + AI CLI + 辅助工具）
 install:
 	$(GO) install $(GOFLAGS) -ldflags "$(LDFLAGS)" ./cmd/mysearch
+	$(GO) install $(GOFLAGS) -ldflags "$(LDFLAGS)" ./cmd/mysearch-cli
+	$(GO) install $(GOFLAGS) -ldflags "$(LDFLAGS)" ./cmd/mysearch-backup
+	$(GO) install $(GOFLAGS) -ldflags "$(LDFLAGS)" ./cmd/mysearch-fetch
 
 ## release: 按版本号构建（VERSION=v1.2.3 make release）
 release:

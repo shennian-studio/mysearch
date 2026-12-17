@@ -1,0 +1,203 @@
+---
+name: mysearch-ops
+description: 维护与运维 mysearch（元搜索网关）——搜索/知识库/搜索库操作、供应商排障、服务启停与健康检查、配置变更、备份恢复。当需要"用 mysearch 搜索"、"查搜索库/知识库"、"某个搜索源报错/被封"、"网关起不来/健康检查"、"改配置/加供应商"、"备份数据库"时使用。触发词：mysearch、元搜索、search_lib、搜索库、知识库、moli、searxng、provider、供应商、网关、gateway。
+---
+
+# mysearch 运维手册
+
+mysearch 是带自建搜索库的多 provider 元搜索网关：Go 单二进制 + React 前端内嵌，
+对外同时提供 HTTP API（32 端点）与 MCP（27 工具）。
+
+**本手册面向 AI Agent**：所有操作优先用 `mysearch-cli`（默认输出 JSON，可直接解析）。
+
+## 0. 先决条件
+
+```bash
+# CLI 是否可用
+mysearch-cli help
+
+# 服务是否在跑（返回 JSON，ok=true 才继续）
+mysearch-cli health
+
+# 服务地址/令牌：环境变量优先
+export MYSEARCH_URL=http://127.0.0.1:8788   # 默认值
+export MYSEARCH_TOKEN=...                     # 若配置了 token
+```
+
+服务未运行时的标准处置（**不要盲目重启**，先看状态）：
+
+```bash
+mysearch-cli health || echo "服务未运行"
+# 检查进程与端口
+pgrep -af "mysearch -port" ; ss -ltnp | grep 8788
+# 启动（工作目录 = 仓库根，config.json 在此）
+cd <repo> && ./mysearch -port 8788
+```
+
+## 1. 搜索（最常用）
+
+```bash
+mysearch-cli search "查询词"                    # 搜索库优先，未命中走上游
+mysearch-cli search "查询词" --provider baidu-moli --max 5
+mysearch-cli search "查询词" --fresh            # 跳过搜索库，直连上游（要最新结果时用）
+```
+
+**读结果**：输出是 JSON，`results[]` 每项含 `title`/`url`/`snippet`/`engine`/`display_url`；
+顶层 `provider` 是实际命中的源，`from_lib=true` 表示命中本地搜索库。
+
+**选 provider**：`mysearch-cli templates` 列出全部模板名。
+
+## 2. 搜索库与知识库（本地，不联网）
+
+```bash
+mysearch-cli lib search "查询词" --max 10      # 搜索库
+mysearch-cli lib stats                         # 条目数/命中统计
+mysearch-cli knowledge "查询词"                # 知识库（倒排索引）
+```
+
+库里的条目是**历史沉淀**：来源引擎、引用时间、命中次数都在。
+写操作：
+
+```bash
+mysearch-cli lib dedup                         # 按 content_hash 去重（保留最早）
+mysearch-cli lib delete --hash <content_hash>  # 删单条
+mysearch-cli lib import --file results.json    # 批量导入（{"query":...,"results":[...]} 数组）
+```
+
+## 3. 排障：某个源不好用
+
+**顺序：先看监控，再测单源，再看 moli/代理。**
+
+```bash
+# 1) 供应商健康与冷却状态
+mysearch-cli monitor providers
+
+# 2) 熔断/封禁记录
+mysearch-cli monitor blocks
+
+# 3) 整体成功率（低了说明上游普遍有问题，不是单个源）
+mysearch-cli monitor overview
+
+# 4) 单独测某个源（指定 provider 搜索，看是否只有它失败）
+mysearch-cli search "test query" --provider <名字>
+```
+
+**moli 类源（baidu-moli 等）额外检查**：
+
+```bash
+mysearch-cli moli status          # 二进制存在？版本？进程内存？
+mysearch-cli moli restart         # 浏览器进程卡死 / cookie 失效
+mysearch-cli moli enforce         # tab 超限或 RSS 超限 → 立即施限
+mysearch-cli moli instances       # SearXNG 聚合实例表
+mysearch-cli moli test --url https://example.com --mode direct
+```
+
+`--mode` 三种出口：`direct`（直连）/ `mihomo`（走代理池）/ `ech`（ECH + moli）。
+
+**判断逻辑**：
+- 只有某个源失败 → 该源被封/冷却 → `monitor providers` 看冷却倒计时
+- 全部源失败 → 查 `moli status`（浏览器）或代理出口（`proxy test`）
+- 成功率正常但结果差 → 搜索库命中旧内容 → 用 `--fresh`
+
+## 4. 服务运维
+
+```bash
+mysearch-cli status                  # 进程/pid/版本/配置路径/库路径
+mysearch-cli service reload          # 改完 config.json 后热更新（不必重启）
+mysearch-cli service restart         # 需要重启才生效的变更
+mysearch-cli logs --tail 50          # JSONL 搜索日志
+```
+
+**改配置的流程**：
+1. 编辑 `config.json`（模板/实例/代理池）
+2. `mysearch-cli service reload`
+3. `mysearch-cli templates` 确认新模板生效
+4. `mysearch-cli search "x" --provider <新模板>` 验证
+
+配置校验失败时服务会**拒绝启动**并打印具体错误（哪个实例指向了不存在的模板等）。
+
+## 5. 数据库运维
+
+```bash
+mysearch-cli lib index-stats         # 倒排索引统计
+mysearch-cli lib journal-mode        # SQLite journal 模式（wal|delete|memory|off）
+mysearch-cli monitor lib             # 库监控
+```
+
+备份/恢复用独立工具（不进 API）：
+
+```bash
+mysearch-backup --db <搜索库路径> --out <备份路径> --verify
+mysearch-backup --db <搜索库路径> --restore <备份路径>
+```
+
+库路径看 `mysearch-cli status` 的 `db_path`（默认与 config.json 同目录的 `search_lib.db`）。
+
+## 6. MCP（当你要以协议方式调用）
+
+```bash
+mysearch-cli mcp-tools               # 列全部工具
+mysearch-cli mcp search_all --arg:query="golang" --arg:max_results=3
+mysearch-cli mcp lib_search --arg:query="golang"
+mysearch-cli mcp search_baidu-moli --arg:query="golang"
+```
+
+工具名规则：`search_<模板名>`（每个模板一个）+ `search_all` + `knowledge_search` +
+`webfetch` + `lib_search`/`lib_import`/`lib_dedup`。
+
+## 7. 抓正文（不存储）
+
+```bash
+mysearch-cli fetch https://example.com --chars 3000
+```
+
+用 moli 真浏览器渲染 + readability 提取主文本。**只返回不存储**，不进搜索库。
+单发请求，不走 serve 复用。
+
+## 8. 开发与自检（改代码时）
+
+```bash
+make build          # 前端 + 后端（含 embed 同步）
+make test           # 单元测试
+make check          # fmt-check + vet + test
+go build ./... && go test ./...
+cd web && npx tsc --noEmit && npx vitest run
+```
+
+**改前端后必须**：`make build`（前端产物要 embed 进二进制），否则 UI 是旧的。
+
+## 9. 硬约束（不要违反）
+
+- **不要 `pkill -f mysearch`**：会连带杀掉自己的 shell。用精确 pid
+  （`pgrep -f "^\./mysearch -port 8788"`）。
+- **moli serve 是网关的子进程**：网关重启会重建它，不要单独起第二个占 9222 端口。
+- **不要手动改 SQLite**：`search_lib.db` 由服务持有，用 `lib` 子命令操作。
+- **不要跑 `go mod tidy` 顺手改依赖**：先确认是否有孤儿依赖（`staticcheck -checks U1000`）。
+- **删代码前先确认无消费者**：前端用 `tsc --noEmit --noUnusedLocals --noUnusedParameters`，
+  后端用 `staticcheck -checks U1000 ./internal/... ./cmd/...`。
+- **API 路径未命中返回 404 JSON**（不是 SPA HTML）：拼错路径会立刻暴露，别忽略。
+
+## 10. 关键概念
+
+| 概念 | 含义 |
+|---|---|
+| 模板 template | 能力定义（`bing`/`baidu-moli`/`searxng`…），21 种类型 |
+| 实例 instance | 模板的一个具体部署（凭证/出口/代理池） |
+| 搜索库 search_lib | 自建累积库：SQLite 元数据 + bleve 中文倒排；单层，无 TTL |
+| 知识库 knowledge | 沉淀的搜索理解与来源（倒排检索） |
+| moli | 真无头浏览器（跑 JS/PoW），网关托管 serve 生命周期 |
+| fresh | 显式绕过搜索库，直连上游 |
+| provider | 实际命中的来源引擎（baidu-moli/bing/…） |
+
+## 11. 排障速查表
+
+| 症状 | 先查 | 常见原因 |
+|---|---|---|
+| 搜索无结果 | `monitor overview` | 全部源被封 → 查 `moli status` + 代理 |
+| 结果是旧内容 | 加 `--fresh` | 搜索库命中（正常行为） |
+| 某源一直失败 | `monitor providers` | 冷却中/验证码/代理出口不通 |
+| moli 源全挂 | `moli status` → `moli restart` | 浏览器进程死/CDP 无响应 |
+| 服务起不来 | 看启动日志 | config 校验失败（打印了具体错误） |
+| 端口被占 | `ss -ltnp \| grep 9222` | 残留的 moli serve |
+| 前端显示旧内容 | `make build` | 前端产物没 embed |
+| DB 写不进去 | `lib stats` + `status.db_path` | 库路径/权限 |

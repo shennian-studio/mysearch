@@ -2,9 +2,9 @@
 //
 // 用法：
 //
-//	mysearch-backup -db data/mysearch.db -out backups/mysearch-2026-01-01.db   # 备份
-//	mysearch-backup -db data/mysearch.db -out backups/mysearch-2026-01-01.db -verify  # 备份并校验
-//	mysearch-backup -restore backups/mysearch-2026-01-01.db -db data/mysearch.db  # 恢复
+//	mysearch-backup -db search_lib.db -out backups/search_lib-2026-01-01.db   # 备份
+//	mysearch-backup -db search_lib.db -out backups/search_lib-2026-01-01.db -verify  # 备份并校验
+//	mysearch-backup -restore backups/search_lib-2026-01-01.db -db search_lib.db  # 恢复
 //
 // 为什么不用 cp：SQLite 开了 WAL，直接复制主库文件会丢掉还在 WAL 里的数据
 // （实测本项目 WAL 可比主库大一个数量级）。这里用 VACUUM INTO 生成一致性快照。
@@ -20,7 +20,7 @@ import (
 )
 
 func main() {
-	dbPath := flag.String("db", "data/mysearch.db", "数据库路径")
+	dbPath := flag.String("db", "search_lib.db", "数据库路径（默认与 config.json 同目录的 search_lib.db）")
 	out := flag.String("out", "", "备份输出路径")
 	restore := flag.String("restore", "", "从该备份恢复")
 	verify := flag.Bool("verify", false, "备份后校验（行数 + 可读性）")

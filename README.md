@@ -1,7 +1,7 @@
-# mysearch — 带记忆的多 provider 元搜索网关
+# mysearch — 带累积搜索库的多 provider 元搜索网关
 
-一个 **JSON-first**、**带累积记忆**、**多 provider** 的增强版元搜索网关。
-Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜索 MCP 工具 + HTTP API。
+一个 **JSON-first**、**带累积搜索库**、**多 provider** 的增强版元搜索网关。
+Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜索 MCP 工具 + HTTP API + AI 专用 CLI。
 
 > 前身为 `searxng-mcp`（Python MCP Server v1.1.0），旧代码已归档在 [`old`](https://github.com/shennian-studio/mysearch/tree/old) 分支与 `v1.1.0-legacy` tag。本仓库是重写后的新实现。
 
@@ -9,7 +9,7 @@ Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜�
 
 - **自建搜索库（searchlib）先行**：任何搜索先查本地搜索库（SQLite + bleve 中文倒排），命中直接返回；`fresh=true` 由调用方显式绕过搜索库直连上游
 - **只积累不消亡**：不设 TTL，只记 `created_at`/`last_hit_at`/`hit_count`；`fresh=true` 由调用方显式绕过缓存
-- **记忆层沉淀**：外网搜索结果按 `cacheFill` 策略沉淀进搜索库；搜索库自身查询结果绝不回写（无自循环）
+- **搜索库沉淀**：外网搜索结果按 `cacheFill` 策略沉淀进搜索库；搜索库自身查询结果绝不回写（无自循环）
 - **可信度评分**：结果多/多引擎命中/有 answer → 初始可信度高；同 query 重复搜索直接命中
 - **多 provider 注册表**：供应商 = 模板（能力定义）+ 实例（凭证/出口），沿用 myrelay 设计
 - **代理池**：命名代理池，实例引用；round-robin + 冷却熔断（复用 mycast httptool 思路）
@@ -28,14 +28,35 @@ Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜�
 # 一键构建（前端 + 后端，前端产物自动 embed 进二进制）
 make build
 
-# 运行（首次会自动写默认 config.json + data/mysearch.db）
+# 运行（首次会自动写默认 config.json + search_lib.db）
 ./mysearch                      # 默认 0.0.0.0:8788
 ./mysearch -config /path/to/config.json
+
+# 安装（含面向 AI 的 CLI）
+make install                    # mysearch / mysearch-cli / mysearch-backup / mysearch-fetch
 
 # 开发与检查
 make test        # 单元测试
 make check       # fmt-check + vet + test
 ```
+
+### AI/脚本专用 CLI（`mysearch-cli`）
+
+一个二进制覆盖 **全部 HTTP 端点 + MCP 协议**，默认输出 JSON（可直接被 AI 解析）：
+
+```bash
+mysearch-cli health                              # 存活探针
+mysearch-cli search "golang 教程" --max 5        # 搜索
+mysearch-cli search "golang 教程" --fresh        # 跳过搜索库直连上游
+mysearch-cli lib search golang                   # 只查本地搜索库
+mysearch-cli monitor providers                   # 供应商健康与冷却
+mysearch-cli mcp search_all --arg:query="golang" # MCP 协议调用
+mysearch-cli help                                # 全部命令
+```
+
+完整命令表与 HTTP 端点对照见 [`docs/cli-reference.md`](docs/cli-reference.md)。
+面向 AI Agent 的运维手册见 [`skills/mysearch-ops/SKILL.md`](skills/mysearch-ops/SKILL.md)
+（排障流程、速查表、硬约束）。
 
 **完整部署（systemd / Docker / 实例配置）见 [`docs/部署指南.md`](docs/部署指南.md)。**
 
@@ -63,7 +84,7 @@ make check       # fmt-check + vet + test
     { "id": "bing-1", "template": "bing", "name": "Bing", "enabled": true, "proxyPool": "" }
   ],
   "proxyPools": {},
-  "memory": { "dbPath": "data/mysearch.db", "maxResults": 10 }
+  "memory": { "dbPath": "search_lib.db", "maxResults": 10 }
 }
 ```
 
@@ -74,7 +95,7 @@ make check       # fmt-check + vet + test
   - 注册表见 `internal/provider/registry.go`，API 型实现见 `internal/provider/api.go`
   - SearXNG 类源默认从 **searx.space 聚合表**拉实例，按每站标注自动选出口（`ech+moli` / `mihomo` / `direct`），见 `docs/searxng公共实例清单.md`
 - `instances[*].proxyPool`：引用 `proxyPools` 的 key；空 = 直连
-- `memory.maxResults`：单次最大结果数（默认 10）；`dbPath` 记忆库路径；`backupIntervalSec`/`backupKeep`/`dedupIntervalSec` 见备份/去重说明
+- `memory.maxResults`：单次最大结果数（默认 10）；`dbPath` 搜索库路径（相对路径按配置文件目录解析）；`backupIntervalSec`/`backupKeep`/`dedupIntervalSec` 见备份/去重说明
 - `moli`：`mode`（`cli` 一次性 / `cdp` serve 常驻）、`bin`（二进制路径）、`url`（serve 地址，如 `http://127.0.0.1:9222`）、`maxTab`（>8 关最旧）、`memoryLimitMb`（>1024 重启回收）、`cookieJar`（serve cookie 落盘）、`maxConcurrent`（cli 并发上限）
 - `webFetch`：`proxy`（出口代理，如 `mihomo-jp`）/ `proxyDomains`（域名级代理）/ `defaultMode`（`direct`/`proxy`）；webfetch 单发走 cli 抓取
 
