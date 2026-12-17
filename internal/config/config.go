@@ -238,6 +238,7 @@ type Config struct {
 	MihomoSync         MihomoSyncConfig      `json:"mihomoSync"`
 	Moli               MoliConfig            `json:"moli"`
 	WebFetch           WebFetchConfig        `json:"webFetch"`
+	RateLimit          RateLimitConfig       `json:"rateLimit"`
 	mu                 sync.RWMutex
 }
 
@@ -284,6 +285,18 @@ func DefaultConfig() *Config {
 		},
 		WebFetch: WebFetchConfig{
 			DefaultMode: "direct", // 兜底直连：仅 proxyDomains 名单走代理（国内站直连快，国外被墙站进名单）
+		},
+		RateLimit: RateLimitConfig{
+			Enabled:               true,
+			RequestsPerMinute:     120,
+			Burst:                 20,
+			WebfetchPerMinute:     10,
+			WebfetchBurst:         3,
+			MaxConcurrentSearch:   8,
+			MaxConcurrentWebfetch: 2,
+			ConcurrencyTimeoutMs:  5000,
+			TrustProxyHeaders:     false,
+			EntryTTLSec:           600,
 		},
 	}
 }
@@ -350,6 +363,7 @@ func Load(path string) (*Config, error) {
 		cfg.Moli.MaxConcurrent = 4 // 默认并发上限；负值 = 不限制
 	}
 	// webfetch 兜底模式默认走代理（国内抓国外资料直连常失败）
+	cfg.RateLimit.RateLimitDefaults()
 	if cfg.WebFetch.DefaultMode == "" {
 		cfg.WebFetch.DefaultMode = "direct"
 	}
@@ -501,6 +515,7 @@ func (c *Config) Apply(next *Config) {
 	c.Log = next.Log
 	c.MihomoSync = next.MihomoSync
 	c.Moli = next.Moli
+	c.RateLimit = next.RateLimit
 	c.WebFetch = next.WebFetch
 }
 

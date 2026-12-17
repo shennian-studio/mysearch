@@ -23,6 +23,10 @@ type Overview struct {
 	SuccessRate   float64 `json:"success_rate"`
 	// AuthFailures 鉴权失败次数（token 缺失/错误）：被爆破或配置错时可见。
 	AuthFailures int64 `json:"auth_failures"`
+	// RateLimited 限流命中次数：被刷或正常突发都可见。
+	RateLimited int64 `json:"rate_limited"`
+	// RateLimit 限流运行时状态（活跃客户端数/配额），由 server 层填充。
+	RateLimit map[string]any `json:"rate_limit,omitempty"`
 }
 
 type ProviderStat struct {
@@ -55,6 +59,7 @@ type persisted struct {
 	Providers    map[string]*providerCount `json:"providers"`
 	Blocks       map[string]*blockCount    `json:"blocks"`
 	AuthFailures int64                     `json:"auth_failures"`
+	RateLimited  int64                     `json:"rate_limited"`
 }
 type providerCount struct {
 	Total  int64 `json:"total"`
@@ -166,6 +171,21 @@ func (m *Monitor) Record(status int, provider string) {
 	m.save()
 }
 
+// RecordRateLimited 记录一次限流命中（不计入请求统计，避免污染成功率）。
+func (m *Monitor) RecordRateLimited() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.data.RateLimited++
+	m.save()
+}
+
+// RateLimitedCount 返回累计限流命中次数。
+func (m *Monitor) RateLimitedCount() int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.data.RateLimited
+}
+
 // RecordAuthFailure 记录一次鉴权失败（不计入请求统计，避免污染成功率）。
 // 被爆破 / token 配置错误时可通过 /api/monitor/overview 观察到。
 func (m *Monitor) RecordAuthFailure() {
@@ -187,6 +207,7 @@ func (m *Monitor) Overview() Overview {
 	defer m.mu.Unlock()
 	ov := m.data.Overview
 	ov.AuthFailures = m.data.AuthFailures
+	ov.RateLimited = m.data.RateLimited
 	return ov
 }
 

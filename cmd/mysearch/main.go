@@ -135,6 +135,7 @@ func main() {
 
 	srv := server.New(cfg, gw, web, logger)
 	srv.SetConfigPath(*cfgPath)
+	srv.InitRateLimit()
 	logger.System(logx.Info, "mysearch started", map[string]any{
 		"bind": cfg.Bind, "port": cfg.Port, "pid": os.Getpid(),
 		"auth": cfg.AuthEnabled(),

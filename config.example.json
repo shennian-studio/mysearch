@@ -524,5 +524,17 @@
     "bin": "moli",
     "url": "http://127.0.0.1:9222",
     "waitMs": 15000
+  },
+  "rateLimit": {
+    "enabled": true,
+    "requestsPerMinute": 120,
+    "burst": 20,
+    "webfetchPerMinute": 10,
+    "webfetchBurst": 3,
+    "maxConcurrentSearch": 8,
+    "maxConcurrentWebfetch": 2,
+    "concurrencyTimeoutMs": 5000,
+    "trustProxyHeaders": false,
+    "entryTTLSec": 600
   }
 }

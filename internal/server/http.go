@@ -17,6 +17,7 @@ import (
 	"mysearch/internal/logx"
 	msmcp "mysearch/internal/mcp"
 	"mysearch/internal/moli"
+	"mysearch/internal/ratelimit"
 	"mysearch/internal/search"
 )
 
@@ -30,6 +31,10 @@ type Server struct {
 	mcpH    http.HandlerFunc
 	web     fs.FS
 	moliSrv *moli.ServeManager // serve（cdp）生命周期与资源控制；cli 模式下 nil 可空
+	// 限流器：常规 API 与昂贵 API（webfetch）各一套；nil = 不限流。
+	// 每个限流器自带 Semaphore（该类别的全局并发上限）。
+	limiter         *ratelimit.Limiter
+	webfetchLimiter *ratelimit.Limiter
 }
 
 // BuildVersion 构建版本，由 main 注入（发行时 -ldflags）。
@@ -98,7 +103,8 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("/", fallbackSPA(fileServer, s.web))
 	}
 	// 鉴权中间件：覆盖全部 /api/* 与 /mcp；未配置 token 时不拦截。
-	return s.authMiddleware(mux)
+	// 限流在鉴权之后：先确认身份再算配额（未认证的请求不消耗额度）。
+	return s.rateLimitMiddleware(s.authMiddleware(mux))
 }
 
 // handleHealthz 健康检查（给 Docker HEALTHCHECK / systemd / 负载均衡用）。
@@ -532,7 +538,10 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
-	jsonResp(w, 200, s.gw.MonitorOverview())
+	ov := s.gw.MonitorOverview()
+	// 附带限流状态（活跃客户端数/配额），便于判断是否被刷
+	ov.RateLimit = s.RateLimitStats()
+	jsonResp(w, 200, ov)
 }
 func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 	jsonResp(w, 200, map[string]any{"blocks": s.gw.MonitorBlocks()})
