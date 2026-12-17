@@ -29,6 +29,23 @@ var webFS embed.FS
 // version 构建版本，发行时 go build -ldflags "-X main.version=vX.Y.Z" 注入
 var version = "dev"
 
+// resolveLibPath 解析搜索库路径：相对路径按配置文件所在目录解析，最终返回绝对路径。
+// 规则：
+//   - 绝对路径 → 原样返回
+//   - 相对路径 → 相对于配置文件所在目录（不是进程 cwd，避免"从哪启动决定库在哪"的坑）
+func resolveLibPath(dbPath, cfgPath string) string {
+	if dbPath == "" {
+		dbPath = "search_lib.db"
+	}
+	if !filepath.IsAbs(dbPath) {
+		dbPath = filepath.Join(filepath.Dir(cfgPath), dbPath)
+	}
+	if abs, err := filepath.Abs(dbPath); err == nil {
+		return abs
+	}
+	return dbPath
+}
+
 func main() {
 	cfgPath := flag.String("config", "config.json", "config file path")
 	port := flag.Int("port", 0, "override port")
@@ -52,14 +69,7 @@ func main() {
 	}
 
 	// 搜索库（自建搜索库，轻量摘要，不存全文；9router 命名风格）
-	// 路径取 memory.dbPath（相对路径按配置文件所在目录解析），回写绝对路径供 /api/status 展示
-	libDbPath := cfg.Memory.DBPath
-	if !filepath.IsAbs(libDbPath) {
-		libDbPath = filepath.Join(filepath.Dir(*cfgPath), libDbPath)
-	}
-	if abs, err := filepath.Abs(libDbPath); err == nil {
-		libDbPath = abs
-	}
+	libDbPath := resolveLibPath(cfg.Memory.DBPath, *cfgPath)
 	cfg.Memory.DBPath = libDbPath
 	if err := os.MkdirAll(filepath.Dir(libDbPath), 0o755); err != nil {
 		log.Fatalf("mkdir data: %v", err)

@@ -11,39 +11,64 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
 	"mysearch/internal/backup"
 )
 
+// options 备份参数（与命令行 flag 一一对应，便于测试）。
+type options struct {
+	dbPath  string
+	out     string
+	restore string
+	verify  bool
+	keep    int
+}
+
 func main() {
-	dbPath := flag.String("db", "search_lib.db", "数据库路径（默认与 config.json 同目录的 search_lib.db）")
-	out := flag.String("out", "", "备份输出路径")
-	restore := flag.String("restore", "", "从该备份恢复")
-	verify := flag.Bool("verify", false, "备份后校验（行数 + 可读性）")
-	keep := flag.Int("keep", 0, "保留最近 N 份备份（0=不清理）")
+	var o options
+	flag.StringVar(&o.dbPath, "db", "search_lib.db", "数据库路径（默认与 config.json 同目录的 search_lib.db）")
+	flag.StringVar(&o.out, "out", "", "备份输出路径")
+	flag.StringVar(&o.restore, "restore", "", "从该备份恢复")
+	flag.BoolVar(&o.verify, "verify", false, "备份后校验（行数 + 可读性）")
+	flag.IntVar(&o.keep, "keep", 0, "保留最近 N 份备份（0=不清理）")
 	flag.Parse()
 
-	switch {
-	case *restore != "":
-		if err := restoreDB(*restore, *dbPath); err != nil {
-			fmt.Fprintf(os.Stderr, "恢复失败: %v\n", err)
-			os.Exit(1)
+	if err := run(os.Stdout, o); err != nil {
+		if errors.Is(err, errUsage) {
+			fmt.Fprintln(os.Stderr, "需要 -out（备份）或 -restore（恢复）")
+			os.Exit(2)
 		}
-		fmt.Printf("已恢复: %s -> %s\n", *restore, *dbPath)
-	case *out != "":
-		if err := backup.Backup(*dbPath, *out, *keep, *verify); err != nil {
-			fmt.Fprintf(os.Stderr, "备份失败: %v\n", err)
-			os.Exit(1)
-		}
-		fmt.Printf("已备份: %s -> %s\n", *dbPath, *out)
-	default:
-		fmt.Fprintln(os.Stderr, "需要 -out（备份）或 -restore（恢复）")
-		os.Exit(2)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
+}
+
+// errUsage 表示用法错误（退出码 2）。
+var errUsage = errors.New("usage")
+
+// run 执行备份或恢复（可测）。
+func run(w io.Writer, o options) error {
+	switch {
+	case o.restore != "":
+		if err := restoreDB(o.restore, o.dbPath); err != nil {
+			return fmt.Errorf("恢复失败: %w", err)
+		}
+		fmt.Fprintf(w, "已恢复: %s -> %s\n", o.restore, o.dbPath)
+	case o.out != "":
+		if err := backup.Backup(o.dbPath, o.out, o.keep, o.verify); err != nil {
+			return fmt.Errorf("备份失败: %w", err)
+		}
+		fmt.Fprintf(w, "已备份: %s -> %s\n", o.dbPath, o.out)
+	default:
+		return errUsage
+	}
+	return nil
 }
 
 // restoreDB 从备份恢复（先备份当前库，再替换）。

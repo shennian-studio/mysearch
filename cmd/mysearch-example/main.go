@@ -9,12 +9,21 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 
 	"mysearch/internal/config"
 )
 
 func main() {
+	if err := run(os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+// run 生成示例配置并写入 w（可测）。
+func run(w io.Writer) error {
 	cfg := config.DefaultConfig()
 	// 用默认模板填充（与启动时 ensureDefaultTemplates 同一份定义）
 	for _, d := range config.DefaultTemplates() {
@@ -29,8 +38,8 @@ func main() {
 	}
 	out, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "marshal: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("marshal: %w", err)
 	}
-	fmt.Println(string(out))
+	fmt.Fprintln(w, string(out))
+	return nil
 }

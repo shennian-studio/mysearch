@@ -30,6 +30,9 @@ func newClient(g *global) *client {
 
 // do 发请求；method/path/body 语义与 HTTP API 一致
 func (c *client) do(method, path string, body any) (map[string]any, error) {
+	if c.http == nil {
+		c.http = &http.Client{Timeout: time.Duration(c.timeout) * time.Second}
+	}
 	var rdr io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
