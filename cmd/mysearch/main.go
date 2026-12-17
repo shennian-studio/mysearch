@@ -123,6 +123,16 @@ func main() {
 	}
 	cfg.Bind = bind
 
+	// 配置文件含令牌时权限应收紧（其他用户可读 = 令牌泄露）
+	if cfg.AuthEnabled() {
+		if fi, err := os.Stat(*cfgPath); err == nil {
+			if perm := fi.Mode().Perm(); perm&0o077 != 0 {
+				logger.System(logx.Warn, "配置文件含访问令牌但权限过宽，建议 chmod 600",
+					map[string]any{"path": *cfgPath, "mode": fmt.Sprintf("%04o", perm)})
+			}
+		}
+	}
+
 	srv := server.New(cfg, gw, web, logger)
 	srv.SetConfigPath(*cfgPath)
 	logger.System(logx.Info, "mysearch started", map[string]any{

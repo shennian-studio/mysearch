@@ -7,7 +7,7 @@ mysearch-cli [--base-url URL] [--token TOKEN] [--pretty] [--timeout SEC] <comman
 ```
 
 - `--base-url`：服务地址，默认 `http://127.0.0.1:8788`（或环境变量 `MYSEARCH_URL`）
-- `--token`：Bearer 令牌（环境变量 `MYSEARCH_TOKEN`）
+- `--token`：Bearer 令牌（环境变量 `MYSEARCH_TOKEN`）——服务端启用鉴权时必填
 - `--timeout`：单次请求超时秒数，默认 120
 - 退出码：`0` 成功 / `1` 运行错误（服务不可达、HTTP 错误）/ `2` 用法错误
 
@@ -38,6 +38,22 @@ mysearch-cli [--base-url URL] [--token TOKEN] [--pretty] [--timeout SEC] <comman
 | `proxy preview\|import\|test` | 代理池操作 |
 | `mcp-tools` | 列出 MCP 工具 |
 | `mcp <tool> [--arg:key=value] [--arg-json:key=<json>]` | 调用 MCP 工具 |
+
+## 鉴权
+
+服务端配置了 `token` 时，所有 `/api/*` 与 `/mcp` 都需要令牌：
+
+```bash
+export MYSEARCH_TOKEN=your-token        # 推荐
+mysearch-cli search "golang"            # 自动带上
+mysearch-cli --token other search "x"   # 临时指定
+
+mysearch-cli health
+# → {"alive":true,"auth_ok":true,...}    auth_ok=false 说明令牌错/缺失
+```
+
+**注意**：`health` 同时做两件事——`/healthz` 存活探针（豁免鉴权，任何人可探活）
+与 `/api/status` 鉴权自检（受保护）。所以 `auth_ok` 才是令牌是否正确的判据。
 
 ## 错误输出
 

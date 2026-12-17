@@ -95,6 +95,13 @@ mysearch-cli help                                # 全部命令
   - 注册表见 `internal/provider/registry.go`，API 型实现见 `internal/provider/api.go`
   - SearXNG 类源默认从 **searx.space 聚合表**拉实例，按每站标注自动选出口（`ech+moli` / `mihomo` / `direct`），见 `docs/searxng公共实例清单.md`
 - `instances[*].proxyPool`：引用 `proxyPools` 的 key；空 = 直连
+- `token`：访问令牌（Bearer）。**留空 = 不启用鉴权**；填了之后所有 `/api/*` 与 `/mcp`
+  都需携带 `Authorization: Bearer <token>`（也支持 `X-Mysearch-Token` 头 /
+  GET 的 `?token=`）。多个令牌用 `tokens` 数组（轮换期新旧并存），或用环境变量
+  `MYSEARCH_TOKEN`（逗号分隔，**优先于配置文件**，避免明文落盘）。
+  ⚠️ 配了 token 却监听 `0.0.0.0` 时，服务会自动收回 `127.0.0.1` 并告警
+  （要对外提供服务：用反向代理 + `allowUnauthenticated: true`）。
+  含 token 的配置文件建议 `chmod 600`（启动时会检查并告警）。
 - `memory.maxResults`：单次最大结果数（默认 10）；`dbPath` 搜索库路径（相对路径按配置文件目录解析）；`backupIntervalSec`/`backupKeep`/`dedupIntervalSec` 见备份/去重说明
 - `moli`：`mode`（`cli` 一次性 / `cdp` serve 常驻）、`bin`（二进制路径）、`url`（serve 地址，如 `http://127.0.0.1:9222`）、`maxTab`（>8 关最旧）、`memoryLimitMb`（>1024 重启回收）、`cookieJar`（serve cookie 落盘）、`maxConcurrent`（cli 并发上限）
 - `webFetch`：`proxy`（出口代理，如 `mihomo-jp`）/ `proxyDomains`（域名级代理）/ `defaultMode`（`direct`/`proxy`）；webfetch 单发走 cli 抓取

@@ -60,11 +60,6 @@ func (f *flagSet) get(key, def string) string {
 	return def
 }
 
-func (f *flagSet) has(key string) bool {
-	_, ok := f.vals[key]
-	return ok
-}
-
 func (f *flagSet) intVal(key string, def int) int {
 	if v, ok := f.vals[key]; ok {
 		if n, err := parseInt(v); err == nil {

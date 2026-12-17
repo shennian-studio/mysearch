@@ -1,7 +1,6 @@
 package server
 
 import (
-	"crypto/subtle"
 	"net/http"
 	"strings"
 )
@@ -85,9 +84,4 @@ func (s *Server) countAuthFailure() {
 	if s.gw != nil && s.gw.monitor != nil {
 		s.gw.monitor.RecordAuthFailure()
 	}
-}
-
-// tokensEqual 常量时间比较两个令牌（供中间件外的场景使用）。
-func tokensEqual(a, b string) bool {
-	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
