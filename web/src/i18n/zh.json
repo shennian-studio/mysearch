@@ -42,7 +42,8 @@
     "exit": "出口",
     "empty": "输入搜索词开始 · 同样的查询会优先命中本地搜索库",
     "emptySub": "勾选\"强制最新\"可绕过搜索库直接请上游",
-    "answer": "直接回答"
+    "answer": "直接回答",
+    "noUrlTitle": "（无链接）"
   },
   "knowledge": {
     "memoryCount": "知识条目",

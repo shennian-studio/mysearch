@@ -155,28 +155,38 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
                     {i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1.5 text-[15px] font-medium text-blue-400 hover:underline">
-                      {r.title || r.url}
-                      <ExternalLink className="mt-1 h-3 w-3 shrink-0 opacity-60" />
-                    </a>
+                    {r.url && /^https?:\/\//.test(r.url) ? (
+                      <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1.5 text-[15px] font-medium text-blue-400 hover:underline">
+                        {r.title || r.url}
+                        <ExternalLink className="mt-1 h-3 w-3 shrink-0 opacity-60" />
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-start gap-1.5 text-[15px] font-medium" style={{ color: 'var(--text-sub)' }}>
+                        {r.title || r.url || t('search.noUrlTitle')}
+                      </span>
+                    )}
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
-                      <span className="font-mono">{r.display_url}</span>
+                      {r.display_url && r.display_url !== 'null' && <span className="font-mono">{r.display_url}</span>}
                       {r.engine && <Badge>{r.engine}</Badge>}
                       {r.published_at && <Badge>{r.published_at}</Badge>}
                     </div>
                     {r.snippet && <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--text-sub)' }}>{r.snippet}</p>}
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <button
-                        onClick={() => fetchContent(r.url)}
-                        disabled={fetching === r.url}
-                        className="rounded-lg border px-2.5 py-1 text-[11px] transition hover:border-emerald-500/40 disabled:opacity-50"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-dim)', background: 'transparent' }}
-                      >
-                        {fetching === r.url ? <Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> : null}
-                        {t('search.fetchContent')}
-                      </button>
-                      {fetched[r.url]?.error && (
-                        <span className="text-[11px]" style={{ color: 'var(--text-sub)' }}>{fetched[r.url].error}</span>
+                      {r.url && /^https?:\/\//.test(r.url) && (
+                        <>
+                          <button
+                            onClick={() => fetchContent(r.url)}
+                            disabled={fetching === r.url}
+                            className="rounded-lg border px-2.5 py-1 text-[11px] transition hover:border-emerald-500/40 disabled:opacity-50"
+                            style={{ borderColor: 'var(--border)', color: 'var(--text-dim)', background: 'transparent' }}
+                          >
+                            {fetching === r.url ? <Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> : null}
+                            {t('search.fetchContent')}
+                          </button>
+                          {fetched[r.url]?.error && (
+                            <span className="text-[11px]" style={{ color: 'var(--text-sub)' }}>{fetched[r.url].error}</span>
+                          )}
+                        </>
                       )}
                     </div>
                     {fetched[r.url]?.text && (

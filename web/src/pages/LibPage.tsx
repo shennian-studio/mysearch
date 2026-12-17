@@ -427,14 +427,20 @@ export function LibPage() {
               <div key={r.content_hash || r.url} className="flex items-start gap-3 px-5 py-3 text-sm">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
-                    <a
-                      href={r.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-mono text-sm" style={{ color: 'var(--text)' }}
-                    >
-                      {r.title || r.url}
-                    </a>
+                    {r.url && /^https?:\/\//.test(r.url) ? (
+                      <a
+                        href={r.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono text-sm" style={{ color: 'var(--text)' }}
+                      >
+                        {r.title || r.url}
+                      </a>
+                    ) : (
+                      <span className="font-mono text-sm" style={{ color: 'var(--text)' }}>
+                        {r.title || r.url || '-'}
+                      </span>
+                    )}
                     <Badge tone={r.engine ? 'green' : 'gray'}>
                       {r.engine || 'lib'}
                     </Badge>

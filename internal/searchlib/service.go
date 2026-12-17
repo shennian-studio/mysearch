@@ -21,6 +21,16 @@ func ContentHash(title, url, snippet string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// normalizeURL 归一化结果 URL：去空白，剔除上游把 null/undefined 序列化成字符串的情况。
+func normalizeURL(u string) string {
+	u = strings.TrimSpace(u)
+	switch strings.ToLower(u) {
+	case "", "null", "nil", "undefined", "none":
+		return ""
+	}
+	return u
+}
+
 // ImportFromSearchOutcome 把 search.Outcome 转成 Item 并准备导入。
 // provider 为该条目的导入来源标记（如 "searxng-moli"、"baidu-moli" 等）。
 func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
@@ -32,6 +42,12 @@ func ImportFromSearchOutcome(outcome search.Outcome, provider string) []Item {
 
 	for i, r := range outcome.Results {
 		if r.Title == "" {
+			continue
+		}
+		// URL 归一：上游偶发返回字符串 "null"/"undefined" 或空白 → 视为无链接，
+		// 不入库存脏数据（否则前端会渲染出可点击的 /null 链接）。
+		r.URL = normalizeURL(r.URL)
+		if r.URL == "" {
 			continue
 		}
 		hash := ContentHash(r.Title, r.URL, r.Snippet)

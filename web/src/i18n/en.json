@@ -42,7 +42,8 @@
     "empty": "Type a query to start · identical queries hit the local search library first",
     "emptySub": "Check \"Fresh\" to bypass the search library and go upstream",
     "answer": "Direct answer",
-    "fetchContent": "Fetch content"
+    "fetchContent": "Fetch content",
+    "noUrlTitle": "(no link)"
   },
   "knowledge": {
     "memoryCount": "Knowledge items",

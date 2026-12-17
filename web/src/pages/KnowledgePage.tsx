@@ -111,9 +111,13 @@ export function KnowledgePage() {
                 {(h.results ?? []).slice(0, 6).map((r: Result, i: number) => (
                   <div key={i} className="flex items-start gap-2 text-sm" style={{ color: 'var(--text-sub)' }}>
                     <span className="text-emerald-500/60">·</span>
-                    <a href={r.url} target="_blank" rel="noreferrer" className="truncate hover:text-blue-400 hover:underline">
-                      {r.title || r.url}
-                    </a>
+                    {r.url && /^https?:\/\//.test(r.url) ? (
+                      <a href={r.url} target="_blank" rel="noreferrer" className="truncate hover:text-blue-400 hover:underline">
+                        {r.title || r.url}
+                      </a>
+                    ) : (
+                      <span className="truncate">{r.title || r.url || '-'}</span>
+                    )}
                   </div>
                 ))}
               </div>
