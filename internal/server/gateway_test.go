@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,19 +125,47 @@ func TestSelectTemplatesSpecific(t *testing.T) {
 	}
 }
 
-func TestSelectTemplatesFallsBackToAllEnabled(t *testing.T) {
+func TestSelectTemplatesRejectsUnknown(t *testing.T) {
+	// 指定了不存在的模板 → 不再静默回退全部源。
+	// 旧行为（回退全部）会让调用方以为在搜 A、实际搜了 B，是最难查的一类问题。
 	g, cfg := newGateway(t)
 	cfg.Templates["baidu-moli"] = &config.Template{Name: "baidu-moli", Type: "baidu-moli", Kind: "moli", Enabled: true}
 	got := g.selectTemplates("does-not-exist")
-	if len(got) == 0 {
-		t.Error("unknown template should fall back to enabled templates")
+	if len(got) != 0 {
+		t.Errorf("未知模板应返回空（不静默回退），实际 %v", got)
 	}
-	seen := map[string]bool{}
-	for _, n := range got {
-		seen[n] = true
+	// 错误信息应指出原因
+	err := g.externalTemplateError("does-not-exist")
+	if err == nil {
+		t.Fatal("应给出错误说明")
 	}
-	if !seen["bing"] || !seen["baidu-moli"] {
-		t.Errorf("fallback should include all enabled templates, got %v", got)
+	if !strings.Contains(err.Error(), "unknown template") {
+		t.Errorf("错误信息应说明未知模板，实际 %q", err.Error())
+	}
+}
+
+func TestSelectTemplatesRejectsDisabled(t *testing.T) {
+	g, cfg := newGateway(t)
+	cfg.Templates["bing"].Enabled = false
+	got := g.selectTemplates("bing")
+	if len(got) != 0 {
+		t.Errorf("禁用模板应返回空，实际 %v", got)
+	}
+	err := g.externalTemplateError("bing")
+	if err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Errorf("错误信息应说明模板被禁用，实际 %v", err)
+	}
+}
+
+func TestSelectTemplatesRejectsLocal(t *testing.T) {
+	// local 是本地搜索库，不走外网轮询
+	g, _ := newGateway(t)
+	if got := g.selectTemplates("local"); len(got) != 0 {
+		t.Errorf("local 不应进外网模板列表，实际 %v", got)
+	}
+	err := g.externalTemplateError("local")
+	if err == nil || !strings.Contains(err.Error(), "local") {
+		t.Errorf("错误信息应说明是本地库，实际 %v", err)
 	}
 }
 

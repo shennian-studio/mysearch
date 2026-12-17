@@ -81,3 +81,6 @@ func TestDiffbotRequiresKey(t *testing.T) {
 		t.Error("diffbot 无 key 应返回错误")
 	}
 }
+
+// boolPtr 测试辅助：Template.Enabled 是 *bool
+func boolPtr(b bool) *bool { return &b }

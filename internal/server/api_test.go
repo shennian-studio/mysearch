@@ -399,3 +399,6 @@ func TestSettingsPostPreservesMissing(t *testing.T) {
 		t.Errorf("内存 cooldownMs=%d", s.cfg.CooldownMs)
 	}
 }
+
+// boolPtr 测试辅助：Template.Enabled 是 *bool
+func boolPtr(b bool) *bool { return &b }

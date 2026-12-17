@@ -213,3 +213,6 @@ func TestRateLimitConfigKeepsExplicitValues(t *testing.T) {
 		t.Errorf("显式值被覆盖: %+v", rc)
 	}
 }
+
+// boolPtr 测试辅助：Template.Enabled 是 *bool
+func boolPtr(b bool) *bool { return &b }

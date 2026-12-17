@@ -20,7 +20,7 @@ func TestConfigGlobalAccessors(t *testing.T) {
     {"id":"bing-1","template":"bing","name":"B1","enabled":true},
     {"id":"bing-2","template":"bing","name":"B2","enabled":false}
   ],
-  "proxyPools": {"p1": {"proxies":["http://127.0.0.1:1"]}}
+  "proxyPools": {"p1": {"proxyUrl":"http://127.0.0.1:1"}}
 }`
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestEgressOf(t *testing.T) {
 	body := `{
   "templates": {"bing": {"name":"bing","type":"bing","enabled":true}, "duckduckgo": {"name":"duckduckgo","type":"duckduckgo","enabled":true}},
   "instances": [{"id":"b1","template":"bing","enabled":true,"proxyPool":"p1"}],
-  "proxyPools": {"p1": {"proxyUrl":"http://127.0.0.1:8080","isActive":true}}
+  "proxyPools": {"p1": {"proxyUrl":"http://127.0.0.1:8080"}}
 }`
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)

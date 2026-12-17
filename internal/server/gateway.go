@@ -199,6 +199,9 @@ func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error
 	ctx := context.Background()
 	templates := g.selectExternalTemplates(tmpl)
 	if len(templates) == 0 {
+		if tmpl != "" {
+			return search.Outcome{}, g.externalTemplateError(tmpl)
+		}
 		return search.Outcome{}, fmt.Errorf("no enabled provider")
 	}
 	startIdx := g.pickStart(templates)
@@ -249,6 +252,9 @@ const defaultAggregateTimeoutMs = 8000
 func (g *Gateway) searchAggregate(query, tmpl string, max int) (search.Outcome, error) {
 	templates := g.selectExternalTemplates(tmpl)
 	if len(templates) == 0 {
+		if tmpl != "" {
+			return search.Outcome{}, g.externalTemplateError(tmpl)
+		}
 		return search.Outcome{}, fmt.Errorf("no enabled provider")
 	}
 	startIdx := g.pickStart(templates)
@@ -352,6 +358,20 @@ func (g *Gateway) WebFetch(rawURL string, waitMs int) (webfetch.Result, error) {
 
 // selectExternalTemplates 返回可用于外网选路的模板名列表。
 // local 模板（Type=="local"）只查本地搜索库，不参与外网选路。
+// externalTemplateError 说明指定模板为何不可用（供错误信息给出可操作提示）。
+func (g *Gateway) externalTemplateError(tmpl string) error {
+	t := g.cfg.Template(tmpl)
+	switch {
+	case t == nil:
+		return fmt.Errorf("unknown template: %q（可用: %s）", tmpl, strings.Join(g.cfg.TemplateNames(), ", "))
+	case !t.Enabled:
+		return fmt.Errorf("template %q is disabled", tmpl)
+	case t.Type == "local":
+		return fmt.Errorf("template %q is local search library (not an external provider)", tmpl)
+	}
+	return nil
+}
+
 func (g *Gateway) selectExternalTemplates(tmpl string) []string {
 	allEnabled := []string{}
 	for name, t := range g.cfg.Templates {
@@ -362,11 +382,20 @@ func (g *Gateway) selectExternalTemplates(tmpl string) []string {
 	sort.Strings(allEnabled)
 
 	if tmpl != "" {
-		if t := g.cfg.Template(tmpl); t != nil && t.Enabled && t.Type != "local" {
+		t := g.cfg.Template(tmpl)
+		switch {
+		case t == nil:
+			// 指定了不存在的模板 → 明确报错（不静默换成别的源：
+			// 调用方以为在搜 A，实际搜了 B，是最难查的一类问题）
+			return nil
+		case !t.Enabled:
+			return nil
+		case t.Type == "local":
+			// local 是本地搜索库，不走外网轮询
+			return nil
+		default:
 			return []string{tmpl}
 		}
-		// 未知/禁用/local 模板：回退全部可用外网模板
-		return allEnabled
 	}
 	return allEnabled
 }
