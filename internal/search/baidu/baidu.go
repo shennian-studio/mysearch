@@ -42,7 +42,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		}
 	}
 	params := url.Values{"wd": {query}}
-	rawURL := "https://www.baidu.com/s?" + params.Encode()
+	rawURL := search.SearchBase(ctx, "https://www.baidu.com") + "/s?" + params.Encode()
 	key := moli.HostOf(rawURL) + ":direct"
 
 	// 关键：百度 SERP 的结果块是 JS 动态插入的，默认 --wait domcontentloaded 返回太早（拿到验证码页/空页）。

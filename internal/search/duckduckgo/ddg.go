@@ -48,7 +48,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 
 	// step1: 取 vqd（POST 表单）
 	form := url.Values{"q": {query}}
-	req1, err := http.NewRequestWithContext(ctx.Ctx, http.MethodPost, "https://duckduckgo.com/", strings.NewReader(form.Encode()))
+	req1, err := http.NewRequestWithContext(ctx.Ctx, http.MethodPost, search.SearchBase(ctx, "https://duckduckgo.com")+"/", strings.NewReader(form.Encode()))
 	if err != nil {
 		return search.Outcome{}, err
 	}

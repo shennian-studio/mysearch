@@ -1,7 +1,10 @@
 // Package search 定义统一搜索数据模型与 provider 契约（照搬 myrelay 的 SearchResult）。
 package search
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // Result 归一化后的单条搜索结果（对齐 myrelay SearchResult）
 type Result struct {
@@ -55,6 +58,16 @@ type Ctx struct {
 	APIKey    string
 	Extra     map[string]string
 	TimeoutMs int
+}
+
+// SearchBase 返回搜索源的基础 URL。
+// 默认用官方端点；ctx.Extra["search_base"] 可覆盖 —— 指向镜像站/自建代理/测试服务器。
+// 例：{"search_base": "http://127.0.0.1:8080"} → 请求打到该地址。
+func SearchBase(ctx Ctx, def string) string {
+	if v := strings.TrimSpace(ctx.Extra["search_base"]); v != "" {
+		return strings.TrimRight(v, "/")
+	}
+	return def
 }
 
 // Provider 搜索供应商契约

@@ -135,7 +135,7 @@ func Registry(ctx search.Ctx) []InstanceInfo {
 		}
 	}
 
-	list := fetchRegistryList(ctx)
+	list := registryFetch(ctx)
 	if len(list) > 0 {
 		regList = list
 		regAt = now
@@ -196,6 +196,9 @@ func applyAnnotations(list []InstanceInfo) []InstanceInfo {
 
 // fetchRegistryList 拉 searx.space 注册表并按真实字段过滤。
 // 注册表结构：instances{url: {network_type, main, http{status_code, grade, score}, timing{initial/search{success_percentage}}, version}}
+// registryFetch 拉取聚合表（默认实现；测试可替换以避免真实网络）。
+var registryFetch = fetchRegistryList
+
 func fetchRegistryList(ctx search.Ctx) []InstanceInfo {
 	// 注册表源在境外（searx.space 直连 204 不通），优先用 egress 里的 mihomo 出口；
 	// 没有就用 ctx 自身出口（实例的代理池）。

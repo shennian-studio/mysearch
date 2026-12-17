@@ -32,9 +32,9 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	if err != nil {
 		return search.Outcome{}, err
 	}
-	base := "https://cn.bing.com/search"
+	base := search.SearchBase(ctx, "https://cn.bing.com") + "/search"
 	if ctx.Egress.Proxy != "" {
-		base = "https://www.bing.com/search"
+		base = search.SearchBase(ctx, "https://www.bing.com") + "/search"
 	}
 	params := url.Values{"q": {query}, "ensearch": {"0"}}
 	html, err := search.FetchText(hc, ctx, base+"?"+params.Encode(), "")

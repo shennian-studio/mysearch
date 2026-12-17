@@ -52,7 +52,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	}
 	// 神马搜索结果页（手机端 m.sm.cn，含 data-reco）
 	params := url.Values{"q": {query}}
-	rawURL := "https://m.sm.cn/s?" + params.Encode()
+	rawURL := search.SearchBase(ctx, "https://m.sm.cn") + "/s?" + params.Encode()
 	mode := "direct"
 	if ctx.Extra["ech_proxy"] != "" {
 		mode = "ech"

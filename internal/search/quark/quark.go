@@ -47,7 +47,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		}
 	}
 	params := url.Values{"q": {query}}
-	rawURL := "https://so.quark.cn/s?" + params.Encode()
+	rawURL := search.SearchBase(ctx, "https://so.quark.cn") + "/s?" + params.Encode()
 	mode := "direct"
 	if ctx.Extra["ech_proxy"] != "" {
 		mode = "ech"
