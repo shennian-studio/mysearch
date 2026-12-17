@@ -87,6 +87,9 @@ func New(dir string) *Logger {
 
 // SetLevel 设置全局过滤级别
 func (l *Logger) SetLevel(lv Level) {
+	if l == nil {
+		return
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.level = lv
@@ -94,6 +97,9 @@ func (l *Logger) SetLevel(lv Level) {
 
 // Level 当前级别
 func (l *Logger) Level() Level {
+	if l == nil {
+		return Info
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.level
@@ -141,7 +147,38 @@ func (l *Logger) Search(query, provider string, status int, ms int64, errMsg str
 	if errMsg != "" {
 		kv["error"] = errMsg
 	}
-	l.write("search", Info, query, kv)
+	l.writeSearch(query, kv)
+}
+
+// writeSearch 写搜索日志：query 进 Entry.Query 字段（前端按 query 字段展示）。
+func (l *Logger) writeSearch(query string, kv map[string]any) {
+	if l == nil || Info > l.Level() {
+		return
+	}
+	fields := map[string]any{}
+	for k, v := range kv {
+		fields[k] = v
+	}
+	entry := Entry{
+		Time:   time.Now().Format(time.RFC3339),
+		Level:  Info.String(),
+		File:   "search",
+		Msg:    query,
+		Query:  query,
+		Fields: fields,
+	}
+	b, err := json.Marshal(entry)
+	if err != nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	f, err := os.OpenFile(l.path("search"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write(append(b, '\n'))
+	_ = f.Close()
 }
 
 // System 记一条系统日志（system.log）
@@ -154,6 +191,9 @@ func (l *Logger) System(lv Level, msg string, kv map[string]any) {
 
 // Files 已有日志文件
 func (l *Logger) Files() []string {
+	if l == nil {
+		return nil
+	}
 	ents, _ := os.ReadDir(l.dir)
 	var out []string
 	for _, e := range ents {
