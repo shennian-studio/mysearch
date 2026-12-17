@@ -40,6 +40,13 @@ func Handler(gw Searcher, templates []string) http.HandlerFunc {
 	tools := buildTools(gw, templates)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		// MCP over HTTP 只接受 POST（Streamable HTTP 规范）
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			writeErr(w, nil, -32600, "POST required")
+			return
+		}
 		var req struct {
 			JSONRPC string         `json:"jsonrpc"`
 			ID      any            `json:"id"`
@@ -143,6 +150,9 @@ func buildTools(gw Searcher, templates []string) []Tool {
 		Description: "通用搜索：先查本地知识库，命中高可信直接返回，否则聚合所有启用的搜索供应商。返回统一 SearchResult。",
 		InputSchema: querySchema(),
 		call: func(args map[string]any) (any, error) {
+			if gw == nil {
+				return nil, fmt.Errorf("gateway not initialized")
+			}
 			query, _ := args["query"].(string)
 			max := toInt(args["max_results"], 10)
 			fresh, _ := args["fresh"].(bool)
@@ -161,6 +171,9 @@ func buildTools(gw Searcher, templates []string) []Tool {
 			Description: desc,
 			InputSchema: querySchema(),
 			call: func(args map[string]any) (any, error) {
+				if gw == nil {
+					return nil, fmt.Errorf("gateway not initialized")
+				}
 				query, _ := args["query"].(string)
 				max := toInt(args["max_results"], 10)
 				fresh, _ := args["fresh"].(bool)
@@ -181,6 +194,9 @@ func buildTools(gw Searcher, templates []string) []Tool {
 		},
 		call: func(args map[string]any) (any, error) {
 			query, _ := args["query"].(string)
+			if gw == nil {
+				return nil, fmt.Errorf("gateway not initialized")
+			}
 			return gw.KnowledgeSearch(query)
 		},
 	})
@@ -215,6 +231,9 @@ func buildTools(gw Searcher, templates []string) []Tool {
 		call: func(args map[string]any) (any, error) {
 			url, _ := args["url"].(string)
 			waitMs := toInt(args["wait_ms"], 0)
+			if gw == nil {
+				return nil, fmt.Errorf("gateway not initialized")
+			}
 			return gw.WebFetch(url, waitMs)
 		},
 		render: func(res any) (string, bool) {
@@ -240,6 +259,9 @@ func buildTools(gw Searcher, templates []string) []Tool {
 		call: func(args map[string]any) (any, error) {
 			query, _ := args["query"].(string)
 			max := toInt(args["max"], 10)
+			if gw == nil {
+				return nil, fmt.Errorf("gateway not initialized")
+			}
 			return gw.LibSearch(query, max)
 		},
 	})
@@ -276,6 +298,9 @@ func buildTools(gw Searcher, templates []string) []Tool {
 			if r, ok := args["raw"].(map[string]any); ok {
 				raw = r
 			}
+			if gw == nil {
+				return nil, fmt.Errorf("gateway not initialized")
+			}
 			n, err := gw.LibImport(query, provider, results, raw, conf)
 			if err != nil {
 				return nil, err
@@ -293,6 +318,9 @@ func buildTools(gw Searcher, templates []string) []Tool {
 			"required":   []string{},
 		},
 		call: func(args map[string]any) (any, error) {
+			if gw == nil {
+				return nil, fmt.Errorf("gateway not initialized")
+			}
 			n, err := gw.DedupLib()
 			if err != nil {
 				return nil, err
