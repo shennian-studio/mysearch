@@ -40,9 +40,19 @@ jobs:
         run: |
           mkdir -p dist
           for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
-            GOOS="${t%/*}" GOARCH="${t#*/}" CGO_ENABLED=0 \
+            os="${t%/*}"; arch="${t#*/}"
+            # 网关（服务端）
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
               go build -ldflags "-X main.version=$VERSION" \
-              -o "dist/mysearch-${t%/*}-${t#*/}" ./cmd/mysearch
+              -o "dist/mysearch-${os}-${arch}" ./cmd/mysearch
+            # AI/脚本 CLI（客户端，与网关同版本号）
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
+              go build -ldflags "-X main.version=$VERSION" \
+              -o "dist/mysearch-cli-${os}-${arch}" ./cmd/mysearch-cli
+            # 备份工具（运维）
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
+              go build -ldflags "-X main.version=$VERSION" \
+              -o "dist/mysearch-backup-${os}-${arch}" ./cmd/mysearch-backup
           done
       - name: create release
         uses: softprops/action-gh-release@v2

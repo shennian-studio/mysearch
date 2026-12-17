@@ -33,7 +33,7 @@ jobs:
       - name: 覆盖门槛（非 cmd 包不允许 0%）
         run: |
           go test ./... -cover 2>&1 | awk -F'\t' '
-            /coverage: 0.0%/ && $1 !~ /cmd\// { print "::error::" $1 " 覆盖率为 0%"; bad=1 }
+            /coverage: 0.0%/ { pkg=$2; if (pkg !~ /cmd\//) { print "::error::" pkg " 覆盖率为 0%"; bad=1 } }
             END { exit bad }'
       - name: 依赖漏洞扫描（govulncheck，阻断式）
         run: |

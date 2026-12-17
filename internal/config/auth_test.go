@@ -64,19 +64,21 @@ func TestTokenValid(t *testing.T) {
 func TestEffectiveBindVariants(t *testing.T) {
 	cases := []struct {
 		name     string
-		cfg      Config
+		bind     string
+		token    string
+		allowUna bool
 		wantBind string
 		wantDown bool
 	}{
-		{"无token保持绑定", Config{Bind: "0.0.0.0"}, "0.0.0.0", false},
-		{"有token收回回环", Config{Bind: "0.0.0.0", Token: "x"}, "127.0.0.1", true},
-		{"有token且已是回环", Config{Bind: "127.0.0.1", Token: "x"}, "127.0.0.1", false},
-		{"有token显式允许", Config{Bind: "0.0.0.0", Token: "x", AllowUnauthenticated: true}, "0.0.0.0", false},
-		{"空绑定按默认处理", Config{Bind: "", Token: "x"}, "127.0.0.1", false},
-		{"IPv6通配", Config{Bind: "::", Token: "x"}, "127.0.0.1", true},
+		{"无token保持绑定", "0.0.0.0", "", false, "0.0.0.0", false},
+		{"有token收回回环", "0.0.0.0", "x", false, "127.0.0.1", true},
+		{"有token且已是回环", "127.0.0.1", "x", false, "127.0.0.1", false},
+		{"有token显式允许", "0.0.0.0", "x", true, "0.0.0.0", false},
+		{"空绑定按默认处理", "", "x", false, "127.0.0.1", false},
+		{"IPv6通配", "::", "x", false, "127.0.0.1", true},
 	}
 	for _, c := range cases {
-		cfg := c.cfg
+		cfg := &Config{Bind: c.bind, Token: c.token, AllowUnauthenticated: c.allowUna}
 		bind, down := cfg.EffectiveBind()
 		if bind != c.wantBind || down != c.wantDown {
 			t.Errorf("%s: EffectiveBind = (%s,%v), want (%s,%v)", c.name, bind, down, c.wantBind, c.wantDown)
