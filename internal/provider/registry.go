@@ -12,6 +12,7 @@ import (
 	bf "mysearch/internal/search/bing"
 	bfm "mysearch/internal/search/bingmoli"
 	df "mysearch/internal/search/duckduckgo"
+	dfm "mysearch/internal/search/duckduckgomoli"
 	mg "mysearch/internal/search/marginalia"
 	qk "mysearch/internal/search/quark"
 	sf "mysearch/internal/search/searxng"
@@ -39,6 +40,7 @@ func Register(kind string, f Factory) {
 
 func init() {
 	Register("duckduckgo", func(i *config.Instance, _ string) search.Provider { return df.New() })
+	Register("duckduckgo-moli", func(i *config.Instance, _ string) search.Provider { return dfm.New() })
 	Register("bing", func(i *config.Instance, _ string) search.Provider { return bf.New() })
 	Register("bing-moli", func(i *config.Instance, _ string) search.Provider { return bfm.New() })
 	Register("baidu-moli", func(i *config.Instance, _ string) search.Provider { return bdf.New() })

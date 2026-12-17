@@ -21,6 +21,7 @@ func defaultFields() (cx, moli, searxng, searxngMoli []Field) {
 	moli = []Field{
 		{Key: "moli_bin", Label: "moli 路径", Help: "如 /usr/local/bin/moli；留空用 PATH 里的 moli"},
 		{Key: "moli_wait_ms", Label: "等待毫秒", Help: "页面加载等待，默认 15000"},
+		{Key: "egress", Label: "出口映射", Help: `JSON：{"mihomo":"http://192.168.31.213:10007","ech":"http://127.0.0.1:10090"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool`},
 	}
 	egressHelp := `JSON：{"mihomo":"http://192.168.31.213:10020","ech":"http://127.0.0.1:10090"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口`
 	searxng = []Field{
@@ -47,6 +48,7 @@ func DefaultTemplates() []TemplateDef {
 		// —— 无头浏览器源（moli 专区）——
 		{"baidu-moli", "baidu-moli", "百度 (Moli)", "", "https://www.baidu.com", "无头浏览器抓百度（百度 SERP 是 JS 渲染页，纯 HTTP 拿不到结果；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		{"bing-moli", "bing-moli", "Bing (Moli)", "", "https://www.bing.com", "无头浏览器抓 Bing（CLI 一次性 fetch，需本机装 moli；适合 plain HTTP 被挑战时）", true, false, 0, "moli", fieldsMoli},
+		{"duckduckgo-moli", "duckduckgo-moli", "DuckDuckGo (Moli)", "", "https://duckduckgo.com", "无头浏览器抓 DDG HTML 结果页（d.js 已反爬，走 html 端点；需本机装 moli，境外走 mihomo 代理）", true, false, 0, "moli", fieldsMoli},
 		{"searxng-moli", "searxng-moli", "SearXNG (Moli)", "", "https://priv.au", "无头浏览器抓 SearXNG HTML 结果页（经 echproxy 出口过 DoH+ECH+PoW；需本机装 moli 与 echproxy）", true, false, 3600000, "moli", fieldsSearXNGMoli},
 		{"so360-moli", "so360-moli", "360搜索 (Moli)", "", "https://www.so.com", "无头浏览器抓 360 结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		{"sogou-moli", "sogou-moli", "搜狗搜索 (Moli)", "", "https://www.sogou.com", "无头浏览器抓搜狗结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
@@ -55,7 +57,7 @@ func DefaultTemplates() []TemplateDef {
 		{"quark-moli", "quark-moli", "夸克搜索 (Moli)", "", "https://so.quark.cn", "无头浏览器抓夸克结果页（国内源，JS 渲染需等结果块；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		{"marginalia-moli", "marginalia-moli", "Marginalia (Moli)", "", "https://search.marginalia.nu", "无头浏览器抓 Marginalia 结果页（有等待墙；经 echproxy 或 mihomo 代理均可；需本机装 moli）", true, false, 0, "moli", fieldsMoli},
 		// —— 抓取源（自己发 HTTP）——
-		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索，免 key", true, false, 0, "scrape", nil},
+		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索（html 端点，免 key；d.js JSON 已反爬弃用）", true, false, 0, "scrape", nil},
 		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil},
 		// SearXNG 公共实例 429 频繁，冷却学 SearXNG 自身的 suspended_times：1 小时
 		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索：默认从 searx.space 聚合表拉实例，按每站标注自动选出口（长冷却 1h）", true, false, 3600000, "scrape", fieldsSearXNG},

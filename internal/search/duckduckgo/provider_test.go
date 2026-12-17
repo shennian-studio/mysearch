@@ -1,73 +1,58 @@
 package duckduckgo
 
-// DuckDuckGo provider 测试：JSON/HTML 双通道解析、跳转 URL 解码、cookie 工具。
-
 import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
-func TestDDGParseJSONResults(t *testing.T) {
-	body := `[
-	  {"u":"https://golang.org/doc","title":"Go 文档","s":"编程语言"},
-	  {"u":"https://go.dev/blog","title":"<b>Go 博客</b>","s":"公告"},
-	  {"u":"","title":"无URL","s":"x"},
-	  {"u":"https://x.com","title":"","s":"x"}
-	]`
-	out := parseJSONResults(body, 10)
-	if len(out.Results) != 2 {
-		t.Fatalf("应解析 2 条（缺字段的跳过），实际 %d: %+v", len(out.Results), out.Results)
-	}
-	if out.Results[0].URL != "https://golang.org/doc" {
-		t.Errorf("URL = %q", out.Results[0].URL)
-	}
-	if out.Results[1].Title != "Go 博客" {
-		t.Errorf("标题应去标签，实际 %q", out.Results[1].Title)
-	}
-}
-
-func TestDDGParseJSONResultsDecodesRedirect(t *testing.T) {
-	// duckduckgo 的跳转链接（uddg 参数）应解出真实 URL
-	body := `[{"u":"https://duckduckgo.com/l/?uddg=https%3A%2F%2Fgolang.org%2Fdoc&rut=x","title":"T","s":"S"}]`
-	out := parseJSONResults(body, 10)
-	if len(out.Results) != 1 {
-		t.Fatalf("应解析 1 条，实际 %d", len(out.Results))
-	}
-	if out.Results[0].URL != "https://golang.org/doc" {
-		t.Errorf("跳转 URL 应解码，实际 %q", out.Results[0].URL)
-	}
-}
-
-func TestDDGParseJSONResultsMax(t *testing.T) {
-	body := `[
-	  {"u":"https://a.com","title":"A","s":"a"},
-	  {"u":"https://b.com","title":"B","s":"b"},
-	  {"u":"https://c.com","title":"C","s":"c"}
-	]`
-	out := parseJSONResults(body, 2)
-	if len(out.Results) != 2 {
-		t.Errorf("max=2 应返回 2 条，实际 %d", len(out.Results))
-	}
-}
-
-func TestDDGParseJSONResultsInvalidJSONFallsBackToHTML(t *testing.T) {
-	// 非法 JSON → 退回 HTML 解析（不 panic）
-	out := parseJSONResults("{not json", 10)
-	if len(out.Results) != 0 {
-		t.Errorf("应无结果，实际 %d", len(out.Results))
-	}
-}
-
-func TestDDGParseHTMLResults(t *testing.T) {
-	html := `<div class="result"><a class="result__a" href="https://golang.org/doc">Go 文档</a>
-	  <a class="result__snippet" href="#">编程语言文档</a></div>`
+func TestParseHTMLResults(t *testing.T) {
+	html := `<a class="result__a" href="https://golang.org/doc">Go 文档</a>
+	  <a class="result__snippet" href="#">编程语言文档</a>
+	  <a class="result__a" href="https://go.dev/blog">Go 博客</a>
+	  <a class="result__a" href="">空URL</a>
+	  <a class="result__a" href="https://x.com"></a>`
 	out := parseHTMLResults(html, 10)
-	if len(out.Results) == 0 {
-		t.Skip("DDG HTML 解析规则与构造 HTML 不匹配（页面结构可能已变），跳过断言")
+	if len(out.Results) != 2 {
+		t.Fatalf("应解析 2 条（空 u/t 被滤），实际 %d: %+v", len(out.Results), out.Results)
 	}
-	if out.Results[0].URL == "" {
-		t.Error("URL 不应为空")
+	if out.Results[0].URL != "https://golang.org/doc" || out.Results[0].Title != "Go 文档" {
+		t.Errorf("第一条错: %+v", out.Results[0])
+	}
+	if out.Results[0].Snippet != "编程语言文档" {
+		t.Errorf("摘要未提取: %q", out.Results[0].Snippet)
+	}
+	if out.Results[0].Engine != "duckduckgo" {
+		t.Errorf("engine 错: %q", out.Results[0].Engine)
+	}
+	if out.Results[1].URL != "https://go.dev/blog" {
+		t.Errorf("第二条 URL 错: %q", out.Results[1].URL)
+	}
+}
+
+func TestParseHTMLResultsMaxAndEmpty(t *testing.T) {
+	html := `<a class="result__a" href="https://a.com">A</a>
+	  <a class="result__a" href="https://b.com">B</a>
+	  <a class="result__a" href="https://c.com">C</a>`
+	if out := parseHTMLResults("", 10); len(out.Results) != 0 {
+		t.Errorf("空应 0")
+	}
+	if out := parseHTMLResults(html, 2); len(out.Results) != 2 {
+		t.Errorf("max=2 应 2，实际 %d", len(out.Results))
+	}
+}
+
+func TestDecodeRedirect(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"https://duckduckgo.com/l/?uddg=https%3A%2F%2Fgolang.org%2Fdoc&rut=x", "https://golang.org/doc"},
+		{"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgo.dev%2Fblog&rut=y", "https://go.dev/blog"},
+		{"https://example.com/direct&amp;a=1", "https://example.com/direct&a=1"},
+		{"//cdn.example.com/x", "https://cdn.example.com/x"},
+	}
+	for _, c := range cases {
+		if got := decodeRedirect(c.in); got != c.want {
+			t.Errorf("decodeRedirect(%q) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 
@@ -76,11 +61,9 @@ func TestDDGJoinCookies(t *testing.T) {
 		{Name: "a", Value: "1"},
 		{Name: "b", Value: "2"},
 	}
-	got := joinCookies(cs)
-	if got != "a=1; b=2" {
+	if got := joinCookies(cs); got != "a=1; b=2" {
 		t.Errorf("joinCookies = %q", got)
 	}
-	// 空输入
 	if got := joinCookies(nil); got != "" {
 		t.Errorf("nil 应返回空，实际 %q", got)
 	}
@@ -96,7 +79,6 @@ func TestDDGReadLimited(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	// 限制 5 字节
 	b, err := readLimited(resp, 5)
 	if err != nil {
 		t.Fatal(err)
