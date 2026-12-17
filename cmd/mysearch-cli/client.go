@@ -55,6 +55,15 @@ func (c *client) do(method, path string, body any) (map[string]any, error) {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
 
+	// 顶层是数组（如 /api/monitor/providers 返回数组）→ 包一层，保持输出恒为 JSON 对象
+	var arrOut []any
+	if err := json.Unmarshal(raw, &arrOut); err == nil {
+		if resp.StatusCode >= 400 {
+			return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		}
+		return map[string]any{"items": arrOut}, nil
+	}
+
 	// 非 JSON（少见）→ 原样返回
 	var out map[string]any
 	if err := json.Unmarshal(raw, &out); err != nil {

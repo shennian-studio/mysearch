@@ -134,6 +134,9 @@ func TestCLIAgainstStubServer(t *testing.T) {
 		case "/api/search":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"provider":"bing","results":[{"title":"t"}]}`))
+		case "/api/monitor/providers":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`[{"name":"bing","status":"healthy"}]`))
 		case "/api/nope":
 			w.WriteHeader(404)
 			_, _ = w.Write([]byte(`{"error":"not found"}`))
@@ -168,6 +171,20 @@ func TestCLIAgainstStubServer(t *testing.T) {
 	}
 	if s["provider"] != "bing" {
 		t.Errorf("search provider = %v", s["provider"])
+	}
+
+	// 顶层数组响应：包成 {"items":[...]}，保证输出恒为 JSON 对象
+	out, err = exec.Command(bin, "--base-url", srv.URL, "monitor", "providers").Output()
+	if err != nil {
+		t.Fatalf("monitor providers failed: %v", err)
+	}
+	var mp map[string]any
+	if err := json.Unmarshal(out, &mp); err != nil {
+		t.Fatalf("monitor providers 输出非 JSON 对象: %v\n%s", err, out)
+	}
+	items, ok := mp["items"].([]any)
+	if !ok || len(items) != 1 {
+		t.Errorf("monitor providers items = %v", mp["items"])
 	}
 
 	// 404：退出码非 0 + stderr 结构化错误
