@@ -124,6 +124,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		CACert:       caCert,
 		WaitScript:   "document.querySelectorAll('article.result, #main_results article, #urls .result').length > 0",
 		WaitSelector: "",
+		Mode:         moli.ModeFromExtra(ctx.Extra), // 实例级 moli_mode：cli/cdp 覆盖全局
 	}
 
 	var lastErr error

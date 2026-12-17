@@ -17,14 +17,29 @@ import (
 	"mysearch/internal/config"
 )
 
+// ModeFromExtra 从实例 extra 读 moli_mode（实例级细颗粒度覆盖，按实例配）。
+// 返回 "cli" / "cdp"（规范化），空串=跟全局（用 config.Moli.Mode）。
+// 非法值回退空串（跟全局）。
+func ModeFromExtra(extra map[string]string) string {
+	if extra == nil {
+		return ""
+	}
+	switch strings.TrimSpace(extra["moli_mode"]) {
+	case "cli", "cdp":
+		return strings.TrimSpace(extra["moli_mode"])
+	default:
+		return ""
+	}
+}
+
 // shouldUseCDP 决定抓取走 CDP 常驻浏览器还是 CLI 一次性进程。
+// 纯配置驱动（无自动判断）：
+//   - globalMode=cdp → CDP 常驻浏览器；globalMode=cli（或空）→ CLI 一次性进程。
+//   - o.Mode 显式 cli/cdp 覆盖全局（实例级 extra.moli_mode，细颗粒度按实例配）。
 //
-// 出口分流（"走国内直连 / 走代理"分实例）：
-//   - globalMode=cdp 且请求不走代理（proxy 空）→ CDP（直连浏览器，稳）。
-//   - 请求走代理（proxy 非空）→ 强制 CLI（CDP 浏览器不支持 --proxy-server，
-//     直连会被墙；代理源用 CLI --http-proxy 出口，即"分实例"）。
-//   - o.Mode 显式 cli/cdp 覆盖。
-func shouldUseCDP(globalMode, mode, proxy string) bool {
+// 不自动根据代理判断：CDP 浏览器不支持 --proxy-server，走代理的实例需
+// 显式配 moli_mode=cli（实例级配置），由用户决定，不做隐式分流。
+func shouldUseCDP(globalMode, mode string) bool {
 	useCDP := globalMode == "cdp"
 	switch mode {
 	case "cli":
@@ -32,16 +47,13 @@ func shouldUseCDP(globalMode, mode, proxy string) bool {
 	case "cdp":
 		useCDP = true
 	}
-	if proxy != "" {
-		useCDP = false // CDP 不支持代理
-	}
 	return useCDP
 }
 
 // Fetch 统一入口：mode=cdp 用 CDPFetch（serve 会话，cookie 复用 + 渲染稳）；
 // 否则 FetchWithCookie（CLI 一次性进程）。
 //
-// 出口分流见 shouldUseCDP：CDP 模式下直连请求走 CDP，代理请求强制 CLI。
+// 走哪个通道由配置决定（shouldUseCDP）：全局 moli.mode + 实例级 extra.moli_mode 覆盖。
 //
 // CDP 模式下遇到反爬验证码页会自动清该域 cookie 重试（见 cdpFetchWithRecovery）；
 // 自愈仍失败则返回 ErrCaptcha。CLI 路径若抓到验证码页（challenge=captcha 或
@@ -52,7 +64,7 @@ func Fetch(bin, rawURL string, o Opts, pool *CookiePool, key string) (string, *C
 	if cfg := config.Get(); cfg != nil {
 		globalMode = cfg.Moli.Mode
 	}
-	if shouldUseCDP(globalMode, o.Mode, o.Proxy) {
+	if shouldUseCDP(globalMode, o.Mode) {
 		return cdpFetchWithRecovery(config.Get().Moli.URL, rawURL, o)
 	}
 	html, challenge, err := FetchWithCookie(bin, rawURL, o, pool, key)

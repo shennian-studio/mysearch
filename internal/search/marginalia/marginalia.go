@@ -62,6 +62,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		Wait: wait, Timeout: p.timeout,
 		Proxy: ctx.Extra["ech_proxy"], CACert: ctx.Extra["ech_ca"],
 		WaitScript: "document.querySelectorAll('a[href^=\"https://\"]').length > 20",
+		Mode:       moli.ModeFromExtra(ctx.Extra), // 实例级 moli_mode：cli/cdp 覆盖全局
 	}
 	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
 	if err != nil {

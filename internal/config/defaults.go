@@ -21,6 +21,7 @@ func defaultFields() (cx, moli, searxng, searxngMoli []Field) {
 	moli = []Field{
 		{Key: "moli_bin", Label: "moli 路径", Help: "如 /usr/local/bin/moli；留空用 PATH 里的 moli"},
 		{Key: "moli_wait_ms", Label: "等待毫秒", Help: "页面加载等待，默认 15000"},
+		{Key: "moli_mode", Label: "抓取通道", Help: "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli", Options: []string{"", "cli", "cdp"}},
 		{Key: "egress", Label: "出口映射", Help: `JSON：{"mihomo":"http://192.168.31.213:10007","ech":"http://127.0.0.1:10090"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool`},
 	}
 	egressHelp := `JSON：{"mihomo":"http://192.168.31.213:10020","ech":"http://127.0.0.1:10090"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口`

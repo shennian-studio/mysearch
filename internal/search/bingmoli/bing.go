@@ -63,9 +63,17 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	}
 	params := url.Values{"q": {query}, "ensearch": {"0"}}
 	rawURL := base + "?" + params.Encode()
-	key := moli.HostOf(rawURL) + ":direct"
+	mode := "direct"
+	if ctx.Egress.Proxy != "" {
+		mode = "proxy"
+	}
+	key := moli.HostOf(rawURL) + ":" + mode
 
-	opts := moli.Opts{Wait: wait, Timeout: p.timeout, WaitSelector: "li.b_algo"}
+	opts := moli.Opts{
+		Wait: wait, Timeout: p.timeout, WaitSelector: "li.b_algo",
+		Proxy: ctx.Egress.Proxy, // 修复：带代理出口（走 www.bing.com 时必须走代理）
+		Mode:  moli.ModeFromExtra(ctx.Extra), // 实例级 moli_mode：cli/cdp 覆盖全局
+	}
 	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("bing-moli: %w", err)
