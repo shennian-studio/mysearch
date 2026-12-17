@@ -17,16 +17,43 @@ import (
 	"mysearch/internal/config"
 )
 
+// shouldUseCDP 决定抓取走 CDP 常驻浏览器还是 CLI 一次性进程。
+//
+// 出口分流（"走国内直连 / 走代理"分实例）：
+//   - globalMode=cdp 且请求不走代理（proxy 空）→ CDP（直连浏览器，稳）。
+//   - 请求走代理（proxy 非空）→ 强制 CLI（CDP 浏览器不支持 --proxy-server，
+//     直连会被墙；代理源用 CLI --http-proxy 出口，即"分实例"）。
+//   - o.Mode 显式 cli/cdp 覆盖。
+func shouldUseCDP(globalMode, mode, proxy string) bool {
+	useCDP := globalMode == "cdp"
+	switch mode {
+	case "cli":
+		useCDP = false
+	case "cdp":
+		useCDP = true
+	}
+	if proxy != "" {
+		useCDP = false // CDP 不支持代理
+	}
+	return useCDP
+}
+
 // Fetch 统一入口：mode=cdp 用 CDPFetch（serve 会话，cookie 复用 + 渲染稳）；
 // 否则 FetchWithCookie（CLI 一次性进程）。
+//
+// 出口分流见 shouldUseCDP：CDP 模式下直连请求走 CDP，代理请求强制 CLI。
 //
 // CDP 模式下遇到反爬验证码页会自动清该域 cookie 重试（见 cdpFetchWithRecovery）；
 // 自愈仍失败则返回 ErrCaptcha。CLI 路径若抓到验证码页（challenge=captcha 或
 // HTML 命中验证码特征）也统一转 ErrCaptcha——上层无需再解析出空结果，
 // 直接按验证码级熔断隔离该引擎（参考 searxng SearxEngineCaptchaException）。
 func Fetch(bin, rawURL string, o Opts, pool *CookiePool, key string) (string, *ChallengeInfo, error) {
-	if cfg := config.Get(); cfg != nil && cfg.Moli.Mode == "cdp" {
-		return cdpFetchWithRecovery(cfg.Moli.URL, rawURL, o)
+	globalMode := ""
+	if cfg := config.Get(); cfg != nil {
+		globalMode = cfg.Moli.Mode
+	}
+	if shouldUseCDP(globalMode, o.Mode, o.Proxy) {
+		return cdpFetchWithRecovery(config.Get().Moli.URL, rawURL, o)
 	}
 	html, challenge, err := FetchWithCookie(bin, rawURL, o, pool, key)
 	if err == nil {

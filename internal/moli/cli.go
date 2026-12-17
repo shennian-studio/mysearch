@@ -48,6 +48,9 @@ type Opts struct {
 	// Header 额外请求头（moli -H/--header），如 "Cookie: xxx"
 	// 用于过完 Anubis 挑战后带 cookie 重取结果。
 	Header []string
+	// Mode 强制抓取通道：""（用全局分流）| "cli"（CLI 一次性 fetch）| "cdp"（常驻 serve）。
+	// 通常无需设置：走代理的请求自动 CLI，直连请求自动按全局 mode。
+	Mode string
 }
 
 // buildArgs 构造 moli fetch 的命令行参数（抽出便于测试）
