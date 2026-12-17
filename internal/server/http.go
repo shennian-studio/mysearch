@@ -161,6 +161,10 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTemplates(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
 	jsonResp(w, 200, map[string]any{"templates": s.cfg.TemplateNames(), "enabled": s.gw.Status()})
 }
 
@@ -515,6 +519,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
 	st := s.gw.Status()
 	if count, err := s.gw.MemoryCount(); err == nil {
 		st["memory_count"] = count
