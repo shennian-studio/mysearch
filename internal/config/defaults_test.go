@@ -143,7 +143,10 @@ func TestApplyKeepsPointerIdentity(t *testing.T) {
 }
 
 func TestValidateSummary(t *testing.T) {
+	// DefaultConfig() 本身不含 duckduckgo 模板（模板由 EnsureDefaultTemplates 补齐），
+	// 所以要先把默认模板补上再校验。
 	cfg := DefaultConfig()
+	EnsureDefaultTemplates(cfg, filepath.Join(t.TempDir(), "config.json"))
 	v := cfg.Validate()
 	if !v.OK() {
 		t.Errorf("默认配置应合法: %v", v.Errors)
