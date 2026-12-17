@@ -210,10 +210,17 @@ type ConfidenceConfig struct {
 
 // Config 顶层配置
 type Config struct {
-	Bind    string `json:"bind"`
-	Port    int    `json:"port"`
-	Token   string `json:"token"`
-	Default string `json:"default"`
+	Bind string `json:"bind"`
+	Port int    `json:"port"`
+	// Token 单个访问令牌（Bearer）。与 Tokens 等价：配置了任一即启用鉴权。
+	Token string `json:"token"`
+	// Tokens 多个有效令牌（逗号分隔的字符串或数组均可）——用于轮换期新旧并存。
+	// 环境变量 MYSEARCH_TOKEN（逗号分隔）优先于配置文件，避免明文落盘。
+	Tokens []string `json:"tokens,omitempty"`
+	// AllowUnauthenticated 显式允许无令牌访问（仅在 token 已配置时作为逃生舱：
+	// 内网直连/反向代理已做认证的场景）。默认 false —— token 一旦配置即强制校验。
+	AllowUnauthenticated bool   `json:"allowUnauthenticated,omitempty"`
+	Default              string `json:"default"`
 	// Strategy 搜索策略：round-robin / sticky = 轮询（串行问源，第一个有结果的源胜出，起点不同）；
 	// aggregate = 聚合（查询全部启用源，合并去重，上限 MaxResults）。每种策略各有一套独立实现。
 	Strategy string `json:"strategy"`
@@ -480,6 +487,8 @@ func (c *Config) Apply(next *Config) {
 	c.Bind = next.Bind
 	c.Port = next.Port
 	c.Token = next.Token
+	c.Tokens = next.Tokens
+	c.AllowUnauthenticated = next.AllowUnauthenticated
 	c.Default = next.Default
 	c.Strategy = next.Strategy
 	c.AggregateTimeoutMs = next.AggregateTimeoutMs

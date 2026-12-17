@@ -132,7 +132,11 @@ func main() {
 
 // parseGlobals 解析全局 flag（必须在子命令名之前）
 func parseGlobals(args []string) (*global, []string, error) {
-	g := &global{baseURL: envOr("MYSEARCH_URL", "http://127.0.0.1:8788"), timeout: 120}
+	g := &global{
+		baseURL: envOr("MYSEARCH_URL", "http://127.0.0.1:8788"),
+		token:   os.Getenv("MYSEARCH_TOKEN"),
+		timeout: 120,
+	}
 	i := 0
 	for i < len(args) {
 		a := args[i]

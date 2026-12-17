@@ -113,9 +113,22 @@ func main() {
 	logger.SetLevel(logx.ParseLevel(cfg.Log.Level))
 	server.BuildVersion = version
 
+	// fail-safe：配置了令牌却监听所有网卡 = 认证形同虚设（局域网任意主机可打）。
+	// 这种情况下收回回环地址并明确告警；要对外提供服务请用反向代理或显式
+	// allowUnauthenticated（表示前置代理已负责认证）。
+	bind, downgraded := cfg.EffectiveBind()
+	if downgraded {
+		logger.System(logx.Warn, "token 已配置但监听所有网卡，已收回 127.0.0.1",
+			map[string]any{"configured_bind": cfg.Bind, "effective_bind": bind})
+	}
+	cfg.Bind = bind
+
 	srv := server.New(cfg, gw, web, logger)
 	srv.SetConfigPath(*cfgPath)
-	logger.System(logx.Info, "mysearch started", map[string]any{"bind": cfg.Bind, "port": cfg.Port, "pid": os.Getpid()})
+	logger.System(logx.Info, "mysearch started", map[string]any{
+		"bind": cfg.Bind, "port": cfg.Port, "pid": os.Getpid(),
+		"auth": cfg.AuthEnabled(),
+	})
 
 	// serve（cdp）模式：起常驻 serve（cookie 落盘 --cookie-jar 复用）+ 监控 goroutine（tab/内存施限）。
 	// cli 模式跳过（每次 fetch 一次性进程，无常驻）。

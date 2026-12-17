@@ -97,7 +97,8 @@ func (s *Server) Handler() http.Handler {
 		fileServer := http.FileServer(http.FS(s.web))
 		mux.Handle("/", fallbackSPA(fileServer, s.web))
 	}
-	return mux
+	// 鉴权中间件：覆盖全部 /api/* 与 /mcp；未配置 token 时不拦截。
+	return s.authMiddleware(mux)
 }
 
 // handleHealthz 健康检查（给 Docker HEALTHCHECK / systemd / 负载均衡用）。

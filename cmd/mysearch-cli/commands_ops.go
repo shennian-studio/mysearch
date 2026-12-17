@@ -37,14 +37,36 @@ func init() {
 	// ---------- 健康/状态 ----------
 	register(&command{
 		Name:  "health",
-		Short: "存活探针（健康/版本/进程）",
-		Usage: `mysearch-cli health`,
+		Short: "健康检查（存活探针 + 鉴权自检）",
+		Usage: `mysearch-cli health
+
+同时检查两件事：
+  /healthz    存活探针（豁免鉴权，任何人都能探活）
+  /api/status 鉴权自检（需要 token；token 错误会返回 401 → 本命令失败）
+
+输出示例:
+  {"alive":true,"auth_ok":true,"ok":true,"version":"v0.1.0","pid":123}`,
 		Run: func(g *global, args []string) {
-			res, err := newClient(g).do("GET", "/healthz", nil)
+			c := newClient(g)
+			alive, err := c.do("GET", "/healthz", nil)
 			if err != nil {
 				apiFail(err)
 			}
-			emit(g, res)
+			out := map[string]any{"alive": true}
+			for k, v := range alive {
+				out[k] = v
+			}
+			// 鉴权自检：受保护的端点能通 = token 正确
+			if st, err := c.do("GET", "/api/status", nil); err == nil {
+				out["auth_ok"] = true
+				if v, ok := st["ok"]; ok {
+					out["ok"] = v
+				}
+			} else {
+				out["auth_ok"] = false
+				out["auth_error"] = err.Error()
+			}
+			emit(g, out)
 		},
 	})
 

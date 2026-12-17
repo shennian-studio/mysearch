@@ -55,11 +55,14 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
             />
             <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.token}</label>
             <input
+              type="password"
+              placeholder={t('settings.tokenPlaceholder')}
               value={s.token}
               onChange={(e) => setS({ ...s, token: e.target.value })}
               className="w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
               style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
+            <p className="text-xs" style={{ color: 'var(--text-dim)' }}>{t('settings.tokenHint')}</p>
           </div>
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.default}</label>

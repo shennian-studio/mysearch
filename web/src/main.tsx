@@ -11,6 +11,7 @@ import { tabFromPath, TAB_PATHS } from './routes'
 // ---------- 组件 ----------
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
+import { TokenPrompt } from './components/TokenPrompt'
 
 // ---------- 页面 ----------
 import { SearchPage } from './pages/SearchPage'
@@ -57,6 +58,7 @@ function App() {
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
+      <TokenPrompt />
       <Sidebar tab={tab} setTab={setTab} open={menuOpen} setOpen={setMenuOpen} collapsed={collapsed} />
       <div className={`transition-all duration-300 ${collapsed ? 'lg:pl-[72px]' : 'lg:pl-64'}`}>
         <Header tab={tab} onMenu={() => setMenuOpen(true)} onRefresh={refresh} refreshing={refreshing} collapsed={collapsed} onCollapse={toggleCollapse} />

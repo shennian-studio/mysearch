@@ -21,6 +21,8 @@ type Overview struct {
 	SuccessCount  int64   `json:"success_count"`
 	ErrorCount    int64   `json:"error_count"`
 	SuccessRate   float64 `json:"success_rate"`
+	// AuthFailures 鉴权失败次数（token 缺失/错误）：被爆破或配置错时可见。
+	AuthFailures int64 `json:"auth_failures"`
 }
 
 type ProviderStat struct {
@@ -49,9 +51,10 @@ type MemInfo struct {
 }
 
 type persisted struct {
-	Overview  Overview                  `json:"overview"`
-	Providers map[string]*providerCount `json:"providers"`
-	Blocks    map[string]*blockCount    `json:"blocks"`
+	Overview     Overview                  `json:"overview"`
+	Providers    map[string]*providerCount `json:"providers"`
+	Blocks       map[string]*blockCount    `json:"blocks"`
+	AuthFailures int64                     `json:"auth_failures"`
 }
 type providerCount struct {
 	Total  int64 `json:"total"`
@@ -163,10 +166,28 @@ func (m *Monitor) Record(status int, provider string) {
 	m.save()
 }
 
+// RecordAuthFailure 记录一次鉴权失败（不计入请求统计，避免污染成功率）。
+// 被爆破 / token 配置错误时可通过 /api/monitor/overview 观察到。
+func (m *Monitor) RecordAuthFailure() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.data.AuthFailures++
+	m.save()
+}
+
+// AuthFailureCount 返回累计鉴权失败次数。
+func (m *Monitor) AuthFailureCount() int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.data.AuthFailures
+}
+
 func (m *Monitor) Overview() Overview {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.data.Overview
+	ov := m.data.Overview
+	ov.AuthFailures = m.data.AuthFailures
+	return ov
 }
 
 func (m *Monitor) StatusBlocks() []StatusBlock {

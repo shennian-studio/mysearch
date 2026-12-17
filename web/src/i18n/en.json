@@ -259,7 +259,9 @@
     "moli": "Moli headless browser concurrency limit",
     "moliMaxConcurrentNote": "0 = unlimited, applies immediately",
     "saved": "Saved and written to config.json",
-    "fail": "Save failed: {err}"
+    "fail": "Save failed: {err}",
+    "tokenPlaceholder": "Empty = auth disabled (local access only)",
+    "tokenHint": "When set, all APIs and MCP require Authorization: Bearer <token>; the service binds to 127.0.0.1 automatically. Use env MYSEARCH_TOKEN to avoid plaintext on disk."
   },
   "theme": {
     "light": "Light",
@@ -324,5 +326,13 @@
     "request": "Requests",
     "providers": "Providers",
     "system": "System"
+  },
+  "auth": {
+    "title": "Access token required",
+    "hint": "This gateway requires a Bearer token. Enter it to continue (stored in this browser only).",
+    "placeholder": "Enter access token",
+    "submit": "Save & continue",
+    "cancel": "Cancel",
+    "tokenRequired": "Token cannot be empty"
   }
 }
