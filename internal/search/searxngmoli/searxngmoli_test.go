@@ -35,3 +35,41 @@ func TestParseSearXNGMaxAndEmpty(t *testing.T) {
 		t.Errorf("max=1 应 1")
 	}
 }
+
+// TestParseEgress 解析 extra.egress（JSON 字符串），各种输入。
+func TestParseEgress(t *testing.T) {
+	cases := []struct {
+		name  string
+		in    string
+		wantM string // 期望 mihomo 值
+	}{
+		{"合法 JSON", `{"mihomo":"10007"}`, "10007"},
+		{"含完整 URL", `{"mihomo":"http://192.168.31.213:10012","ech":"x"}`, "http://192.168.31.213:10012"},
+		{"空串", ``, ""},
+		{"空格", `   `, ""},
+		{"非法 JSON", `{bad`, ""},
+		{"非对象", `[1,2]`, ""},
+	}
+	for _, c := range cases {
+		got := parseEgress(c.in)
+		if got["mihomo"] != c.wantM {
+			t.Errorf("%s: parseEgress(%q) mihomo = %q, want %q", c.name, c.in, got["mihomo"], c.wantM)
+		}
+	}
+}
+
+// TestHostOfMore 提取 URL host，含端口与非法输入。
+func TestHostOfMore(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"https://example.com/path", "example.com"},
+		{"http://x.com:8080/a", "x.com:8080"},
+		{"https://example.com", "example.com"},
+		{"://bad", "://bad"}, // 非法 → 原样
+		{"", ""},             // 空 → url.Parse("") 成功 host="" → ""
+	}
+	for _, c := range cases {
+		if got := hostOf(c.in); got != c.want {
+			t.Errorf("hostOf(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

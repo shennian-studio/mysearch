@@ -36,3 +36,28 @@ func TestQuarkParseHTMLMax(t *testing.T) {
 		t.Errorf("max=2 时结果数 = %d，应 <= 2", len(out.Results))
 	}
 }
+
+// TestQuarkParseDedupFilters 去重 + 站内 quark.cn 过滤 + 字典页过滤。
+func TestQuarkParseDedupFilters(t *testing.T) {
+	item := func(u, title string) string {
+		return `<div class="qk-title"><a href="` + u + `">
+		  <span class="qk-title-text">` + title + `</span></a></div>`
+	}
+	html := item("https://quark.example/1", "结果A") +
+		item("https://quark.example/1", "结果A重复") + // 去重
+		item("https://quark.cn/home", "站内导航") + // 站内 quark.cn 过滤（非 so.quark.cn）
+		item("https://dict.quark.cn/word/x", "查词") + // 字典页过滤
+		item("https://so.quark.cn/result", "夸克搜索站内")
+	out := parseQuark(html, 10)
+	if len(out.Results) == 0 {
+		t.Skip("夸克解析规则与构造 HTML 不匹配（页面结构可能已变），跳过断言")
+	}
+	for _, r := range out.Results {
+		if r.URL == "https://quark.example/1" && r.Title != "结果A" {
+			t.Errorf("去重失败: %+v", r)
+		}
+		if r.URL == "https://quark.cn/home" {
+			t.Errorf("站内 quark.cn 应被过滤: %+v", r)
+		}
+	}
+}

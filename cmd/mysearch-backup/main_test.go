@@ -131,3 +131,33 @@ func TestRunRestoreMissingBackup(t *testing.T) {
 		t.Error("备份文件不存在时应报错")
 	}
 }
+
+// TestCopyFileSrcMissing copyFile 源不存在 → 报错。
+func TestCopyFileSrcMissing(t *testing.T) {
+	if err := copyFile("/nonexistent/src-xyz", "/tmp/dst-xyz"); err == nil {
+		t.Error("源不存在应报错")
+	}
+}
+
+// TestCopyFileSuccess 复制成功且内容一致。
+func TestCopyFileSuccess(t *testing.T) {
+	src := t.TempDir() + "/src"
+	dst := t.TempDir() + "/dst"
+	if err := os.WriteFile(src, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(src, dst); err != nil {
+		t.Fatalf("copyFile 失败: %v", err)
+	}
+	b, _ := os.ReadFile(dst)
+	if string(b) != "hello" {
+		t.Errorf("内容不一致: %q", b)
+	}
+}
+
+// TestRestoreDBMissingBackup restoreDB 备份不存在 → 报错。
+func TestRestoreDBMissingBackup(t *testing.T) {
+	if err := restoreDB("/nonexistent/backup-xyz", t.TempDir()+"/db"); err == nil {
+		t.Error("备份不存在应报错")
+	}
+}
