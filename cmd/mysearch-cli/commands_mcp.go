@@ -57,7 +57,7 @@ func init() {
 			if err != nil {
 				emitErr(1, err.Error(), "")
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 
@@ -104,7 +104,7 @@ func init() {
 			if err != nil {
 				emitErr(1, err.Error(), "")
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 }

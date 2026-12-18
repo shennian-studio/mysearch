@@ -28,9 +28,10 @@ func apiFail(err error) {
 		case ae.Status >= 500:
 			hint = "查看服务端日志: mysearch-cli logs --tail 50"
 		}
-		emitErr(1, ae.Msg, hint)
+		emitErrFn(1, ae.Msg, hint)
+		return
 	}
-	emitErr(1, err.Error(), "")
+	emitErrFn(1, err.Error(), "")
 }
 
 func init() {
@@ -66,7 +67,7 @@ func init() {
 				out["auth_ok"] = false
 				out["auth_error"] = err.Error()
 			}
-			emit(g, out)
+			emitFn(g, out)
 		},
 	})
 
@@ -79,7 +80,7 @@ func init() {
 			if err != nil {
 				apiFail(err)
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 
@@ -101,19 +102,19 @@ func init() {
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "restart":
 				res, err := c.do("POST", "/api/service/restart", map[string]any{})
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "status":
 				res, err := c.do("GET", "/api/service/status", nil)
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			default:
 				fail(2, "未知 service 子命令: %s", args[0])
 			}
@@ -140,25 +141,25 @@ func init() {
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "start", "stop", "restart":
 				res, err := c.do("POST", "/api/moli/control?action="+args[0], map[string]any{})
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "enforce":
 				res, err := c.do("POST", "/api/moli/enforce", map[string]any{})
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "instances":
 				res, err := c.do("GET", "/api/searxng/instances", nil)
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "test":
 				fs := parseFlags(args[1:])
 				body := map[string]any{
@@ -172,7 +173,7 @@ func init() {
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			default:
 				fail(2, "未知 moli 子命令: %s", args[0])
 			}
@@ -201,7 +202,7 @@ func init() {
 			if err != nil {
 				apiFail(err)
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 
@@ -227,7 +228,7 @@ func init() {
 			if err != nil {
 				apiFail(err)
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 
@@ -246,7 +247,7 @@ func init() {
 			if err != nil {
 				apiFail(err)
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 
@@ -259,7 +260,7 @@ func init() {
 			if err != nil {
 				apiFail(err)
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 
@@ -297,7 +298,7 @@ func init() {
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "test":
 				body := map[string]any{"proxyUrl": fs.get("url", "")}
 				if n := fs.intVal("timeout", 8000); n > 0 {
@@ -307,7 +308,7 @@ func init() {
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			default:
 				fail(2, "未知 proxy 子命令: %s", args[0])
 			}

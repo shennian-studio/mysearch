@@ -105,7 +105,7 @@ func init() {
 			if err != nil {
 				apiFail(err)
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 
@@ -136,19 +136,19 @@ func init() {
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "stats":
 				res, err := c.do("GET", "/api/monitor/lib", nil)
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "dedup":
 				res, err := c.do("POST", "/api/lib/dedup", map[string]any{})
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "delete":
 				fs := parseFlags(args[1:])
 				h := fs.get("hash", "")
@@ -162,7 +162,7 @@ func init() {
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "import":
 				fs := parseFlags(args[1:])
 				file := fs.get("file", "")
@@ -181,19 +181,19 @@ func init() {
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "index-stats":
 				res, err := c.do("GET", "/api/lib/index-stats", nil)
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			case "journal-mode":
 				res, err := c.do("GET", "/api/lib/journal-mode", nil)
 				if err != nil {
 					apiFail(err)
 				}
-				emit(g, res)
+				emitFn(g, res)
 			default:
 				fail(2, "未知 lib 子命令: %s", args[0])
 			}
@@ -215,7 +215,7 @@ func init() {
 			if err != nil {
 				apiFail(err)
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 
@@ -241,7 +241,7 @@ func init() {
 					res["truncated"] = true
 				}
 			}
-			emit(g, res)
+			emitFn(g, res)
 		},
 	})
 }

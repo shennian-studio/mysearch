@@ -96,6 +96,9 @@ type apiError struct {
 func (e *apiError) Error() string { return e.Msg }
 
 // emit 输出 JSON（AI 友好）
+// emitFn 输出（可替换，测试捕获 stdout 结果）。
+var emitFn = emit
+
 func emit(g *global, v any) {
 	var b []byte
 	var err error
@@ -110,6 +113,9 @@ func emit(g *global, v any) {
 	}
 	fmt.Println(string(b))
 }
+
+// emitErrFn 错误输出（可替换，测试捕获避免 os.Exit）。
+var emitErrFn = emitErr
 
 // emitErr 错误输出（统一结构）
 func emitErr(code int, msg, hint string) {
