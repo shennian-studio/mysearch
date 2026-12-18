@@ -76,7 +76,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		WaitSelector: ".result__a",
 		Mode:         moli.ModeFromExtra(ctx.Extra), // 实例级 moli_mode：cli/cdp 覆盖全局
 	}
-	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
+	html, challenge, err := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("duckduckgo-moli: %w", err)
 	}
@@ -91,7 +91,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 		opts.WaitSelector = ""
 		opts.WaitScript = ""
-		html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
+		html2, _, err2 := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 		if err2 == nil {
 			if out := parseDDG(html2, max); len(out.Results) > 0 {
 				return out, nil
@@ -108,7 +108,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	opts2 := opts
 	opts2.WaitSelector = ""
 	opts2.WaitScript = ""
-	html2, _, err2 := moli.Fetch(bin, rawURL, opts2, p.pool, key)
+	html2, _, err2 := moli.FetchFn(bin, rawURL, opts2, p.pool, key)
 	if err2 != nil {
 		return search.Outcome{}, fmt.Errorf("duckduckgo-moli: %w", err2)
 	}

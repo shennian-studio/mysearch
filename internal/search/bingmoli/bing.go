@@ -74,7 +74,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		Proxy: ctx.Egress.Proxy, // 修复：带代理出口（走 www.bing.com 时必须走代理）
 		Mode:  moli.ModeFromExtra(ctx.Extra), // 实例级 moli_mode：cli/cdp 覆盖全局
 	}
-	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
+	html, challenge, err := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("bing-moli: %w", err)
 	}
@@ -88,7 +88,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 		opts.WaitScript = ""
 		opts.WaitSelector = ""
-		html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
+		html2, _, err2 := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 		if err2 == nil {
 			return parseBing(html2, max), nil
 		}

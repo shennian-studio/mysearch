@@ -161,7 +161,7 @@ func main() {
 				"url": cfg.Moli.URL, "maxTab": cfg.Moli.MaxTab,
 				"memoryLimitMb": cfg.Moli.MemoryLimitMb, "cookieJar": cfg.Moli.CookieJar,
 			})
-			go moliServeMonitor(srv.MoliServe(), logger)
+			go moliServeMonitor(srv.MoliServe(), logger, 30*time.Second)
 		}
 	}
 
@@ -217,11 +217,24 @@ func main() {
 	}
 }
 
+// moliServer moli serve 守护所需的最小能力（供 moliServeMonitor 使用）。
+// 接口化便于测试注入 fake（不启动真实 moli serve）。
+type moliServer interface {
+	Healthy() bool
+	Restart() error
+	EnforceLimits() (string, error)
+}
+
 // moliServeMonitor 周期管理闭环：
 //   - 健康检查：serve 进程死 / CDP 无响应 → 自动重启（拉起）；
 //   - 施限：tab 超上限关最旧 tab / RSS 超内存上限重启。日志记录动作。
-func moliServeMonitor(s *moli.ServeManager, logger *logx.Logger) {
-	t := time.NewTicker(30 * time.Second)
+// 接收接口（moliServer）使测试可注入 fake，不依赖真实 ServeManager；
+// interval 可注入（生产 30s，测试用毫秒）。
+func moliServeMonitor(s moliServer, logger *logx.Logger, interval time.Duration) {
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	t := time.NewTicker(interval)
 	defer t.Stop()
 	for range t.C {
 		if !s.Healthy() {

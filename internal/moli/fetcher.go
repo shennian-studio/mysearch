@@ -59,6 +59,10 @@ func shouldUseCDP(globalMode, mode string) bool {
 // 自愈仍失败则返回 ErrCaptcha。CLI 路径若抓到验证码页（challenge=captcha 或
 // HTML 命中验证码特征）也统一转 ErrCaptcha——上层无需再解析出空结果，
 // 直接按验证码级熔断隔离该引擎（参考 searxng SearxEngineCaptchaException）。
+// FetchFn 可替换的抓取函数（默认 = Fetch）。
+// 各 provider 的 Search 经它抓 HTML；测试注入 fake 避免真实 moli/CDP/网络。
+var FetchFn = Fetch
+
 func Fetch(bin, rawURL string, o Opts, pool *CookiePool, key string) (string, *ChallengeInfo, error) {
 	globalMode := ""
 	if cfg := config.Get(); cfg != nil {

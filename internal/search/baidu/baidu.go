@@ -48,7 +48,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 	// 关键：百度 SERP 的结果块是 JS 动态插入的，默认 --wait domcontentloaded 返回太早（拿到验证码页/空页）。
 	// 用 --wait-selector 等结果块出现（.result.c-container），渲染完再取，否则 ParseBaidu 恒 0 条。
 	opts := moli.Opts{Wait: wait, Timeout: p.timeout, WaitSelector: ".result.c-container"}
-	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
+	html, challenge, err := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("baidu-moli: %w", err)
 	}
@@ -67,7 +67,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 		opts.WaitScript = ""
 		opts.WaitSelector = ""
-		html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
+		html2, _, err2 := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 		if err2 == nil {
 			return ParseBaidu(html2, max), nil
 		}

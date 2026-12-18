@@ -42,10 +42,13 @@ func main() {
 	}
 }
 
+// extractFn 抓取函数（可替换，测试注入 fake 避免真实 moli/网络）。
+var extractFn = webfetch.Extract
+
 // run 抓取并打印（可测：注入 fetch 函数避免真实网络）。
 func run(w io.Writer, url string, o options) error {
 	fmt.Fprintln(w, "==> moli 抓取:", url)
-	res, err := webfetch.Extract(o.bin, url, moli.Opts{
+	res, err := extractFn(o.bin, url, moli.Opts{
 		Wait: o.wait, Proxy: o.proxy, CACert: o.caCert,
 	})
 	if err != nil {

@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mysearch/internal/moli"
+	"mysearch/internal/webfetch"
 )
 
 func TestOptionsDefaults(t *testing.T) {
@@ -71,5 +74,50 @@ func TestMainUsageRequiresURL(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "用法") {
 		t.Errorf("应输出用法提示，实际 %q", string(out))
+	}
+}
+
+// TestRunSuccess mock extractFn，验证成功路径输出（标题/正文/chars 截断）。
+func TestRunSuccess(t *testing.T) {
+	// 保存并替换 extractFn
+	orig := extractFn
+	defer func() { extractFn = orig }()
+	extractFn = func(bin, rawURL string, o moli.Opts) (webfetch.Result, error) {
+		return webfetch.Result{Title: "测试标题", Text: "这是一段很长的正文内容", HTMLLen: 500, TextLen: 12}, nil
+	}
+
+	var buf bytes.Buffer
+	if err := run(&buf, "https://example.com/a", options{chars: 100, wait: time.Second}); err != nil {
+		t.Fatalf("run 失败: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "测试标题") {
+		t.Errorf("缺标题: %q", out)
+	}
+	if !strings.Contains(out, "这是一段很长的正文内容") {
+		t.Errorf("缺正文: %q", out)
+	}
+	if !strings.Contains(out, "==> HTML: 500 字节") {
+		t.Errorf("缺 HTML 字节数: %q", out)
+	}
+}
+
+// TestRunSuccessTruncate chars 截断正文。
+func TestRunSuccessTruncate(t *testing.T) {
+	orig := extractFn
+	defer func() { extractFn = orig }()
+	extractFn = func(bin, rawURL string, o moli.Opts) (webfetch.Result, error) {
+		return webfetch.Result{Title: "T", Text: "abcdefghij", HTMLLen: 10, TextLen: 10}, nil
+	}
+	var buf bytes.Buffer
+	if err := run(&buf, "https://example.com", options{chars: 5, wait: time.Second}); err != nil {
+		t.Fatalf("run 失败: %v", err)
+	}
+	out := buf.String()
+	if strings.Contains(out, "abcdefghij") {
+		t.Errorf("chars=5 应截断为 abcde，实际 %q", out)
+	}
+	if !strings.Contains(out, "abcde") {
+		t.Errorf("应含 abcde: %q", out)
 	}
 }

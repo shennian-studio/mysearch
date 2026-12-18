@@ -64,7 +64,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		Proxy: ctx.Extra["ech_proxy"], CACert: ctx.Extra["ech_ca"],
 		WaitSelector: "[data-reco]",
 	}
-	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
+	html, challenge, err := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("shenma-moli: %w", err)
 	}
@@ -77,7 +77,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		p.pool.Set(key, cookie, 0)
 		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 		opts.WaitScript = ""
-		html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
+		html2, _, err2 := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 		if err2 == nil {
 			return parseShenma(html2, max), nil
 		}

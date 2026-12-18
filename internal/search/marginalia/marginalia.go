@@ -64,7 +64,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		WaitScript: "document.querySelectorAll('a[href^=\"https://\"]').length > 20",
 		Mode:       moli.ModeFromExtra(ctx.Extra), // 实例级 moli_mode：cli/cdp 覆盖全局
 	}
-	html, challenge, err := moli.Fetch(bin, rawURL, opts, p.pool, key)
+	html, challenge, err := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 	if err != nil {
 		return search.Outcome{}, fmt.Errorf("marginalia-moli: %w", err)
 	}
@@ -78,7 +78,7 @@ func (p *Provider) Search(query string, max int, ctx search.Ctx) (search.Outcome
 		opts.Header = moli.InjectOrReplaceCookie(opts.Header, "Cookie: "+cookie)
 		opts.WaitScript = ""
 		opts.WaitSelector = ""
-		html2, _, err2 := moli.Fetch(bin, rawURL, opts, p.pool, key)
+		html2, _, err2 := moli.FetchFn(bin, rawURL, opts, p.pool, key)
 		if err2 == nil {
 			return parseMarginalia(html2, max), nil
 		}
