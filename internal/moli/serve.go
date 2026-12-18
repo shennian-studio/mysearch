@@ -40,6 +40,9 @@ func DefaultServe(bin, u, jar string) ServeConfig {
 	return ServeConfig{Bin: bin, URL: u, CookieJar: jar, MaxTab: 8, MemoryLimitMb: 1024, StartTimeout: 15 * time.Second}
 }
 
+// procRSSFn 读进程 RSS（可替换，测试注入固定值避免真实 /proc 依赖）。
+var procRSSFn = processRSS
+
 // ServeStatus 是一次状态快照（监控用，字段稳定可序列化）。
 type ServeStatus struct {
 	Running   bool      `json:"running"`
@@ -164,7 +167,7 @@ func (m *ServeManager) Status() ServeStatus {
 		return st
 	}
 	st.PID = pid
-	st.RSSMb = processRSS(pid)
+	st.RSSMb = procRSSFn(pid)
 	st.Version = m.browserVersion()
 	st.Tabs = m.targetCount()
 	return st
