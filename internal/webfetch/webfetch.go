@@ -77,6 +77,9 @@ func (r Result) displayURL() string {
 
 // Extract 用 moli 抓渲染后页面并提取正文（不持久化）。
 // bin 为空时用 PATH 的 moli；timeout<=0 用 90s。
+// fetchJSONFn 可替换（测试注入 fake，避免真实 moli exec）。
+var fetchJSONFn = moli.FetchJSON
+
 func Extract(bin, rawURL string, o moli.Opts) (Result, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
@@ -88,7 +91,7 @@ func Extract(bin, rawURL string, o moli.Opts) (Result, error) {
 	if o.Timeout <= 0 {
 		o.Timeout = 90 * time.Second
 	}
-	meta, err := moli.FetchJSON(bin, rawURL, o)
+	meta, err := fetchJSONFn(bin, rawURL, o)
 	if err != nil {
 		return Result{}, fmt.Errorf("webfetch 抓取失败: %w", err)
 	}
