@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -37,10 +38,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 type mihomoBody struct {
 	Path    string `json:"path"`    // 本机模式：mihomo 配置路径
 	Content string `json:"content"` // 文件模式：粘贴/上传的 config.yaml 内容
+	URL     string `json:"url"`     // url 模式：从远程拉 mihomo 配置（如 http://192.168.31.213:9090/config 或 file 直读）
 	Host    string `json:"host"`    // 代理池指向的主机，默认 127.0.0.1
 	Prefix  string `json:"prefix"`  // 池名前缀
 	Replace bool   `json:"replace"` // 同名池是否覆盖
-	Mode    string `json:"mode"`    // local|file，仅用于持久化来源；「重新同步」仅 local 生效（本机目录），跨机走网络由用户手动粘贴导入
+	Mode    string `json:"mode"`    // local|file|url，仅用于持久化来源；「重新同步」仅 local 生效（本机目录），跨机走网络由用户手动粘贴导入
 }
 
 // loadListeners 按来源解析 listeners；local=true 时顺便探测本机端口
@@ -51,6 +53,18 @@ func (s *Server) loadListeners(body *mihomoBody) (listeners []Listener, source s
 			ls[i].Listening = false // 外部机器，本机无法判断
 		}
 		return ls, "content", nil
+	}
+	if raw := strings.TrimSpace(body.URL); raw != "" {
+		// url 模式：跨机拉 mihomo 配置（mihomo 在另一台机器时用，如 http://192.168.31.213:9090/config）
+		b, e := fetchMihomoRemote(raw)
+		if e != nil {
+			return nil, "", fmt.Errorf("拉取 %s 失败：%v", raw, e)
+		}
+		ls := ParseListeners(string(b))
+		for i := range ls {
+			ls[i].Listening = false // 远程机器，本机无法判断
+		}
+		return ls, raw, nil
 	}
 	path := strings.TrimSpace(body.Path)
 	if path == "" {
@@ -113,19 +127,22 @@ func (s *Server) mihomoImport(w http.ResponseWriter, r *http.Request) {
 	}
 	prefix := strings.TrimSpace(body.Prefix)
 
-	// 记住同步来源：只存 mode/path/host/prefix/overwrite，不存 content（可能含密钥），
+	// 记住同步来源：只存 mode/path/url/host/prefix/overwrite，不存 content（可能含密钥），
 	// 供「重新同步」一键复用。
 	syncSrc := s.cfg.MihomoSync
 	mode := strings.TrimSpace(body.Mode)
 	if mode == "" {
 		if strings.TrimSpace(body.Content) != "" {
 			mode = "file"
+		} else if strings.TrimSpace(body.URL) != "" {
+			mode = "url"
 		} else {
 			mode = "local"
 		}
 	}
 	syncSrc.Mode = mode
 	syncSrc.Path = strings.TrimSpace(body.Path)
+	syncSrc.URL = strings.TrimSpace(body.URL)
 	syncSrc.Host = host
 	syncSrc.Prefix = prefix
 	syncSrc.Overwrite = body.Replace
@@ -172,10 +189,13 @@ func (s *Server) mihomoImport(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// proxyTest 走指定代理请求 generate_204，返回延迟与状态码
+// proxyTest 走指定代理请求一个目标 URL，返回延迟与状态码。
+// 目标默认 generate_204（快速连通性）；可用 target 指定具体源
+// （如 DDG html 端点）——源按出口 IP 间歇限流时能准确测出哪个节点通。
 func (s *Server) proxyTest(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ProxyURL string `json:"proxyUrl"`
+		Target   string `json:"target"`
 		Timeout  int    `json:"timeoutMs"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
@@ -183,6 +203,10 @@ func (s *Server) proxyTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw := strings.TrimSpace(body.ProxyURL)
+	target := strings.TrimSpace(body.Target)
+	if target == "" {
+		target = "https://www.gstatic.com/generate_204"
+	}
 	timeout := time.Duration(body.Timeout) * time.Millisecond
 	if timeout <= 0 || timeout > 20*time.Second {
 		timeout = 8 * time.Second
@@ -209,7 +233,7 @@ func (s *Server) proxyTest(w http.ResponseWriter, r *http.Request) {
 	}
 	client := &http.Client{Transport: tr, Timeout: timeout}
 	start := time.Now()
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, "https://www.gstatic.com/generate_204", nil)
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil)
 	resp, err := client.Do(req)
 	latency := time.Since(start).Milliseconds()
 	if err != nil {
@@ -218,6 +242,38 @@ func (s *Server) proxyTest(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 	jsonResp(w, 200, map[string]any{"ok": resp.StatusCode > 0 && resp.StatusCode < 500, "status": resp.StatusCode, "latencyMs": latency})
+}
+
+// fetchMihomoRemote 从远程 URL 拉 mihomo 配置文本（跨机导入用）。
+// 限 4MB；只读不落地。mihomo 在另一台机器（如 meilan-phone1）时用：
+// 例 URL = http://192.168.31.213:9090/config（mihomo external-controller 的 config 端点）。
+func fetchMihomoRemote(rawURL string) ([]byte, error) {
+	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
+		return nil, fmt.Errorf("url 模式只支持 http(s)://")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	// 限 4MB 读
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) == 0 {
+		return nil, fmt.Errorf("空响应")
+	}
+	return b, nil
 }
 
 // context import 占位，避免未使用告警（proxyTest 用到了 context）

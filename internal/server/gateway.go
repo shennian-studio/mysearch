@@ -483,6 +483,8 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		}
 	}
 	if err != nil {
+		// 多节点池：失败标记该节点（选活跳过），下次请求换节点
+		config.MarkNodeFail(inst.ProxyPool, proxy)
 		g.markFail(inst.ID, name, classifyErr(err))
 		if g.monitor != nil {
 			g.monitor.Record(502, name)
@@ -493,11 +495,13 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	// 否则失败计数清零、永不冷却，会一直敲同一个被封的引擎）。
 	if len(out.Results) == 0 {
 		if g.emptyResultIsFailure() {
+			config.MarkNodeFail(inst.ProxyPool, proxy)
 			g.markFail(inst.ID, name, "empty")
 			if g.monitor != nil {
 				g.monitor.Record(502, name)
 			}
 		} else {
+			config.MarkNodeOK(inst.ProxyPool, proxy)
 			g.markOk(inst.ID)
 			if g.monitor != nil {
 				g.monitor.Record(200, name)
@@ -505,6 +509,7 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		}
 		return search.Outcome{}, fmt.Errorf("%s: empty results", name)
 	}
+	config.MarkNodeOK(inst.ProxyPool, proxy)
 	g.markOk(inst.ID)
 	if g.monitor != nil {
 		g.monitor.Record(200, name)

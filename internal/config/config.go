@@ -10,16 +10,71 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const DefaultPort = 8788
 
-// ProxyPool 命名代理池（实例通过 proxyPool 引用）
+// ProxyPool 命名代理池（实例通过 proxyPool 引用）。
+// 单节点用 proxyUrl；多节点用 proxies（自动选活：跳过最近失败的节点）。
 type ProxyPool struct {
-	ProxyURL string `json:"proxyUrl"`
-	Type     string `json:"type,omitempty"`
-	IsActive bool   `json:"isActive"`
-	NoProxy  string `json:"noProxy,omitempty"`
+	ProxyURL string   `json:"proxyUrl"`
+	Proxies  []string `json:"proxies,omitempty"` // 多节点出口 URL（自动选活，跳失败节点）
+	Type     string   `json:"type,omitempty"`
+	IsActive bool     `json:"isActive"`
+	NoProxy  string   `json:"noProxy,omitempty"`
+}
+
+// nodeHealth 记录一个代理节点的健康状态（进程内，不序列化）。
+// 某节点失败后标记失败时间，冷却期内不选它（选活的跳过）。
+type nodeHealth struct {
+	FailAt time.Time
+}
+
+// poolHealth 代理池的节点健康状态（进程内全局，按池名 + URL 标记）。
+var poolHealth = struct {
+	mu   sync.Mutex
+	data map[string]map[string]nodeHealth // 池名 -> {节点URL -> 健康}
+}{data: map[string]map[string]nodeHealth{}}
+
+// MarkNodeFail 标记池内某节点失败（请求失败/被限流时调用）。
+func MarkNodeFail(poolName, proxyURL string) {
+	if poolName == "" || proxyURL == "" {
+		return
+	}
+	poolHealth.mu.Lock()
+	defer poolHealth.mu.Unlock()
+	m := poolHealth.data[poolName]
+	if m == nil {
+		m = map[string]nodeHealth{}
+		poolHealth.data[poolName] = m
+	}
+	m[proxyURL] = nodeHealth{FailAt: time.Now()}
+}
+
+// MarkNodeOK 标记池内某节点成功（清除失败标记）。
+func MarkNodeOK(poolName, proxyURL string) {
+	if poolName == "" || proxyURL == "" {
+		return
+	}
+	poolHealth.mu.Lock()
+	defer poolHealth.mu.Unlock()
+	if m := poolHealth.data[poolName]; m != nil {
+		delete(m, proxyURL)
+	}
+}
+
+// nodeHealthy 判断节点是否健康（失败冷却期内不健康）。冷却默认 5 分钟。
+func nodeHealthy(proxyURL string) bool {
+	poolHealth.mu.Lock()
+	defer poolHealth.mu.Unlock()
+	// 任一池里该节点失败且在冷却期 → 不健康
+	for _, m := range poolHealth.data {
+		if h, ok := m[proxyURL]; ok && time.Since(h.FailAt) < 5*time.Minute {
+			return false
+		}
+	}
+	return true
 }
 
 // Instance 一个供应商实例：持有凭证与出口，引用一个 template。
@@ -93,8 +148,9 @@ type LogConfig struct {
 
 // MihomoSyncConfig 代理池同步来源（持久化，供「重新同步」一键复用）
 type MihomoSyncConfig struct {
-	Mode      string `json:"mode"`      // local | file
+	Mode      string `json:"mode"`      // local | file | url
 	Path      string `json:"path"`      // file 模式：config.yaml 路径
+	URL       string `json:"url"`       // url 模式：跨机拉 mihomo 配置（如 http://192.168.31.213:9090/config）
 	Host      string `json:"host"`      // mihomo 所在主机（导出池 URL 用）
 	Prefix    string `json:"prefix"`    // 池名前缀
 	Overwrite bool   `json:"overwrite"` // 覆盖已存在的池
@@ -569,16 +625,43 @@ func (c *Config) Pool(name string) *ProxyPool {
 	return c.ProxyPools[name]
 }
 
-// EgressOf 解析实例的出口参数（命名池优先，链路同 myrelay）
+// EgressOf 解析实例的出口参数（命名池优先，链路同 myrelay）。
+// 多节点池（Proxies）自动选活：跳过最近失败的节点，优先用健康的。
 func (c *Config) EgressOf(i *Instance) (proxy, noProxy, ipFamily string) {
 	if i == nil {
 		return "", "", ""
 	}
-	if p := c.Pool(i.ProxyPool); p != nil && p.IsActive && p.ProxyURL != "" {
-		if isLocal(p.ProxyURL) {
+	if p := c.Pool(i.ProxyPool); p != nil && p.IsActive {
+		// 多节点：选活（跳过失败节点）
+		if len(p.Proxies) > 0 {
+			var fallback string
+			for _, u := range p.Proxies {
+				if strings.TrimSpace(u) == "" {
+					continue
+				}
+				if fallback == "" {
+					fallback = u // 保底：第一个非空
+				}
+				if nodeHealthy(u) {
+					if isLocal(u) {
+						return "", p.NoProxy, i.IPFamily
+					}
+					return u, p.NoProxy, i.IPFamily
+				}
+			}
+			if fallback != "" && !isLocal(fallback) {
+				return fallback, p.NoProxy, i.IPFamily
+			}
 			return "", p.NoProxy, i.IPFamily
 		}
-		return p.ProxyURL, p.NoProxy, i.IPFamily
+		// 单节点：原逻辑
+		if p.ProxyURL != "" {
+			if isLocal(p.ProxyURL) {
+				return "", p.NoProxy, i.IPFamily
+			}
+			return p.ProxyURL, p.NoProxy, i.IPFamily
+		}
+		return "", p.NoProxy, i.IPFamily
 	}
 	if i.Proxy != "" {
 		return i.Proxy, i.NoProxy, i.IPFamily
