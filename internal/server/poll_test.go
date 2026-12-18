@@ -13,14 +13,18 @@ import (
 
 // fakeProvider 返回固定结果的假 provider。
 type fakeProvider struct {
-	results []search.Result
-	err     error
+	results  []search.Result
+	err      error
+	searchFn func(q string, max int, ctx search.Ctx) (search.Outcome, error)
 }
 
-func (f *fakeProvider) ID() string            { return "fake" }
-func (f *fakeProvider) Label() string         { return "Fake" }
-func (f *fakeProvider) NoAuth() bool          { return true }
+func (f *fakeProvider) ID() string    { return "fake" }
+func (f *fakeProvider) Label() string { return "Fake" }
+func (f *fakeProvider) NoAuth() bool  { return true }
 func (f *fakeProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
+	if f.searchFn != nil {
+		return f.searchFn(q, max, ctx)
+	}
 	if f.err != nil {
 		return search.Outcome{}, f.err
 	}
@@ -201,9 +205,9 @@ func TestSearchPollRetriesUseFakeProvider(t *testing.T) {
 // flakyProvider 第一次失败、第二次成功。
 type flakyProvider struct{ calls *int }
 
-func (f *flakyProvider) ID() string            { return "flaky" }
-func (f *flakyProvider) Label() string         { return "Flaky" }
-func (f *flakyProvider) NoAuth() bool          { return true }
+func (f *flakyProvider) ID() string    { return "flaky" }
+func (f *flakyProvider) Label() string { return "Flaky" }
+func (f *flakyProvider) NoAuth() bool  { return true }
 func (f *flakyProvider) Search(q string, max int, ctx search.Ctx) (search.Outcome, error) {
 	*f.calls++
 	if *f.calls == 1 {
