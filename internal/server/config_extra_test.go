@@ -71,4 +71,12 @@ func TestHealthEntryRate(t *testing.T) {
 	if r := (&healthEntry{Success: 5}).Rate(); r != 100 {
 		t.Errorf("全成功应 100, got %d", r)
 	}
+	// r<0 clamp → 0（负成功率，和不为 0）
+	if r := (&healthEntry{Success: -1, Failure: 2}).Rate(); r != 0 {
+		t.Errorf("负成功率应 0, got %d", r)
+	}
+	// r>100 clamp → 100（异常健康）
+	if r := (&healthEntry{Success: 200, Failure: 0}).Rate(); r != 100 {
+		t.Errorf(">100 应钳 100, got %d", r)
+	}
 }
