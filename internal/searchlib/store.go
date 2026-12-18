@@ -181,7 +181,7 @@ func (s *Store) importItem(it Item) error {
 			"title":   it.Title,
 			"snippet": it.Snippet,
 		}); ierr != nil {
-			fmt.Printf("searchlib: bleve index %s failed: %v\n", it.ContentHash[:8], ierr)
+			fmt.Printf("searchlib: bleve index %s failed: %v\n", shortHash(it.ContentHash), ierr)
 		}
 	}
 	return nil
@@ -473,7 +473,7 @@ func (s *Store) Resync() error {
 		var exists string
 		if err := s.db.QueryRow(`SELECT content_hash FROM search_lib WHERE content_hash=?`, id).Scan(&exists); err != nil {
 			if derr := s.index.Delete(id); derr != nil {
-				fmt.Printf("searchlib: resync delete bleve %s failed: %v\n", id[:8], derr)
+				fmt.Printf("searchlib: resync delete bleve %s failed: %v\n", shortHash(id), derr)
 			}
 		}
 	}
@@ -503,10 +503,18 @@ func (s *Store) Resync() error {
 			"title":   it.Title,
 			"snippet": it.Snippet,
 		}); ierr != nil {
-			fmt.Printf("searchlib: resync reindex %s failed: %v\n", h[:8], ierr)
+			fmt.Printf("searchlib: resync reindex %s failed: %v\n", shortHash(h), ierr)
 		}
 	}
 	return nil
+}
+
+// shortHash 截断 hash 到 8 字符（空或短则原样，避免切片越界）。
+func shortHash(h string) string {
+	if len(h) > 8 {
+		return h[:8]
+	}
+	return h
 }
 
 // normalizeQuery 把查询拆成小写 token，去除标点。
