@@ -25,10 +25,30 @@ import (
 	"mysearch/internal/webfetch"
 )
 
+// libService 搜索库服务的最小能力（Gateway 依赖；接口化便于测试注入 fake）。
+type libService interface {
+	Search(query string, limit int) ([]searchlib.Item, error)
+	ImportOutcome(outcome search.Outcome, provider string) (int, error)
+	Store() libStore
+}
+
+// libStore 搜索库底层存储（SQLite + bleve）最小能力。
+type libStore interface {
+	Stats() (int64, error)
+	DeleteByHash(contentHash string) error
+	Dedup() (int64, error)
+	IndexStats() (uint64, []string, int64, error)
+	IndexDict(field string) ([]string, error)
+	IndexDoc(id string) (map[string]interface{}, error)
+	JournalMode() string
+	SetJournalMode(mode string) (string, error)
+	SetRanker(r searchlib.Ranker)
+}
+
 // Gateway 搜索网关
 type Gateway struct {
 	cfg         *config.Config
-	lib         *searchlib.LibService
+	lib         libService
 	monitor     *monitor.Monitor
 	mu          sync.Mutex
 	health      map[string]*healthEntry
@@ -69,9 +89,20 @@ func (h *healthEntry) Rate() int {
 	return r
 }
 
+// libServiceAdapter 把 *searchlib.LibService 适配成 libService（Store() 返回接口）。
+type libServiceAdapter struct {
+	*searchlib.LibService
+}
+
+func (a libServiceAdapter) Store() libStore { return a.LibService.Store() }
+
 func NewGateway(cfg *config.Config, mon *monitor.Monitor, lib *searchlib.LibService) *Gateway {
+	var ls libService
+	if lib != nil {
+		ls = libServiceAdapter{LibService: lib}
+	}
 	return &Gateway{
-		cfg: cfg, monitor: mon, lib: lib,
+		cfg: cfg, monitor: mon, lib: ls,
 		health: map[string]*healthEntry{},
 	}
 }

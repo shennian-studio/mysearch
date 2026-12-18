@@ -73,6 +73,16 @@ var (
 	fetchHTMLFn = FetchHTMLOpts
 )
 
+// CDP 自愈通道注入点（测试可替换，避免真实 CDP WebSocket）：
+//   - cdpFetchFnRaw   = 单次 CDP 抓取
+//   - clearCookiesFn  = 按域清 cookie
+//   - clearAllCookies = 全清 cookie
+var (
+	cdpFetchFnRaw     = CDPFetch
+	clearCookiesFn    = ClearCookiesForOrigin
+	clearAllCookiesFn = ClearAllCookies
+)
+
 func Fetch(bin, rawURL string, o Opts, pool *CookiePool, key string) (string, *ChallengeInfo, error) {
 	globalMode := ""
 	if cfg := config.Get(); cfg != nil {
@@ -102,7 +112,7 @@ func Fetch(bin, rawURL string, o Opts, pool *CookiePool, key string) (string, *C
 //
 // 每步最多一次重试，请求数可控。
 func cdpFetchWithRecovery(serveURL, rawURL string, o Opts) (string, *ChallengeInfo, error) {
-	html, err := CDPFetch(serveURL, rawURL, o)
+	html, err := cdpFetchFnRaw(serveURL, rawURL, o)
 	if err != nil {
 		return "", nil, err
 	}
@@ -111,8 +121,8 @@ func cdpFetchWithRecovery(serveURL, rawURL string, o Opts) (string, *ChallengeIn
 	}
 
 	// 第 1 步：按域清 cookie
-	if cerr := ClearCookiesForOrigin(serveURL, OriginOf(rawURL)); cerr == nil {
-		if html2, err2 := CDPFetch(serveURL, rawURL, o); err2 == nil {
+	if cerr := clearCookiesFn(serveURL, OriginOf(rawURL)); cerr == nil {
+		if html2, err2 := cdpFetchFnRaw(serveURL, rawURL, o); err2 == nil {
 			html = html2
 			if !IsCaptchaPage(html) {
 				return html, nil, nil
@@ -121,8 +131,8 @@ func cdpFetchWithRecovery(serveURL, rawURL string, o Opts) (string, *ChallengeIn
 	}
 
 	// 第 2 步：全清 cookie 再试一次
-	if cerr := ClearAllCookies(serveURL); cerr == nil {
-		if html2, err2 := CDPFetch(serveURL, rawURL, o); err2 == nil {
+	if cerr := clearAllCookiesFn(serveURL); cerr == nil {
+		if html2, err2 := cdpFetchFnRaw(serveURL, rawURL, o); err2 == nil {
 			html = html2
 			if !IsCaptchaPage(html) {
 				return html, nil, nil

@@ -170,8 +170,10 @@ func caPool(caFile string) *tls.Config {
 // 分工：HTTP 解 metarefresh（纯 HTTP 可解），浏览器（moli）带 cookie 取结果。
 // User-Agent 由调用方传入（避免 moli 包依赖 search 包造成循环引入）。
 func SolveMetaRefresh(baseURL, refreshURL, proxy, caFile, userAgent string, timeout time.Duration) (string, error) {
+	jar, _ := cookiejar.New(nil)
 	client := &http.Client{
 		Timeout: timeout,
+		Jar:     jar,
 		Transport: &http.Transport{
 			Proxy: func(req *http.Request) (*url.URL, error) {
 				if proxy == "" {
@@ -182,7 +184,6 @@ func SolveMetaRefresh(baseURL, refreshURL, proxy, caFile, userAgent string, time
 			TLSClientConfig: caPool(caFile),
 		},
 	}
-	jar, _ := cookiejar.New(nil)
 
 	// 1) 请求挑战页，拿 Set-Cookie
 	req, err := http.NewRequest("GET", baseURL, nil)
