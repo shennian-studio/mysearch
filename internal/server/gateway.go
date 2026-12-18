@@ -186,6 +186,9 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 	return out, nil
 }
 
+// buildProviderFn provider 工厂（可替换，测试注入 fake，避免真实 provider）。
+var buildProviderFn = provider.Build
+
 // BuildRanker 由公开配置构建排序算法：default 内置 / lua 运行时脚本（失败回落内置）。
 // main 启动与设置保存共用，保证"配置选算法"即时生效，无需重启。
 func BuildRanker(sc config.SearchConfig) searchlib.Ranker {
@@ -458,7 +461,7 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		return g.searchLocal(query, max)
 	}
 
-	p, err := provider.Build(tpl, inst)
+	p, err := buildProviderFn(tpl, inst)
 	if err != nil {
 		return search.Outcome{}, err
 	}
