@@ -270,7 +270,7 @@ func (m *Monitor) Memory() MemInfo {
 		NumGC:      ms.NumGC,
 		Goroutines: runtime.NumGoroutine(),
 	}
-	if rss, hwm, ok := readProcStatus(); ok {
+	if rss, hwm, ok := readProcStatusFn(); ok {
 		info.RSSMB = rss
 		info.HWMMB = hwm
 	}
@@ -289,6 +289,9 @@ func (m *Monitor) MemoryHistory() []MemSample {
 	defer m.mu.Unlock()
 	return append([]MemSample{}, m.memHistory...)
 }
+
+// readProcStatusFn 读取进程 RSS/HWM（可替换，测试注入 fake 避免依赖 /proc）。
+var readProcStatusFn = readProcStatus
 
 func readProcStatus() (rss, hwm float64, ok bool) {
 	f, err := os.Open("/proc/self/status")

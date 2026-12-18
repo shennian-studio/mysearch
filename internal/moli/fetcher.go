@@ -63,15 +63,25 @@ func shouldUseCDP(globalMode, mode string) bool {
 // 各 provider 的 Search 经它抓 HTML；测试注入 fake 避免真实 moli/CDP/网络。
 var FetchFn = Fetch
 
+// 内部通道注入点（测试可替换，避免真实 exec/CDP）：
+//   - cdpFetchFn  = Fetch 的 CDP 分支
+//   - cliFetchFn  = Fetch 的 CLI 分支（= FetchWithCookie）
+//   - fetchHTMLFn = FetchWithCookie 的实际抓取（= FetchHTMLOpts）
+var (
+	cdpFetchFn  = cdpFetchWithRecovery
+	cliFetchFn  = FetchWithCookie
+	fetchHTMLFn = FetchHTMLOpts
+)
+
 func Fetch(bin, rawURL string, o Opts, pool *CookiePool, key string) (string, *ChallengeInfo, error) {
 	globalMode := ""
 	if cfg := config.Get(); cfg != nil {
 		globalMode = cfg.Moli.Mode
 	}
 	if shouldUseCDP(globalMode, o.Mode) {
-		return cdpFetchWithRecovery(config.Get().Moli.URL, rawURL, o)
+		return cdpFetchFn(config.Get().Moli.URL, rawURL, o)
 	}
-	html, challenge, err := FetchWithCookie(bin, rawURL, o, pool, key)
+	html, challenge, err := cliFetchFn(bin, rawURL, o, pool, key)
 	if err == nil {
 		if challenge != nil && challenge.Kind == "captcha" {
 			return html, nil, ErrCaptcha
@@ -151,7 +161,7 @@ func FetchWithCookie(bin, rawURL string, o Opts, pool *CookiePool, key string) (
 	}
 
 	// 2. 抓取
-	html, err = FetchHTMLOpts(bin, rawURL, o)
+	html, err = fetchHTMLFn(bin, rawURL, o)
 	if err != nil {
 		return "", nil, err
 	}
