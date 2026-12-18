@@ -232,3 +232,33 @@ func TestHealthy(t *testing.T) {
 		t.Error("未运行应不健康")
 	}
 }
+
+func TestWaitReadyLocked(t *testing.T) {
+	// 真实子进程 + CDP 返回 version → 立即就绪
+	_, m := newCDPManager(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"Browser": "Chrome/130"})
+	}))
+	cmd := exec.Command("sleep", "10")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	m.cmd, m.pid = cmd, cmd.Process.Pid
+	if err := m.waitReadyLocked(2 * time.Second); err != nil {
+		t.Errorf("就绪应无错: %v", err)
+	}
+
+	// 超时：CDP 返回 500（browserVersion=""）→ 超时报错
+	_, m2 := newCDPManager(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	cmd2 := exec.Command("sleep", "10")
+	if err := cmd2.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd2.Process.Kill() })
+	m2.cmd, m2.pid = cmd2, cmd2.Process.Pid
+	if err := m2.waitReadyLocked(100 * time.Millisecond); err == nil {
+		t.Error("CDP 不可达应超时报错")
+	}
+}
