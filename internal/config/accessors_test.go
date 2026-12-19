@@ -12,6 +12,7 @@ func TestConfigGlobalAccessors(t *testing.T) {
 	path := filepath.Join(dir, "config.json")
 	body := `{
   "port": 8899,
+  "default": "duckduckgo",
   "templates": {
     "bing": {"name":"bing","type":"bing","enabled":true},
     "duckduckgo": {"name":"duckduckgo","type":"duckduckgo","enabled":true}
@@ -99,6 +100,7 @@ func TestEgressOf(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
 	body := `{
+  "default": "duckduckgo",
   "templates": {"bing": {"name":"bing","type":"bing","enabled":true}, "duckduckgo": {"name":"duckduckgo","type":"duckduckgo","enabled":true}},
   "instances": [{"id":"b1","template":"bing","enabled":true,"proxyPool":"p1"}],
   "proxyPools": {"p1": {"proxyUrl":"http://127.0.0.1:8080"}}
@@ -131,7 +133,7 @@ func TestEgressOf(t *testing.T) {
 func TestSaveAndApply(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
-	if err := os.WriteFile(path, []byte(`{"port":8899,"templates":{"duckduckgo":{"name":"duckduckgo","type":"duckduckgo","enabled":true}}}`), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"port":8899,"default":"duckduckgo","templates":{"duckduckgo":{"name":"duckduckgo","type":"duckduckgo","enabled":true}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := Load(path)

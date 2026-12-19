@@ -2,7 +2,7 @@
   "bind": "0.0.0.0",
   "port": 8788,
   "token": "",
-  "default": "duckduckgo",
+  "default": "duckduckgo-moli",
   "strategy": "round-robin",
   "aggregateTimeoutMs": 8000,
   "cooldownMs": 30000,

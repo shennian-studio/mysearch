@@ -6,6 +6,8 @@ import "testing"
 func validCfg() *Config {
 	c := DefaultConfig()
 	c.Templates["duckduckgo"] = &Template{Name: "duckduckgo", Type: "duckduckgo", Kind: "scrape", NoAuth: true, Enabled: true}
+	// DefaultConfig 的 Default=duckduckgo-moli，需在模板集里（否则 Validate 报 default 不存在）
+	c.Templates["duckduckgo-moli"] = &Template{Name: "duckduckgo-moli", Type: "duckduckgo-moli", Kind: "moli", NoAuth: true, Enabled: true}
 	return c
 }
 

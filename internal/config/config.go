@@ -301,7 +301,7 @@ type Config struct {
 func DefaultConfig() *Config {
 	return &Config{
 		Bind: "0.0.0.0", Port: DefaultPort, Token: "",
-		Default: "duckduckgo", Strategy: "round-robin", AggregateTimeoutMs: 8000, CooldownMs: 30000, CacheFill: true,
+		Default: "duckduckgo-moli", Strategy: "round-robin", AggregateTimeoutMs: 8000, CooldownMs: 30000, CacheFill: true,
 		Templates:  map[string]*Template{},
 		Instances:  []*Instance{},
 		ProxyPools: map[string]*ProxyPool{},
