@@ -102,6 +102,12 @@ clean:
 	rm -f $(BIN) $(BIN).new
 	rm -rf $(DIST_DIR) $(EMBED_DIR)
 
+## hooks: 启用版本库内 pre-commit hook（从根源上拒绝编译产物/大文件入库）
+hooks:
+	@git config core.hooksPath .githooks
+	@echo "==> pre-commit hook 已启用（.githooks/pre-commit）"
+	@echo "    从此每次 git commit 自动检查，编译产物/超 1MB 文件将被拒绝"
+
 ## install: 安装到 GOPATH/bin（网关 + AI CLI + 辅助工具）
 install:
 	$(GO) install $(GOFLAGS) -ldflags "$(LDFLAGS)" ./cmd/mysearch

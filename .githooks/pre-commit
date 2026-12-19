@@ -1,0 +1,48 @@
+#!/bin/bash
+# pre-commit hook: 从根源上拒绝「编译产物 / 大文件」入库。
+#
+# 触发：git commit（启用后每次提交自动跑）
+# 启用：make hooks   （git config core.hooksPath .githooks）
+#
+# 检查暂存区：
+#   1. ELF 二进制（Go 编译产物，如 mysearch-backup / mysearch-fetch / mysearch-cli / mysearch-example）
+#   2. 超过 1MB 的大文件（数据库、媒体、打包资源等）
+#
+# 命中即拒绝提交，并提示把文件移出暂存区（git rm --cached）或改放 .gitignore。
+
+set -euo pipefail
+
+THRESHOLD=1048576  # 1MB
+ELF_MAGIC="7f 45 4c 46"  # \x7fELF
+
+files=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$files" ] && exit 0
+
+bad=0
+for f in $files; do
+	[ -f "$f" ] || continue
+
+	# ELF 检测：读前 4 字节（Go 编译产物固定 ELF 头）
+	if head -c4 "$f" 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n' | grep -qi "7f454c46"; then
+		echo "✗ 禁止提交编译产物: $f（ELF 二进制，Go 编译输出）"
+		bad=1
+		continue
+	fi
+
+	# 大文件检测
+	size=$(wc -c < "$f" 2>/dev/null || echo 0)
+	if [ "$size" -gt "$THRESHOLD" ]; then
+		echo "✗ 禁止提交大文件: $f（$(du -h "$f" 2>/dev/null | cut -f1)，> $((THRESHOLD / 1048576))MB）"
+		bad=1
+	fi
+done
+
+if [ "$bad" -eq 1 ]; then
+	echo
+	echo "提交被拒绝：以上文件是编译产物 / 大文件，不应入库。"
+	echo "  - 编译产物：源码在 cmd/ 下，用 make build 生成，二进制不入库"
+	echo "  - 大文件：确认是否需要，否则放 .gitignore"
+	exit 1
+fi
+
+exit 0

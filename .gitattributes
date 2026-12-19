@@ -1,0 +1,7 @@
+# 标记常见编译产物/二进制为 binary（避免 git diff 乱码，辅助识别）
+*.test binary
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.a binary

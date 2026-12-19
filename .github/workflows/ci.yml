@@ -8,6 +8,32 @@ permissions:
   contents: read
 
 jobs:
+  guard-binaries:
+    name: 禁止编译产物/大文件入库
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 扫描已跟踪文件中的 ELF 二进制与超 1MB 大文件
+        run: |
+          set -euo pipefail
+          THRESHOLD=1048576
+          bad=0
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            if head -c4 "$f" 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n' | grep -qi "7f454c46"; then
+              echo "::error::ELF 二进制禁止入库: $f"
+              bad=1
+            elif [ "$(wc -c < "$f")" -gt "$THRESHOLD" ]; then
+              echo "::error::大文件禁止入库: $f ($(du -h "$f" | cut -f1))"
+              bad=1
+            fi
+          done < <(git ls-files)
+          if [ "$bad" -ne 0 ]; then
+            echo "仓库混入编译产物/大文件，请用 make clean 清理后重提交"
+            exit 1
+          fi
+          echo "guard-binaries: 通过（无编译产物/大文件）"
+
   check:
     name: fmt + vet + test
     runs-on: ubuntu-latest
