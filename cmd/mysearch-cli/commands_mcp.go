@@ -68,10 +68,10 @@ func init() {
 		Usage: `mysearch-cli mcp <tool_name> [--arg:key=value ...]
 
 示例:
-  mysearch-cli mcp search_all --arg:query="golang 教程"
-  mysearch-cli mcp search_baidu-moli --arg:query="golang" --arg:max_results=3
-  mysearch-cli mcp lib_search --arg:query="golang"
-  mysearch-cli mcp search_all --arg-json:max_results=5
+  mysearch-cli mcp search --arg:query="golang 教程"
+  mysearch-cli mcp search --arg:query="golang" --arg:max_results=3
+  mysearch-cli mcp webfetch --arg:url="https://example.com"
+  mysearch-cli mcp search --arg-json:max_results=5
 
 参数语法：--arg:key=value（字符串，可重复不同 key）；--arg-json:key=<json>（任意类型）。
 可用工具: mysearch-cli mcp-tools`,

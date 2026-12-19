@@ -1,5 +1,5 @@
 // Package mcp 实现最小 MCP（JSON-RPC over Streamable HTTP），照搬 myrelay 的 mcp.ts 设计：
-// 一个供应商 = 一个 MCP 工具 + get_tool_schema 渐进式发现 + 统一的 knowledge_search。
+// 下游模型无感：只暴露 search（唯一搜索入口，背后策略全由服务端配置控制）+ webfetch。
 package mcp
 
 import (
