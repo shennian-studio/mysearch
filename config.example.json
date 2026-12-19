@@ -238,7 +238,7 @@
           "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
-      "enabled": true,
+      "enabled": false,
       "kind": "moli"
     },
     "parallel": {

@@ -57,7 +57,7 @@ func DefaultTemplates() []TemplateDef {
 		{"toutiao-moli", "toutiao-moli", "头条搜索 (Moli)", "", "https://www.toutiao.com", "无头浏览器抓头条结果页（国内源直连；需本机装 moli）", true, false, 0, "moli", fieldsMoli, false},
 		{"shenma-moli", "shenma-moli", "神马搜索 (Moli)", "", "https://m.sm.cn", "无头浏览器抓神马结果页（国内源，夸克系；需本机装 moli）", true, false, 0, "moli", fieldsMoli, true},
 		{"quark-moli", "quark-moli", "夸克搜索 (Moli)", "", "https://so.quark.cn", "无头浏览器抓夸克结果页（国内源，JS 渲染需等结果块；需本机装 moli）", true, false, 0, "moli", fieldsMoli, false},
-		{"marginalia-moli", "marginalia-moli", "Marginalia (Moli)", "", "https://search.marginalia.nu", "无头浏览器抓 Marginalia 结果页（有等待墙；经 echproxy 或 mihomo 代理均可；需本机装 moli）", true, false, 0, "moli", fieldsMoli, false},
+		{"marginalia-moli", "marginalia-moli", "Marginalia (Moli)", "", "https://search.marginalia.nu", "无头浏览器抓 Marginalia 结果页（有等待墙；经 echproxy 或 mihomo 代理均可；需本机装 moli）", true, false, 0, "moli", fieldsMoli, true},
 		// —— 抓取源（自己发 HTTP）——
 		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索（html 端点，免 key；d.js JSON 已反爬弃用）", true, false, 0, "scrape", nil, false},
 		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil, false},
