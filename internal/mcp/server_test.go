@@ -97,14 +97,14 @@ func TestToolsList(t *testing.T) {
 			t.Errorf("tool %v missing inputSchema", tool["name"])
 		}
 	}
-	if !names["search_all"] {
-		t.Error("search_all tool should exist")
+	if !names["search"] {
+		t.Error("search tool should exist")
 	}
-	if !names["search_bing"] {
-		t.Error("per-template tool should exist (search_bing)")
+	if !names["webfetch"] {
+		t.Error("webfetch tool should exist")
 	}
-	if !names["knowledge_search"] {
-		t.Error("knowledge_search tool should exist")
+	if len(names) != 2 {
+		t.Errorf("应只暴露 2 个工具（search/webfetch），实际 %d", len(names))
 	}
 }
 
@@ -114,7 +114,7 @@ func TestToolsCallSearchAll(t *testing.T) {
 		Provider: "bing",
 	}}
 	h := Handler(f, []string{"bing"})
-	res := rpc(t, h, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_all","arguments":{"query":"go","max_results":5}}}`)
+	res := rpc(t, h, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search","arguments":{"query":"go","max_results":5}}}`)
 	result, _ := res["result"].(map[string]any)
 	content, _ := result["content"].([]any)
 	if len(content) == 0 {
@@ -132,24 +132,27 @@ func TestToolsCallSearchAll(t *testing.T) {
 	}
 }
 
-func TestToolsCallTemplateTool(t *testing.T) {
-	f := &fakeSearcher{out: search.Outcome{Provider: "baidu-moli"}}
+func TestToolsCallSearchNoSource(t *testing.T) {
+	f := &fakeSearcher{out: search.Outcome{Provider: "bing"}}
 	h := Handler(f, []string{"baidu-moli"})
-	res := rpc(t, h, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"search_baidu-moli","arguments":{"query":"go"}}}`)
+	res := rpc(t, h, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"search","arguments":{"query":"go"}}}`)
 	if res["error"] != nil {
-		t.Fatalf("template tool call failed: %v", res["error"])
+		t.Fatalf("search call failed: %v", res["error"])
 	}
-	if f.lastTmpl != "baidu-moli" {
-		t.Errorf("template should be passed as provider, got %q", f.lastTmpl)
+	if f.lastTmpl != "" {
+		t.Errorf("search 不暴露单源（provider 应为空），got %q", f.lastTmpl)
+	}
+	if f.lastQuery != "go" {
+		t.Errorf("query should pass through, got %q", f.lastQuery)
 	}
 }
 
 func TestToolsCallFreshFlag(t *testing.T) {
 	f := &fakeSearcher{out: search.Outcome{}}
 	h := Handler(f, []string{"bing"})
-	rpc(t, h, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"search_all","arguments":{"query":"go","fresh":true}}}`)
-	if !f.fresh {
-		t.Error("fresh flag should pass through")
+	rpc(t, h, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"search","arguments":{"query":"go"}}}`)
+	if f.fresh {
+		t.Error("fresh 应由服务端控制（固定 false），调用方不应传")
 	}
 }
 
@@ -195,25 +198,13 @@ func TestParseError(t *testing.T) {
 func TestSearchErrorPropagates(t *testing.T) {
 	f := &fakeSearcher{err: errSearch("boom")}
 	h := Handler(f, []string{"bing"})
-	res := rpc(t, h, `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"search_all","arguments":{"query":"go"}}}`)
+	res := rpc(t, h, `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"search","arguments":{"query":"go"}}}`)
 	errObj, ok := res["error"].(map[string]any)
 	if !ok {
 		t.Fatalf("search error should surface: %v", res)
 	}
 	if !strings.Contains(errObj["message"].(string), "boom") {
 		t.Errorf("error message should carry cause: %v", errObj["message"])
-	}
-}
-
-func TestKnowledgeSearchTool(t *testing.T) {
-	f := &fakeSearcher{knowledge: map[string]any{"hits": []any{"x"}}}
-	h := Handler(f, []string{"bing"})
-	res := rpc(t, h, `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"knowledge_search","arguments":{"query":"旧搜索"}}}`)
-	if res["error"] != nil {
-		t.Fatalf("knowledge_search failed: %v", res["error"])
-	}
-	if f.lastQuery != "旧搜索" {
-		t.Errorf("query should pass through, got %q", f.lastQuery)
 	}
 }
 

@@ -12,17 +12,13 @@ func TestBuildToolsNilGWMore(t *testing.T) {
 	tools := buildTools(nil, []string{"x"})
 	for _, tl := range tools {
 		switch tl.Name {
-		case "knowledge_search":
+		case "search":
 			if _, err := tl.call(map[string]any{"query": "q"}); err == nil {
-				t.Error("knowledge_search gw nil 应错误")
+				t.Error("search gw nil 应错误")
 			}
 		case "webfetch":
 			if _, err := tl.call(map[string]any{"url": "u"}); err == nil {
 				t.Error("webfetch gw nil 应错误")
-			}
-		case "lib_search":
-			if _, err := tl.call(map[string]any{"query": "q"}); err == nil {
-				t.Error("lib_search gw nil 应错误")
 			}
 		}
 	}
@@ -58,30 +54,13 @@ func TestBuildToolsWebfetchCallAndRender(t *testing.T) {
 	}
 }
 
-func TestBuildToolsLibImportCall(t *testing.T) {
-	gw := &mockSearcher{}
-	tools := buildTools(gw, nil)
-	for _, tl := range tools {
-		if tl.Name == "lib_import" {
-			_, err := tl.call(map[string]any{
-				"query":    "go",
-				"provider": "ddg",
-				"results":  []any{map[string]any{"title": "a", "url": "u"}},
-			})
-			if err != nil {
-				t.Errorf("lib_import call 失败: %v", err)
-			}
-		}
-	}
-}
-
 func TestBuildToolsLocalDesc(t *testing.T) {
 	gw := &mockSearcher{}
 	tools := buildTools(gw, []string{"local"})
 	for _, tl := range tools {
-		if tl.Name == "search_local" {
+		if tl.Name == "search" {
 			if _, err := tl.call(map[string]any{"query": "q"}); err != nil {
-				t.Errorf("search_local call 失败: %v", err)
+				t.Errorf("search call 失败: %v", err)
 			}
 		}
 	}

@@ -7,24 +7,24 @@ import (
 func TestBuildToolsCalls(t *testing.T) {
 	gw := &mockSearcher{}
 	tools := buildTools(gw, []string{"duckduckgo", "baidu"})
-	// 应有 search_all + 2 供应商 + knowledge_search + web_fetch + lib_* + ...
+	// 聚合后只暴露 search + webfetch
 	names := map[string]bool{}
 	for _, tl := range tools {
 		names[tl.Name] = true
 	}
-	for _, want := range []string{"search_all", "search_duckduckgo", "search_baidu", "knowledge_search"} {
+	for _, want := range []string{"search", "webfetch"} {
 		if !names[want] {
 			t.Errorf("缺工具 %q，实际: %v", want, names)
 		}
 	}
-	// 调 search_all 的 call
+	// 调 search 的 call（无 source/fresh，服务端控制）
 	for _, tl := range tools {
-		if tl.Name == "search_all" {
-			if _, err := tl.call(map[string]any{"query": "go", "max_results": float64(5), "fresh": true}); err != nil {
-				t.Errorf("search_all call 失败: %v", err)
+		if tl.Name == "search" {
+			if _, err := tl.call(map[string]any{"query": "go", "max_results": float64(5)}); err != nil {
+				t.Errorf("search call 失败: %v", err)
 			}
 			if !gw.called {
-				t.Error("search_all 应调用 gw.Search")
+				t.Error("search 应调用 gw.Search")
 			}
 		}
 	}
@@ -33,12 +33,7 @@ func TestBuildToolsCalls(t *testing.T) {
 func TestBuildToolsNilGW(t *testing.T) {
 	tools := buildTools(nil, []string{"x"})
 	for _, tl := range tools {
-		if tl.Name == "search_all" {
-			if _, err := tl.call(map[string]any{"query": "q"}); err == nil {
-				t.Error("gw nil 应返回错误")
-			}
-		}
-		if tl.Name == "search_x" {
+		if tl.Name == "search" {
 			if _, err := tl.call(map[string]any{"query": "q"}); err == nil {
 				t.Error("gw nil 应返回错误")
 			}
@@ -50,9 +45,9 @@ func TestBuildToolsProviderCall(t *testing.T) {
 	gw := &mockSearcher{}
 	tools := buildTools(gw, []string{"duckduckgo"})
 	for _, tl := range tools {
-		if tl.Name == "search_duckduckgo" {
+		if tl.Name == "search" {
 			if _, err := tl.call(map[string]any{"query": "go", "max_results": float64(3)}); err != nil {
-				t.Errorf("search_duckduckgo call 失败: %v", err)
+				t.Errorf("search call 失败: %v", err)
 			}
 		}
 	}

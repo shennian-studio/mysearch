@@ -131,7 +131,7 @@ func TestToolsListIncludesSchemas(t *testing.T) {
 			t.Errorf("工具 %q 缺 description", name)
 		}
 	}
-	for _, want := range []string{"search_all", "search_bing", "search_duckduckgo", "knowledge_search", "webfetch"} {
+	for _, want := range []string{"search", "webfetch"} {
 		if !names[want] {
 			t.Errorf("工具列表缺少 %q", want)
 		}
@@ -153,7 +153,7 @@ func TestUnknownToolReturnsInvalidParams(t *testing.T) {
 func TestToolCallWithoutArguments(t *testing.T) {
 	// 不传 arguments 应按空参数处理（不 panic）
 	h := Handler(&mockSearcher{}, []string{"bing"})
-	out := post(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_bing"}}`)
+	out := post(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search"}}`)
 	if out == nil {
 		t.Fatal("应返回响应")
 	}

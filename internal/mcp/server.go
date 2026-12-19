@@ -136,7 +136,6 @@ func querySchema() map[string]any {
 		"properties": map[string]any{
 			"query":       map[string]any{"type": "string", "description": "搜索词"},
 			"max_results": map[string]any{"type": "number", "description": "结果数 1-20，默认 10"},
-			"fresh":       map[string]any{"type": "boolean", "description": "true=绕过本地记忆层直接请上游"},
 		},
 		"required": []string{"query"},
 	}
@@ -144,10 +143,11 @@ func querySchema() map[string]any {
 
 func buildTools(gw Searcher, templates []string) []Tool {
 	tools := []Tool{}
-	// 通用 search_all
+	// 统一搜索：下游模型只看到这一个工具，背后策略（知识库命中→聚合/轮询、冷却、代理）
+	// 全由服务端配置控制，调用方只提供查询词，不感知任何供应商/策略细节。
 	tools = append(tools, Tool{
-		Name:        "search_all",
-		Description: "通用搜索：先查本地知识库，命中高可信直接返回，否则聚合所有启用的搜索供应商。返回统一 SearchResult。",
+		Name:        "search",
+		Description: "搜索。背后策略（知识库命中、供应商聚合/轮询、冷却、代理、出口）由服务端配置控制，调用方只提供查询词。返回统一 SearchResult。",
 		InputSchema: querySchema(),
 		call: func(args map[string]any) (any, error) {
 			if gw == nil {
@@ -155,49 +155,8 @@ func buildTools(gw Searcher, templates []string) []Tool {
 			}
 			query, _ := args["query"].(string)
 			max := toInt(args["max_results"], 10)
-			fresh, _ := args["fresh"].(bool)
-			return gw.Search(query, "", max, fresh)
-		},
-	})
-	// 每个供应商一个工具（渐进式：一个供应商 = 一个工具）
-	for _, name := range templates {
-		tname := name
-		desc := fmt.Sprintf("使用 %s 供应商搜索；先查本地知识库，低可信再走该供应商。", tname)
-		if tname == "local" {
-			desc = "查询本地搜索库（bleve 倒排 + SQLite），不联网，只返回历史沉淀的搜索结果；适合回忆之前搜过的内容"
-		}
-		tools = append(tools, Tool{
-			Name:        "search_" + tname,
-			Description: desc,
-			InputSchema: querySchema(),
-			call: func(args map[string]any) (any, error) {
-				if gw == nil {
-					return nil, fmt.Errorf("gateway not initialized")
-				}
-				query, _ := args["query"].(string)
-				max := toInt(args["max_results"], 10)
-				fresh, _ := args["fresh"].(bool)
-				return gw.Search(query, tname, max, fresh)
-			},
-		})
-	}
-	// 本地知识库查询工具
-	tools = append(tools, Tool{
-		Name:        "knowledge_search",
-		Description: "只查本地知识库（倒排索引），返回历史沉淀的搜索理解与来源；不访问上游。",
-		InputSchema: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"query": map[string]any{"type": "string", "description": "知识库检索词"},
-			},
-			"required": []string{"query"},
-		},
-		call: func(args map[string]any) (any, error) {
-			query, _ := args["query"].(string)
-			if gw == nil {
-				return nil, fmt.Errorf("gateway not initialized")
-			}
-			return gw.KnowledgeSearch(query)
+			// fresh 固定 false：先查知识库缓存，miss 再按配置策略走上游（服务端控制）。
+			return gw.Search(query, "", max, false)
 		},
 	})
 	// 按需抓正文工具：moli 渲染抓取 + 提取，**只返回不存储**
@@ -242,90 +201,6 @@ func buildTools(gw Searcher, templates []string) []Tool {
 				return "", false
 			}
 			return r.Render(), true
-		},
-	})
-	// 搜索库搜索（不碰上游）
-	tools = append(tools, Tool{
-		Name:        "lib_search",
-		Description: "搜索本地自建搜索库（bleve 倒排 + SQLite），不访问上游；返回历史沉淀的搜索结果。",
-		InputSchema: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"query": map[string]any{"type": "string", "description": "搜索词"},
-				"max":   map[string]any{"type": "number", "description": "最大条数 1-50，默认 10"},
-			},
-			"required": []string{"query"},
-		},
-		call: func(args map[string]any) (any, error) {
-			query, _ := args["query"].(string)
-			max := toInt(args["max"], 10)
-			if gw == nil {
-				return nil, fmt.Errorf("gateway not initialized")
-			}
-			return gw.LibSearch(query, max)
-		},
-	})
-	// 搜索库导入：把结构化搜索结果侧载进本地库
-	tools = append(tools, Tool{
-		Name:        "lib_import",
-		Description: "将结构化搜索结果侧载进本地搜索库（按 content_hash 去重，只追加不覆盖）。",
-		InputSchema: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"query":      map[string]any{"type": "string", "description": "所属查询词"},
-				"provider":   map[string]any{"type": "string", "description": "来源供应商名"},
-				"results":    map[string]any{"type": "array", "description": "搜索结果列表，每项含 title/url/snippet/position 等"},
-				"raw":        map[string]any{"type": "object", "description": "供应商原始响应（可选）"},
-				"confidence": map[string]any{"type": "number", "description": "可信度 0-100，默认 60"},
-			},
-			"required": []string{"query", "provider", "results"},
-		},
-		call: func(args map[string]any) (any, error) {
-			query, _ := args["query"].(string)
-			provider, _ := args["provider"].(string)
-			conf := toInt(args["confidence"], 60)
-			var results []search.Result
-			if rawResults, ok := args["results"].([]any); ok {
-				for _, r := range rawResults {
-					b, _ := json.Marshal(r)
-					var it search.Result
-					if json.Unmarshal(b, &it) == nil {
-						results = append(results, it)
-					}
-				}
-			}
-			var raw map[string]any
-			if r, ok := args["raw"].(map[string]any); ok {
-				raw = r
-			}
-			if gw == nil {
-				return nil, fmt.Errorf("gateway not initialized")
-			}
-			n, err := gw.LibImport(query, provider, results, raw, conf)
-			if err != nil {
-				return nil, err
-			}
-			return map[string]any{"ok": true, "imported": n}, nil
-		},
-	})
-	// 后台去重：按 content_hash 聚合，保留最早一条，删除其余重复行
-	tools = append(tools, Tool{
-		Name:        "lib_dedup",
-		Description: "按 content_hash 对搜索库去重，保留最早入库的一条，删除其余重复行。仅手动触发，不自动。",
-		InputSchema: map[string]any{
-			"type":       "object",
-			"properties": map[string]any{},
-			"required":   []string{},
-		},
-		call: func(args map[string]any) (any, error) {
-			if gw == nil {
-				return nil, fmt.Errorf("gateway not initialized")
-			}
-			n, err := gw.DedupLib()
-			if err != nil {
-				return nil, err
-			}
-			return map[string]any{"ok": true, "deleted": n}, nil
 		},
 	})
 	return tools
