@@ -113,7 +113,7 @@ type Template struct {
 	KeyURL      string  `json:"keyUrl,omitempty"`
 	Help        string  `json:"help,omitempty"`
 	Fields      []Field `json:"fields,omitempty"`
-	Enabled     bool    `json:"enabled,omitempty"`
+	Enabled     bool    `json:"enabled"`
 	// Kind 来源类型：scrape = 自己发 HTTP 抓取搜索引擎页；api = 调搜索服务商 API/MCP；moli = 无头浏览器（Moli）抓取（专区展示）
 	Kind string `json:"kind,omitempty"`
 	// CooldownMs 该供应商专属冷却时长（失败后的隔离时间）；0 = 用全局 cfg.CooldownMs

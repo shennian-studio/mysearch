@@ -4,7 +4,9 @@
   "token": "",
   "default": "duckduckgo",
   "strategy": "round-robin",
+  "aggregateTimeoutMs": 8000,
   "cooldownMs": 30000,
+  "cacheFill": true,
   "templates": {
     "baidu-moli": {
       "name": "baidu-moli",
@@ -23,6 +25,21 @@
           "key": "moli_wait_ms",
           "label": "等待毫秒",
           "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
       "enabled": true,
@@ -55,6 +72,21 @@
           "key": "moli_wait_ms",
           "label": "等待毫秒",
           "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
       "enabled": true,
@@ -66,7 +98,7 @@
       "label": "Brave Search",
       "keyUrl": "https://brave.com/search/api/",
       "help": "独立索引，需 key 2000 次/月",
-      "enabled": true,
+      "enabled": false,
       "kind": "api"
     },
     "diffbot": {
@@ -75,7 +107,7 @@
       "label": "Diffbot",
       "keyUrl": "https://diffbot.com/pricing",
       "help": "独立爬取索引，需 token 10000 credits/月",
-      "enabled": true,
+      "enabled": false,
       "kind": "api"
     },
     "duckduckgo": {
@@ -84,9 +116,46 @@
       "label": "DuckDuckGo",
       "noAuth": true,
       "keyUrl": "https://duckduckgo.com",
-      "help": "匿名 HTML 搜索，免 key",
+      "help": "匿名 HTML 搜索（html 端点，免 key；d.js JSON 已反爬弃用）",
       "enabled": true,
       "kind": "scrape"
+    },
+    "duckduckgo-moli": {
+      "name": "duckduckgo-moli",
+      "type": "duckduckgo-moli",
+      "label": "DuckDuckGo (Moli)",
+      "noAuth": true,
+      "keyUrl": "https://duckduckgo.com",
+      "help": "无头浏览器抓 DDG HTML 结果页（d.js 已反爬，走 html 端点；需本机装 moli，境外走 mihomo 代理）",
+      "fields": [
+        {
+          "key": "moli_bin",
+          "label": "moli 路径",
+          "help": "如 /usr/local/bin/moli；留空用 PATH 里的 moli"
+        },
+        {
+          "key": "moli_wait_ms",
+          "label": "等待毫秒",
+          "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
+        }
+      ],
+      "enabled": true,
+      "kind": "moli"
     },
     "exa": {
       "name": "exa",
@@ -123,7 +192,7 @@
           "required": true
         }
       ],
-      "enabled": true,
+      "enabled": false,
       "kind": "api"
     },
     "local": {
@@ -131,7 +200,7 @@
       "type": "local",
       "label": "本地搜索库",
       "noAuth": true,
-      "help": "基于 SQLite FTS5 的本地搜索历史库，只查不抓，不依赖外网",
+      "help": "基于 bleve 倒排 + SQLite 的本地搜索历史库，只查不抓，不依赖外网",
       "enabled": true,
       "kind": "scrape"
     },
@@ -152,6 +221,21 @@
           "key": "moli_wait_ms",
           "label": "等待毫秒",
           "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
       "enabled": true,
@@ -185,6 +269,21 @@
           "key": "moli_wait_ms",
           "label": "等待毫秒",
           "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
       "enabled": true,
@@ -272,7 +371,7 @@
       "label": "Serper",
       "keyUrl": "https://serper.dev/",
       "help": "Google 结果 JSON，需 key，注册送 2500 次",
-      "enabled": true,
+      "enabled": false,
       "kind": "api"
     },
     "shenma-moli": {
@@ -292,9 +391,24 @@
           "key": "moli_wait_ms",
           "label": "等待毫秒",
           "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
-      "enabled": true,
+      "enabled": false,
       "kind": "moli"
     },
     "so360-moli": {
@@ -314,6 +428,21 @@
           "key": "moli_wait_ms",
           "label": "等待毫秒",
           "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
       "enabled": true,
@@ -336,6 +465,21 @@
           "key": "moli_wait_ms",
           "label": "等待毫秒",
           "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
       "enabled": true,
@@ -369,6 +513,21 @@
           "key": "moli_wait_ms",
           "label": "等待毫秒",
           "help": "页面加载等待，默认 15000"
+        },
+        {
+          "key": "moli_mode",
+          "label": "抓取通道",
+          "help": "cli=一次性进程（支持 --http-proxy 代理）；cdp=常驻浏览器（直连，不支持代理）。空=跟全局 moli.mode。走代理的实例设 cli",
+          "options": [
+            "",
+            "cli",
+            "cdp"
+          ]
+        },
+        {
+          "key": "egress",
+          "label": "出口映射",
+          "help": "JSON：{\"mihomo\":\"http://192.168.31.213:10007\",\"ech\":\"http://127.0.0.1:10090\"}。mihomo=代理节点出口，ech=echproxy(DoH+ECH)出口；留空用实例 proxyPool"
         }
       ],
       "enabled": true,
@@ -386,6 +545,12 @@
       "id": "bing-moli-1",
       "template": "bing-moli",
       "name": "Bing (Moli)",
+      "enabled": true
+    },
+    {
+      "id": "duckduckgo-moli-1",
+      "template": "duckduckgo-moli",
+      "name": "DuckDuckGo (Moli)",
       "enabled": true
     },
     {
@@ -506,7 +671,40 @@
   "proxyPools": {},
   "memory": {
     "dbPath": "search_lib.db",
-    "maxResults": 10
+    "maxResults": 10,
+    "backupIntervalSec": 0,
+    "backupKeep": 5,
+    "dedupIntervalSec": 0
+  },
+  "search": {
+    "algorithm": "default",
+    "algorithmScript": "",
+    "decayTauDays": 30,
+    "decayWeight": 0.1,
+    "providerTimeoutMs": 20000,
+    "maxResults": 5,
+    "maxResultsCap": 50,
+    "retryCount": 1,
+    "retrySleepMs": 500,
+    "blockedDomains": [
+      "decodo.com",
+      "statproxies.com"
+    ],
+    "confidence": {
+      "base": 40,
+      "step8": 30,
+      "step4": 20,
+      "step2": 10,
+      "step1": 5,
+      "engine3": 15,
+      "engine2": 8,
+      "answer": 10,
+      "max": 100
+    },
+    "cooldownStrategy": "",
+    "cooldownMaxMs": 0,
+    "captchaCooldownMs": 0,
+    "emptyResultIsFailure": null
   },
   "log": {
     "dir": "data/logs",
@@ -515,6 +713,7 @@
   "mihomoSync": {
     "mode": "local",
     "path": "/etc/mihomo/config.yaml",
+    "url": "",
     "host": "127.0.0.1",
     "prefix": "",
     "overwrite": false
@@ -523,7 +722,13 @@
     "mode": "cli",
     "bin": "moli",
     "url": "http://127.0.0.1:9222",
-    "waitMs": 15000
+    "waitMs": 15000,
+    "maxTab": 8,
+    "memoryLimitMb": 1024,
+    "cookieJar": "data/moli-cookies.txt"
+  },
+  "webFetch": {
+    "defaultMode": "direct"
   },
   "rateLimit": {
     "enabled": true,

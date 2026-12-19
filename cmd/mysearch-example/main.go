@@ -30,7 +30,7 @@ func run(w io.Writer) error {
 		cfg.Templates[d.Name] = &config.Template{
 			Name: d.Name, Type: d.Kind, Label: d.Label, Upstream: d.Upstream,
 			NoAuth: d.NoAuth, OptionalKey: d.Optional, KeyURL: d.KeyURL, Help: d.Help,
-			Kind: d.SourceKind, CooldownMs: d.CooldownMs, Fields: d.Fields, Enabled: true,
+			Kind: d.SourceKind, CooldownMs: d.CooldownMs, Fields: d.Fields, Enabled: !d.DefaultDisabled,
 		}
 		cfg.Instances = append(cfg.Instances, &config.Instance{
 			ID: d.Name + "-1", Template: d.Name, Name: d.Label, Enabled: true,
