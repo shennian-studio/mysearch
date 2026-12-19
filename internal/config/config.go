@@ -142,8 +142,10 @@ type MemoryConfig struct {
 
 // LogConfig 日志配置
 type LogConfig struct {
-	Dir   string `json:"dir"`   // 日志目录（相对 config 所在目录，或绝对）
-	Level string `json:"level"` // silent|error|warn|info|debug
+	Dir      string `json:"dir"`      // 日志目录（相对 config 所在目录，或绝对）
+	Level    string `json:"level"`    // silent|error|warn|info|debug
+	MaxBytes int64  `json:"maxBytes"` // 单文件轮转上限（字节；<=0 关闭轮转）
+	Backups  int    `json:"backups"`  // 轮转保留份数（>0；默认 5）
 }
 
 // MihomoSyncConfig 代理池同步来源（持久化，供「重新同步」一键复用）
@@ -329,7 +331,7 @@ func DefaultConfig() *Config {
 			},
 		},
 		Log: LogConfig{
-			Dir: "data/logs", Level: "info",
+			Dir: "data/logs", Level: "info", MaxBytes: 0, Backups: 5,
 		},
 		MihomoSync: MihomoSyncConfig{
 			Mode: "local", Path: "/etc/mihomo/config.yaml",
@@ -393,6 +395,9 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Log.Level == "" {
 		cfg.Log.Level = "info"
+	}
+	if cfg.Log.Backups <= 0 {
+		cfg.Log.Backups = 5
 	}
 	if cfg.MihomoSync.Mode == "" {
 		cfg.MihomoSync.Mode = "local"

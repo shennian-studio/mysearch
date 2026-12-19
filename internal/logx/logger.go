@@ -74,15 +74,59 @@ type Entry struct {
 
 // Logger JSONL 日志器（并发安全）
 type Logger struct {
-	mu    sync.Mutex
-	dir   string
-	level Level
+	mu       sync.Mutex
+	dir      string
+	level    Level
+	maxBytes int64 // >0 启用按大小轮转（单文件上限）
+	backups  int   // 轮转保留份数（>0；默认 5）
 }
 
 // New 创建日志器，目录会自动创建。
 func New(dir string) *Logger {
 	_ = os.MkdirAll(dir, 0o755)
-	return &Logger{dir: dir, level: Info}
+	return &Logger{dir: dir, level: Info, maxBytes: 0, backups: 5}
+}
+
+// SetDir 热切换日志目录（下次写入生效；目录自动创建）。
+func (l *Logger) SetDir(dir string) {
+	if l == nil || dir == "" {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_ = os.MkdirAll(dir, 0o755)
+	l.dir = dir
+}
+
+// SetRotation 设置按大小轮转（maxBytes<=0 关闭轮转）。
+func (l *Logger) SetRotation(maxBytes int64, backups int) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.maxBytes = maxBytes
+	if backups > 0 {
+		l.backups = backups
+	}
+}
+
+// rotate 按大小轮转单个日志文件（保留 backups 份）。
+func (l *Logger) rotate(path string) {
+	if l.maxBytes <= 0 || l.backups <= 0 {
+		return
+	}
+	// 删最老
+	oldest := fmt.Sprintf("%s.%d", path, l.backups)
+	_ = os.Remove(oldest)
+	// .N-1 → .N ... .1 → 原文件
+	for i := l.backups - 1; i >= 1; i-- {
+		src := fmt.Sprintf("%s.%d", path, i)
+		if _, err := os.Stat(src); err == nil {
+			_ = os.Rename(src, fmt.Sprintf("%s.%d", path, i+1))
+		}
+	}
+	_ = os.Rename(path, path+".1")
 }
 
 // SetLevel 设置全局过滤级别
@@ -130,7 +174,14 @@ func (l *Logger) write(file string, lv Level, msg string, kv map[string]any) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	f, err := os.OpenFile(l.path(file), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	p := l.path(file)
+	// 按大小轮转：写前检查，超限先切（保留 backups 份）
+	if l.maxBytes > 0 {
+		if st, err := os.Stat(p); err == nil && st.Size() >= l.maxBytes {
+			l.rotate(p)
+		}
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return
 	}

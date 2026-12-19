@@ -644,6 +644,8 @@ func (s *Server) handleServiceReload(w http.ResponseWriter, r *http.Request) {
 	}
 	s.cfg.Apply(next)
 	s.log.SetLevel(logx.ParseLevel(s.cfg.Log.Level))
+	s.log.SetDir(s.cfg.Log.Dir)
+	s.log.SetRotation(s.cfg.Log.MaxBytes, s.cfg.Log.Backups)
 	s.log.System(logx.Info, "config reloaded", map[string]any{"path": s.cfgPath})
 	jsonResp(w, 200, map[string]any{"ok": true})
 }
