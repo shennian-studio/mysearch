@@ -39,3 +39,9 @@ search_lib.db.bleve/
 __pycache__/
 *.pyc
 *.pyo
+
+# 子命令编译产物（源码在 cmd/ 下，勿入库二进制）
+/mysearch-backup
+/mysearch-fetch
+/mysearch-cli
+/mysearch-example
