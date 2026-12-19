@@ -59,10 +59,10 @@ func DefaultTemplates() []TemplateDef {
 		{"quark-moli", "quark-moli", "夸克搜索 (Moli)", "", "https://so.quark.cn", "无头浏览器抓夸克结果页（国内源，JS 渲染需等结果块；需本机装 moli）", true, false, 0, "moli", fieldsMoli, false},
 		{"marginalia-moli", "marginalia-moli", "Marginalia (Moli)", "", "https://search.marginalia.nu", "无头浏览器抓 Marginalia 结果页（有等待墙；经 echproxy 或 mihomo 代理均可；需本机装 moli）", true, false, 0, "moli", fieldsMoli, true},
 		// —— 抓取源（自己发 HTTP）——
-		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索（html 端点，免 key；d.js JSON 已反爬弃用）", true, false, 0, "scrape", nil, false},
-		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil, false},
+		{"duckduckgo", "duckduckgo", "DuckDuckGo", "", "https://duckduckgo.com", "匿名 HTML 搜索（html 端点，免 key；d.js JSON 已反爬弃用）", true, false, 0, "scrape", nil, true},
+		{"bing", "bing", "Bing", "", "https://www.bing.com", "Bing HTML 搜索，免 key", true, false, 0, "scrape", nil, true},
 		// SearXNG 公共实例 429 频繁，冷却学 SearXNG 自身的 suspended_times：1 小时
-		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索：默认从 searx.space 聚合表拉实例，按每站标注自动选出口（长冷却 1h）", true, false, 3600000, "scrape", fieldsSearXNG, false},
+		{"searxng", "searxng", "SearXNG", "", "https://searx.space", "元搜索：默认从 searx.space 聚合表拉实例，按每站标注自动选出口（长冷却 1h）", true, false, 3600000, "scrape", fieldsSearXNG, true},
 		{"local", "local", "本地搜索库", "", "", "基于 bleve 倒排 + SQLite 的本地搜索历史库，只查不抓，不依赖外网", true, false, 0, "scrape", nil, false},
 		// —— API 源（调搜索服务商）——
 		{"firecrawl", "firecrawl", "Firecrawl", "", "https://firecrawl.dev", "keyless 免 key（每 IP 每日限额）", true, true, 0, "api", nil, false},

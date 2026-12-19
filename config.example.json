@@ -52,7 +52,7 @@
       "noAuth": true,
       "keyUrl": "https://www.bing.com",
       "help": "Bing HTML 搜索，免 key",
-      "enabled": true,
+      "enabled": false,
       "kind": "scrape"
     },
     "bing-moli": {
@@ -117,7 +117,7 @@
       "noAuth": true,
       "keyUrl": "https://duckduckgo.com",
       "help": "匿名 HTML 搜索（html 端点，免 key；d.js JSON 已反爬弃用）",
-      "enabled": true,
+      "enabled": false,
       "kind": "scrape"
     },
     "duckduckgo-moli": {
@@ -313,7 +313,7 @@
           "help": "嗅探器输出的 JSON（echproxy run/sniff -annotations）；填了就用它覆盖内置标注"
         }
       ],
-      "enabled": true,
+      "enabled": false,
       "kind": "scrape",
       "cooldownMs": 3600000
     },
