@@ -9,6 +9,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"sort"
 	"strings"
@@ -160,6 +161,37 @@ func (c *Config) Validate() ValidationResult {
 		}
 		if inst.Proxy != "" && !strings.HasPrefix(inst.Proxy, "http") && !strings.HasPrefix(inst.Proxy, "socks5") {
 			addWarn("实例 %q 的 proxy 协议异常: %q", inst.ID, inst.Proxy)
+		}
+
+		// IP 协议族：只认 ipv4 / ipv6 / any / 空（空=默认 ipv4）
+		fam := strings.ToLower(strings.TrimSpace(inst.IPFamily))
+		switch fam {
+		case "", "ipv4", "ipv6", "any":
+		default:
+			addErr("实例 %q 的 ipFamily 非法: %q（应为 ipv4 / ipv6 / any，留空=ipv4）", inst.ID, inst.IPFamily)
+		}
+
+		// sourceIP：必须是本机可绑定的合法地址，且与 ipFamily 不矛盾
+		if src := strings.TrimSpace(inst.SourceIP); src != "" {
+			ip := net.ParseIP(src)
+			if ip == nil {
+				addErr("实例 %q 的 sourceIP 不是合法 IP: %q", inst.ID, src)
+			} else {
+				is6 := ip.To4() == nil
+				switch fam {
+				case "ipv4":
+					if is6 {
+						addErr("实例 %q 的 ipFamily=ipv4 但 sourceIP 是 IPv6: %q", inst.ID, src)
+					}
+				case "ipv6":
+					if !is6 {
+						addErr("实例 %q 的 ipFamily=ipv6 但 sourceIP 是 IPv4: %q", inst.ID, src)
+					}
+				}
+				if ip.IsLoopback() {
+					addWarn("实例 %q 的 sourceIP 是回环地址: %q", inst.ID, src)
+				}
+			}
 		}
 
 		// extra 里的出口映射应为 JSON

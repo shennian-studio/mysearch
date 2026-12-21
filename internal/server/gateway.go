@@ -547,7 +547,7 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 	if err != nil {
 		return search.Outcome{}, err
 	}
-	proxy, noProxy, ipFamily := g.cfg.EgressOf(inst)
+	proxy, noProxy, ipFamily, sourceIP := g.cfg.EgressOf(inst)
 	// 超时配置：实例 extra 中的 timeout_ms > 0 优先，否则用公开配置 providerTimeoutMs（默认 20s）
 	timeoutMs := g.cfg.Search.ProviderTimeoutMs
 	if timeoutMs <= 0 {
@@ -576,7 +576,7 @@ func (g *Gateway) searchTemplate(ctx context.Context, name, query string, max in
 		sctxExtra["moli_wait_ms"] = strconv.Itoa(g.cfg.Moli.WaitMs)
 	}
 	sctx := search.Ctx{
-		Ctx: ctx, Egress: search.Egress{Proxy: proxy, NoProxy: noProxy, IPFamily: ipFamily},
+		Ctx: ctx, Egress: search.Egress{Proxy: proxy, NoProxy: noProxy, IPFamily: ipFamily, SourceIP: sourceIP},
 		APIKey: inst.APIKey, Extra: sctxExtra, TimeoutMs: timeoutMs,
 	}
 	// 搜索与重试：公开配置重试次数 + 重试前休眠（避免雪崩、抗源抖动）

@@ -119,12 +119,12 @@ func initAnnotations(inst *config.Instance) {
 
 // searxngCtx 构造带实例出口的 ctx（用 searxng 实例的代理配置）
 func (s *Server) searxngCtx() search.Ctx {
-	proxy, noProxy, ipFamily := "", "", ""
+	proxy, noProxy, ipFamily, sourceIP := "", "", "", ""
 	extra := map[string]string{}
 	// 只取第一个启用的 searxng 实例（聚合表拉取用其出口配置）
 	if insts := s.cfg.InstancesFor("searxng"); len(insts) > 0 {
 		inst := insts[0]
-		proxy, noProxy, ipFamily = s.cfg.EgressOf(inst)
+		proxy, noProxy, ipFamily, sourceIP = s.cfg.EgressOf(inst)
 		initAnnotations(inst)
 		for k, v := range inst.Extra {
 			extra[k] = v
@@ -141,7 +141,7 @@ func (s *Server) searxngCtx() search.Ctx {
 	// 超时短可避免"拉不到时端点白等 25 秒"。
 	return search.Ctx{
 		Ctx:       context.Background(),
-		Egress:    search.Egress{Proxy: proxy, NoProxy: noProxy, IPFamily: ipFamily},
+		Egress:    search.Egress{Proxy: proxy, NoProxy: noProxy, IPFamily: ipFamily, SourceIP: sourceIP},
 		Extra:     extra,
 		TimeoutMs: 10000,
 	}
@@ -212,7 +212,7 @@ func (s *Server) mihomoExit() string {
 		}
 	}
 	for _, inst := range s.cfg.InstancesFor("searxng") {
-		if proxy, _, _ := s.cfg.EgressOf(inst); proxy != "" {
+		if proxy, _, _, _ := s.cfg.EgressOf(inst); proxy != "" {
 			return proxy
 		}
 	}

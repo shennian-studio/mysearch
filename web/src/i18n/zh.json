@@ -115,6 +115,8 @@
     "instanceName": "名称",
     "apiKey": "API Key",
     "ipFamily": "IP 协议族",
+    "sourceIP": "本机源地址",
+    "sourceIPHint": "留空=系统自选；填本机某个 IPv6 可让各实例的匿名额度互相独立",
     "weight": "权重",
     "enabled": "启用",
     "pool": "代理池",

@@ -88,8 +88,11 @@ type Instance struct {
 	ProxyPool string            `json:"proxyPool,omitempty"`
 	Proxy     string            `json:"proxy,omitempty"`
 	IPFamily  string            `json:"ipFamily,omitempty"`
-	NoProxy   string            `json:"noProxy,omitempty"`
-	Weight    int               `json:"weight,omitempty"`
+	// SourceIP 绑定本机源地址（可选）。本机有多个 IPv6 时，用它给不同实例
+	// 分配不同源 IP，使各自的匿名额度互相独立（myrelay 的 oz-v4/oz-v6 同思路）。
+	SourceIP string `json:"sourceIP,omitempty"`
+	NoProxy  string `json:"noProxy,omitempty"`
+	Weight   int    `json:"weight,omitempty"`
 }
 
 // Field 面板上可编辑的实例字段
@@ -651,9 +654,9 @@ func (c *Config) Pool(name string) *ProxyPool {
 
 // EgressOf 解析实例的出口参数（命名池优先，链路同 myrelay）。
 // 多节点池（Proxies）自动选活：跳过最近失败的节点，优先用健康的。
-func (c *Config) EgressOf(i *Instance) (proxy, noProxy, ipFamily string) {
+func (c *Config) EgressOf(i *Instance) (proxy, noProxy, ipFamily, sourceIP string) {
 	if i == nil {
-		return "", "", ""
+		return "", "", "", ""
 	}
 	if p := c.Pool(i.ProxyPool); p != nil && p.IsActive {
 		// 多节点：选活（跳过失败节点）
@@ -668,29 +671,29 @@ func (c *Config) EgressOf(i *Instance) (proxy, noProxy, ipFamily string) {
 				}
 				if nodeHealthy(u) {
 					if isLocal(u) {
-						return "", p.NoProxy, i.IPFamily
+						return "", p.NoProxy, i.IPFamily, i.SourceIP
 					}
-					return u, p.NoProxy, i.IPFamily
+					return u, p.NoProxy, i.IPFamily, i.SourceIP
 				}
 			}
 			if fallback != "" && !isLocal(fallback) {
-				return fallback, p.NoProxy, i.IPFamily
+				return fallback, p.NoProxy, i.IPFamily, i.SourceIP
 			}
-			return "", p.NoProxy, i.IPFamily
+			return "", p.NoProxy, i.IPFamily, i.SourceIP
 		}
 		// 单节点：原逻辑
 		if p.ProxyURL != "" {
 			if isLocal(p.ProxyURL) {
-				return "", p.NoProxy, i.IPFamily
+				return "", p.NoProxy, i.IPFamily, i.SourceIP
 			}
-			return p.ProxyURL, p.NoProxy, i.IPFamily
+			return p.ProxyURL, p.NoProxy, i.IPFamily, i.SourceIP
 		}
-		return "", p.NoProxy, i.IPFamily
+		return "", p.NoProxy, i.IPFamily, i.SourceIP
 	}
 	if i.Proxy != "" {
-		return i.Proxy, i.NoProxy, i.IPFamily
+		return i.Proxy, i.NoProxy, i.IPFamily, i.SourceIP
 	}
-	return "", i.NoProxy, i.IPFamily
+	return "", i.NoProxy, i.IPFamily, i.SourceIP
 }
 
 // MemoryBackup 返回自动备份配置（intervalSec>0 表示启用；keep 保留最近 N 份）。

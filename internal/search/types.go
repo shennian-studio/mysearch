@@ -49,6 +49,9 @@ type Egress struct {
 	Proxy    string
 	IPFamily string
 	NoProxy  string
+	// SourceIP 绑定本机源地址（可选）。本机有多个 IPv6 时用它给不同实例
+	// 分配不同源 IP，使每个实例的匿名额度互相独立。
+	SourceIP string
 }
 
 // Ctx 一次搜索的上下文：出口 + 凭证 + 超时

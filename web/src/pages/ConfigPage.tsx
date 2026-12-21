@@ -20,7 +20,7 @@ export function ConfigPage() {
   // 实例表单状态
   const [showInstanceForm, setShowInstanceForm] = useState(false)
   const [editingInstance, setEditingInstance] = useState<string | null>(null)
-  const [instForm, setInstForm] = useState<any>({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', noProxy: '', weight: '', extra: {} })
+  const [instForm, setInstForm] = useState<any>({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', sourceIP: '', noProxy: '', weight: '', extra: {} })
   // Moli（无头浏览器，CLI 一次性 fetch）检测
   const [moliBusy, setMoliBusy] = useState(false)
   const [moliRes, setMoliRes] = useState<any>(null)
@@ -82,8 +82,8 @@ export function ConfigPage() {
   useEffect(() => { if (cfg) setInstancesState(cfg.instances ?? []) }, [cfg])
 
   // 实例操作
-  const addInstance = () => { setEditingInstance(null); setInstForm({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', noProxy: '', weight: '', extra: {} }); setShowInstanceForm(true) }
-  const editInstance = (id: string) => { const inst = instancesState.find((i: any) => i.id === id); if (inst) { setEditingInstance(id); setInstForm({ id: inst.id, template: inst.template, name: inst.name, enabled: inst.enabled !== false, apiKey: inst.apiKey || '', proxyPool: inst.proxyPool || '', proxy: inst.proxy || '', ipFamily: inst.ipFamily || '', noProxy: inst.noProxy || '', weight: String(inst.weight || ''), extra: inst.extra || {} }); setShowInstanceForm(true) } }
+  const addInstance = () => { setEditingInstance(null); setInstForm({ id: '', template: '', name: '', enabled: true, apiKey: '', proxyPool: '', proxy: '', ipFamily: '', sourceIP: '', noProxy: '', weight: '', extra: {} }); setShowInstanceForm(true) }
+  const editInstance = (id: string) => { const inst = instancesState.find((i: any) => i.id === id); if (inst) { setEditingInstance(id); setInstForm({ id: inst.id, template: inst.template, name: inst.name, enabled: inst.enabled !== false, apiKey: inst.apiKey || '', proxyPool: inst.proxyPool || '', proxy: inst.proxy || '', ipFamily: inst.ipFamily || '', sourceIP: inst.sourceIP || '', noProxy: inst.noProxy || '', weight: String(inst.weight || ''), extra: inst.extra || {} }); setShowInstanceForm(true) } }
   const deleteInstance = (id: string) => { if (!window.confirm(t('config.confirmDelete'))) return; persistInstances(instancesState.filter((i: any) => i.id !== id)) }
 
   // 所有实例变更立即落盘：先算好 next，再带着 next 调 API（不能用 setState 的旧值）
@@ -155,9 +155,9 @@ export function ConfigPage() {
     const next = [...instancesState]
     if (editingInstance) {
       const idx = next.findIndex((i: any) => i.id === editingInstance)
-      if (idx >= 0) next[idx] = { id: editingInstance, template: instForm.template, name: instForm.name, enabled: instForm.enabled, apiKey: instForm.apiKey, proxyPool: instForm.proxyPool, proxy: instForm.proxy, ipFamily: instForm.ipFamily, noProxy: instForm.noProxy, weight: Number(instForm.weight) || 0, extra: instForm.extra || {} }
+      if (idx >= 0) next[idx] = { id: editingInstance, template: instForm.template, name: instForm.name, enabled: instForm.enabled, apiKey: instForm.apiKey, proxyPool: instForm.proxyPool, proxy: instForm.proxy, ipFamily: instForm.ipFamily, sourceIP: instForm.sourceIP, noProxy: instForm.noProxy, weight: Number(instForm.weight) || 0, extra: instForm.extra || {} }
     } else {
-      next.push({ id: instForm.id || `inst-${Date.now()}`, template: instForm.template, name: instForm.name, enabled: instForm.enabled, apiKey: instForm.apiKey, proxyPool: instForm.proxyPool, proxy: instForm.proxy, ipFamily: instForm.ipFamily, noProxy: instForm.noProxy, weight: Number(instForm.weight) || 0, extra: instForm.extra || {} })
+      next.push({ id: instForm.id || `inst-${Date.now()}`, template: instForm.template, name: instForm.name, enabled: instForm.enabled, apiKey: instForm.apiKey, proxyPool: instForm.proxyPool, proxy: instForm.proxy, ipFamily: instForm.ipFamily, sourceIP: instForm.sourceIP, noProxy: instForm.noProxy, weight: Number(instForm.weight) || 0, extra: instForm.extra || {} })
     }
     setShowInstanceForm(false)
     persistInstances(next)
@@ -219,6 +219,7 @@ export function ConfigPage() {
             <div className="flex gap-2"><span style={{ color: 'var(--text-dim)' }}>{t('config.apiKey')}</span><span className="font-mono" style={{ color: 'var(--text-sub)' }}>{masked}</span></div>
             <div className="flex gap-2"><span style={{ color: 'var(--text-dim)' }}>{t('config.proxy')}</span><span className="font-mono break-all" style={{ color: 'var(--text-sub)' }}>{inst.proxy || '—'}</span></div>
             <div className="flex gap-2"><span style={{ color: 'var(--text-dim)' }}>{t('config.ipFamily')}</span><span className="font-mono" style={{ color: 'var(--text-sub)' }}>{inst.ipFamily || '—'}</span></div>
+            <div className="flex gap-2"><span style={{ color: 'var(--text-dim)' }}>{t('config.sourceIP')}</span><span className="font-mono" style={{ color: 'var(--text-sub)' }}>{inst.sourceIP || '—'}</span></div>
             <div className="flex gap-2"><span style={{ color: 'var(--text-dim)' }}>{t('config.weight')}</span><span className="font-mono" style={{ color: 'var(--text-sub)' }}>{inst.weight || 0}</span></div>
             <div className="flex gap-2"><span style={{ color: 'var(--text-dim)' }}>{t('config.noProxy')}</span><span className="font-mono break-all" style={{ color: 'var(--text-sub)' }}>{inst.noProxy || '—'}</span></div>
           </div>
@@ -523,6 +524,10 @@ export function ConfigPage() {
               <div className="space-y-2">
                 <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.ipFamily')}</label>
                 <input value={instForm.ipFamily} onChange={e => setInstForm({ ...instForm, ipFamily: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.sourceIP')}</label>
+                <input placeholder={t('config.sourceIPHint')} value={instForm.sourceIP} onChange={e => setInstForm({ ...instForm, sourceIP: e.target.value })} className="w-full rounded border px-3 py-2 text-sm outline-none" style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--text)' }} />
               </div>
               <div className="space-y-2">
                 <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-sub)' }}>{t('config.weight')}</label>

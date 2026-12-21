@@ -115,6 +115,8 @@
     "instanceName": "Name",
     "apiKey": "API Key",
     "ipFamily": "IP family",
+    "sourceIP": "Source IP",
+    "sourceIPHint": "Empty = system picks; set a local IPv6 to give each instance its own anonymous quota",
     "weight": "Weight",
     "enabled": "Enabled",
     "pool": "Pool",

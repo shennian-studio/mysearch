@@ -14,29 +14,44 @@ import (
 // DefaultUA 浏览器 UA（mycast httptool 同款）
 const DefaultUA = "Mozilla/5.0 (Linux; Android 13; SM-S9180) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
-// ipv4Dialer 强制 IPv4（很多环境 IPv6 出口不通，DDG/Google 会超时）
-var ipv4Dialer = &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
-
-// dialer 按实例配置的 IP 家族拨号：
-//
-//	""      —— 默认强制 IPv4（沿用原行为：IPv6 出口常不通）
-//	"ipv4"  —— 强制 IPv4
-//	"ipv6"  —— 强制 IPv6
-//	"any"   —— 不限制（交给系统解析）
-func dialerFor(ipFamily string) *net.Dialer {
+// baseDialer 拨号器基座；sourceIP 非空时绑定为该本机源地址。
+func baseDialer(sourceIP string) *net.Dialer {
 	d := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
-	switch strings.ToLower(strings.TrimSpace(ipFamily)) {
-	case "ipv6":
-		return d
-	case "any":
-		return d
-	default: // "" / ipv4
-		return ipv4Dialer
+	if s := strings.TrimSpace(sourceIP); s != "" {
+		if ip := net.ParseIP(s); ip != nil {
+			d.LocalAddr = &net.TCPAddr{IP: ip}
+		}
 	}
+	return d
 }
 
-func dialIPv4(ctx context.Context, network, addr string) (net.Conn, error) {
-	return ipv4Dialer.DialContext(ctx, "tcp4", addr)
+// forcedNetwork 把 http.Transport 传来的 "tcp" 映射为真正强制的地址族。
+// 关键：只返回裸 net.Dialer 而不改 network 是无效的——"tcp" 会交给系统
+// 做 Happy Eyeballs，配了 ipv4 也可能走 IPv6（此前 ipFamily 形同虚设）。
+func forcedNetwork(ipFamily, sourceIP string) string {
+	switch strings.ToLower(strings.TrimSpace(ipFamily)) {
+	case "ipv6":
+		return "tcp6"
+	case "any":
+		return "tcp"
+	case "ipv4":
+		return "tcp4"
+	}
+	// 未指定：绑了 IPv6 源地址则必须 tcp6，否则默认 tcp4
+	// （沿用原行为：很多环境 IPv6 出口不通，DDG/Google 会超时）
+	if ip := net.ParseIP(strings.TrimSpace(sourceIP)); ip != nil && ip.To4() == nil {
+		return "tcp6"
+	}
+	return "tcp4"
+}
+
+// dialFuncFor 按出口参数返回拨号函数：强制地址族 + 可选源地址绑定。
+func dialFuncFor(e Egress) func(context.Context, string, string) (net.Conn, error) {
+	d := baseDialer(e.SourceIP)
+	network := forcedNetwork(e.IPFamily, e.SourceIP)
+	return func(ctx context.Context, _, addr string) (net.Conn, error) {
+		return d.DialContext(ctx, network, addr)
+	}
 }
 
 // newHTTPClient 构造 HTTP 客户端。
@@ -49,25 +64,25 @@ func NewHTTPClient(ctx Ctx) (*http.Client, error) {
 		if err != nil {
 			return nil, fmt.Errorf("bad proxy: %w", err)
 		}
+		// 代理路径：这里拨的是代理本身（通常在本机/局域网），
+		// 仍尊重 sourceIP，便于给代理链路也绑定源地址。
 		return &http.Client{
 			Timeout: time.Duration(ctx.TimeoutMs) * time.Millisecond,
 			Transport: &http.Transport{
 				Proxy:                 http.ProxyURL(pu),
-				DialContext:           dialIPv4,
+				DialContext:           dialFuncFor(ctx.Egress),
 				TLSHandshakeTimeout:   15 * time.Second,
 				ResponseHeaderTimeout: 20 * time.Second,
 				MaxIdleConns:          50,
 			},
 		}, nil
 	}
-	// 直连：标准 transport + 强制 IPv4。impersonate 指纹虽强但走 IPv6 会超时；
-	// 真正需要 TLS 指纹伪装的源（如 Google）可后续单独接入。
+	// 直连：按实例 egress 强制地址族（tcp4/tcp6），可绑定本机源地址。
+	// impersonate 指纹虽强但走 IPv6 常超时，需要 TLS 指纹伪装的源后续单独接入。
 	return &http.Client{
 		Timeout: time.Duration(ctx.TimeoutMs) * time.Millisecond,
 		Transport: &http.Transport{
-			DialContext: func(c context.Context, network, addr string) (net.Conn, error) {
-				return dialerFor(ctx.Egress.IPFamily).DialContext(c, network, addr)
-			},
+			DialContext:           dialFuncFor(ctx.Egress),
 			TLSHandshakeTimeout:   15 * time.Second,
 			ResponseHeaderTimeout: 20 * time.Second,
 			MaxIdleConns:          50,
@@ -85,10 +100,13 @@ func NewPlainHTTPClient(ctx Ctx) (*http.Client, error) {
 		}
 		return &http.Client{
 			Timeout:   time.Duration(ctx.TimeoutMs) * time.Millisecond,
-			Transport: &http.Transport{Proxy: http.ProxyURL(pu)},
+			Transport: &http.Transport{Proxy: http.ProxyURL(pu), DialContext: dialFuncFor(ctx.Egress)},
 		}, nil
 	}
-	return &http.Client{Timeout: time.Duration(ctx.TimeoutMs) * time.Millisecond}, nil
+	return &http.Client{
+		Timeout:   time.Duration(ctx.TimeoutMs) * time.Millisecond,
+		Transport: &http.Transport{DialContext: dialFuncFor(ctx.Egress)},
+	}, nil
 }
 
 // FetchHTML GET HTML，对 4xx 不返回错误（保留正文），供 HTML 回退解析用。

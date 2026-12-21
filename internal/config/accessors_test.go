@@ -116,7 +116,7 @@ func TestEgressOf(t *testing.T) {
 	if len(insts) == 0 {
 		t.Fatal("应有 1 个实例")
 	}
-	proxy, noProxy, family := cfg.EgressOf(insts[0])
+	proxy, noProxy, family, _ := cfg.EgressOf(insts[0])
 	if proxy == "" {
 		t.Error("引用代理池时应解析出 proxy")
 	}
@@ -124,7 +124,7 @@ func TestEgressOf(t *testing.T) {
 	_ = family
 
 	// nil 实例不应 panic
-	if p, _, _ := cfg.EgressOf(nil); p != "" {
+	if p, _, _, _ := cfg.EgressOf(nil); p != "" {
 		t.Errorf("EgressOf(nil).proxy = %q, want 空", p)
 	}
 }
