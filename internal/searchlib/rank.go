@@ -22,6 +22,20 @@ type Ranker interface {
 	Rank(items []Item, now int64) []Item
 }
 
+// QueryRanker 可选接口：排序器需要看到查询词（做相关性过滤/打分）。
+// 实现它则 Store 调用 RankQuery（允许返回更少的条目 = 过滤掉不相关结果），
+// 否则调用 Rank（只排序，条数不变）。
+type QueryRanker interface {
+	Ranker
+	RankQuery(query string, items []Item, now int64) []Item
+}
+
+// CapabilityBinder 可选接口：排序器需要宿主能力（分词、词频）时实现。
+// Store.SetRanker 会自动注入，插件不必知道 Store 的存在。
+type CapabilityBinder interface {
+	BindCapabilities(df func(string) int, tokens func(string) []string)
+}
+
 // defaultRanker 默认排序：实时相关度 + 时间衰减命中权重。
 type defaultRanker struct{ p RankParams }
 

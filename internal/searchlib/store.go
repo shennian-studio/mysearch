@@ -22,6 +22,12 @@ type Store struct {
 	mu        sync.Mutex
 	ranker    Ranker // 打分排序算法（解耦，可注入/替换）
 	indexPath string // bleve 倒排目录，用于统计磁盘占用
+
+	// 词频统计（供排序插件判断稀有词）：词 → 文档频率，惰性构建。
+	dfMu     sync.Mutex
+	df       map[string]int
+	dfDirty  bool // 内容变更后标记失效，下次查询重建
+	dfFailed bool // 重建失败，本次进程内不再重试（防每次查询都扫全库）
 }
 
 // New 打开/创建搜索库数据库。
@@ -54,6 +60,10 @@ func New(dbPath string) (*Store, error) {
 // SetRanker 注入打分排序算法（解耦：配置选算法名 + 公开参数，不碰检索代码）。
 func (s *Store) SetRanker(r Ranker) {
 	if r != nil {
+		// 插件需要分词/词频才能判断相关性 → 自动注入宿主能力
+		if cb, ok := r.(CapabilityBinder); ok {
+			cb.BindCapabilities(s.DF, s.Tokens)
+		}
 		s.ranker = r
 	}
 }
@@ -184,6 +194,8 @@ func (s *Store) importItem(it Item) error {
 			fmt.Printf("searchlib: bleve index %s failed: %v\n", shortHash(it.ContentHash), ierr)
 		}
 	}
+	// 增量维护词频统计（供排序插件判断稀有词）
+	s.addDF(it.Title, it.Snippet)
 	return nil
 }
 
@@ -258,7 +270,7 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 			for i := range items {
 				items[i].Score = match[items[i].ContentHash]
 			}
-			return s.ranker.Rank(items, NowMilli()), nil
+			return s.rank(query, items), nil
 		}
 	}
 
@@ -267,7 +279,16 @@ func (s *Store) Search(query string, limit int) ([]Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.ranker.Rank(items, NowMilli()), nil
+	return s.rank(query, items), nil
+}
+
+// rank 调用当前排序算法。实现了 QueryRanker 的算法能看到查询词并过滤结果
+// （允许返回更少的条目），否则退回 Rank（只排序，条数不变）。
+func (s *Store) rank(query string, items []Item) []Item {
+	if qr, ok := s.ranker.(QueryRanker); ok {
+		return qr.RankQuery(query, items, NowMilli())
+	}
+	return s.ranker.Rank(items, NowMilli())
 }
 
 // fetchByHashes 按 content_hash 列表取回完整记录，保持 bleve 命中顺序。
@@ -395,6 +416,7 @@ func (s *Store) DeleteByHash(contentHash string) error {
 			fmt.Printf("searchlib: delete bleve %s failed: %v\n", contentHash[:8], derr)
 		}
 	}
+	s.markDFDirty() // 内容变了，词频统计需重建
 	return nil
 }
 
@@ -436,6 +458,7 @@ func (s *Store) Dedup() (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	s.markDFDirty() // 内容变了，词频统计需重建
 	return res.RowsAffected()
 }
 
