@@ -223,6 +223,11 @@ type SearchConfig struct {
 	AlgorithmScript string  `json:"algorithmScript"`
 	DecayTauDays    float64 `json:"decayTauDays"`
 	DecayWeight     float64 `json:"decayWeight"`
+	// LibFirst 搜索库是否作为第一层缓存先查（命中就不再打外网）。
+	// 默认 false：库内结果质量不足以替代实时检索，先查库会拿旧结果挡新结果、
+	// 且过滤后常只剩 1-2 条，反而比外网 5 条更差。拆开后库仍是独立的历史档案，
+	// 用 /api/lib 显式翻查。置 true 可恢复"缓存优先"。
+	LibFirst *bool `json:"libFirst"`
 	// ProviderTimeoutMs 单次外网源请求超时（毫秒）。实例 extra.timeout_ms 可覆盖；<=0 用默认 20000。
 	ProviderTimeoutMs int `json:"providerTimeoutMs"`
 	// MaxResults 客户端未指定结果数时的默认条数；MaxResultsCap 结果数上限钳制（防客户端拉爆）。0=用默认。

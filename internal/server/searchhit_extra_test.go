@@ -10,18 +10,48 @@ import (
 )
 
 func TestSearchLibHit(t *testing.T) {
-	// 库命中 → 返回 FromLib 结果
+	// libFirst=true（显式开启缓存优先）→ 库命中返回 FromLib 结果
 	fs := &fakeLibService{store: &fakeLibStore{}, items: []searchlib.Item{
 		{Title: "Go Blog", URL: "https://go.dev/blog", ContentHash: "h1"},
 	}}
 	g := newLibGateway(fs)
 	g.cfg.Search.BlockedDomains = nil
+	on := true
+	g.cfg.Search.LibFirst = &on
 	out, err := g.Search("go", "duckduckgo", 5, false)
 	if err != nil {
 		t.Fatalf("Search err: %v", err)
 	}
 	if !out.FromLib || len(out.Results) != 1 {
 		t.Errorf("库命中应 FromLib 1 条: %+v", out)
+	}
+}
+
+func TestSearchLibNotFirstByDefault(t *testing.T) {
+	// 默认（LibFirst 未设）→ 不先查库，库里的条目不能被当成结果返回
+	fs := &fakeLibService{store: &fakeLibStore{}, items: []searchlib.Item{
+		{Title: "Go Blog", URL: "https://go.dev/blog", ContentHash: "h1"},
+	}}
+	g := newLibGateway(fs)
+	g.cfg.Search.BlockedDomains = nil
+	out, err := g.Search("go", "duckduckgo", 5, false)
+	_ = err // poll 无 provider 可能报错，只要不是库命中即可
+	if out.FromLib {
+		t.Errorf("默认不应走库优先: %+v", out)
+	}
+}
+
+func TestSearchLibFirstExplicitFalse(t *testing.T) {
+	// LibFirst 显式 false 也必须尊重（json 缺失时指针为 nil 走默认 false）
+	fs := &fakeLibService{store: &fakeLibStore{}, items: []searchlib.Item{
+		{Title: "Go Blog", URL: "https://go.dev/blog", ContentHash: "h1"},
+	}}
+	g := newLibGateway(fs)
+	off := false
+	g.cfg.Search.LibFirst = &off
+	out, _ := g.Search("go", "duckduckgo", 5, false)
+	if out.FromLib {
+		t.Errorf("LibFirst=false 不应走库优先: %+v", out)
 	}
 }
 

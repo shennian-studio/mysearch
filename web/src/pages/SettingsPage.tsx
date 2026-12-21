@@ -198,6 +198,18 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               <option value="lua">{t('settings.algorithmLua')}</option>
             </select>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchAlgorithmDesc}</div>
+            <label className="flex cursor-pointer items-start gap-2 text-sm" style={{ color: 'var(--text)' }}>
+              <input
+                type="checkbox"
+                checked={!!s.search?.libFirst}
+                onChange={(e) => setS({ ...s, search: { ...s.search, libFirst: e.target.checked } })}
+                className="mt-0.5 h-4 w-4 rounded accent-emerald-500"
+              />
+              <span>
+                <span className="font-medium">{t('settings.libFirst')}</span>
+                <span className="block text-xs leading-relaxed" style={{ color: 'var(--text-sub)' }}>{t('settings.libFirstDesc')}</span>
+              </span>
+            </label>
             {s.search?.algorithm === 'lua' && (
               <>
                 <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchAlgorithmScript}</label>

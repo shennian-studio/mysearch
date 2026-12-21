@@ -256,6 +256,8 @@
     "strategyAggregate": "聚合",
     "algorithmDefault": "默认（相关度 + 命中衰减）",
     "algorithmLua": "Lua 脚本（运行时自定义）",
+    "libFirst": "搜索库缓存优先（默认关）",
+    "libFirstDesc": "关闭：每次检索都打外网，结果新鲜、条数足。开启：先查本地历史库，命中即返回。实测库内结果严格过滤后常只剩 1-2 条，默认关闭。",
     "moli": "Moli 真浏览器并发上限",
     "moliMaxConcurrentNote": "0=不限制，即时生效",
     "saved": "已保存并写入 config.json",

@@ -146,8 +146,10 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 	var out search.Outcome
 	var err error
 
-	// 搜索库是第一层缓存（fresh=true 时跳过，直接打外网）：命中就返回，避免重复付出外部请求
-	if !fresh && g.lib != nil {
+	// 搜索库作为第一层缓存（默认关闭，见 libFirst()）：命中就返回，避免重复付出外部请求。
+	// 关闭原因：库内结果严格过滤后常只剩 1-2 条，拿旧结果挡新结果反而比外网更差；
+	// 库仍是独立历史档案，用 /api/lib 显式翻查。
+	if !fresh && g.lib != nil && g.libFirst() {
 		items, err := g.lib.Search(query, max)
 		if err == nil {
 			items = g.filterJunk(items)
@@ -739,6 +741,16 @@ func (g *Gateway) emptyResultIsFailure() bool {
 		return *g.cfg.Search.EmptyResultIsFailure
 	}
 	return true
+}
+
+// libFirst 搜索库是否作为第一层缓存先查（默认 false）。
+// 库内结果过滤后常只剩 1-2 条，拿旧结果挡新结果反而更差；
+// 拆开后库仍是独立历史档案，用 /api/lib 显式翻查。
+func (g *Gateway) libFirst() bool {
+	if g.cfg.Search.LibFirst != nil {
+		return *g.cfg.Search.LibFirst
+	}
+	return false
 }
 
 func (g *Gateway) markOk(id string) {

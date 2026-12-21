@@ -15,6 +15,8 @@ var (
 	relLatinRe = regexp.MustCompile(`[a-z0-9][a-z0-9.+-]*`)
 	// relHanRe 连续汉字串，切成二元（bigram），避免整串中文当一个词。
 	relHanRe = regexp.MustCompile(`[\p{Han}]+`)
+	// relPartRe 字母段或数字段：用于拆开字母数字连写（RX590 → rx, 590）。
+	relPartRe = regexp.MustCompile(`[a-z]+|\d+`)
 )
 
 // relStopwords 停用词：几乎每篇内容都有，计入覆盖率会让"常见词凑数"通过。
@@ -51,6 +53,25 @@ func relTokens(s string) map[string]struct{} {
 		}
 		if _, ok := relStopwords[m]; ok {
 			continue
+		}
+		// 字母数字连写（RX590、gfx803、bbr2）按段拆开再归一：
+		// 查询写 RX590、正文写 "RX 590" 时必须能对上，否则整词不匹配会假性判无关。
+		// 拆出至少一个有效段就用拆分段，否则（如纯数字）保留原词。
+		if parts := relPartRe.FindAllString(m, -1); len(parts) > 0 {
+			kept := false
+			for _, p := range parts {
+				if len(p) <= 1 {
+					continue
+				}
+				if _, ok := relStopwords[p]; ok {
+					continue
+				}
+				out[relStem(p)] = struct{}{}
+				kept = true
+			}
+			if kept {
+				continue
+			}
 		}
 		out[relStem(m)] = struct{}{}
 	}

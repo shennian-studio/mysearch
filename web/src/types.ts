@@ -106,6 +106,7 @@ export type Settings = {
   search: {
     algorithm: string
     algorithmScript: string
+    libFirst: boolean
     decayTauDays: number
     decayWeight: number
     providerTimeoutMs: number

@@ -256,6 +256,8 @@
     "strategyAggregate": "Aggregate",
     "algorithmDefault": "Default (relevance + hit decay)",
     "algorithmLua": "Lua script (runtime custom)",
+    "libFirst": "Library as cache first (off by default)",
+    "libFirstDesc": "Off: every search hits the network for fresh, plentiful results. On: check the local history library first and return on hit. In practice strict filtering leaves only 1-2 library rows, so this is off by default.",
     "moli": "Moli headless browser concurrency limit",
     "moliMaxConcurrentNote": "0 = unlimited, applies immediately",
     "saved": "Saved and written to config.json",
