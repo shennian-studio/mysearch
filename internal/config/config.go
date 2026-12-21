@@ -240,6 +240,13 @@ type SearchConfig struct {
 	BlockedDomains []string         `json:"blockedDomains"`
 	Confidence     ConfidenceConfig `json:"confidence"`
 
+	// MinResults 轮询策略下的"够数"阈值：某个源返回不足这么多条时，继续问下一个源并合并去重。
+	// <=1 = 纯轮询（第一个有结果的源胜出，最省额度，默认）。
+	MinResults int `json:"minResults"`
+	// MaxProviders 单次查询最多问几个源（额度硬上限）。<=0 用默认 1（只问一个源）。
+	// 设成 2-3 可在"够数"和"省额度"之间折中；聚合策略不受此限。
+	MaxProviders int `json:"maxProviders"`
+
 	// ---- 冷却/熔断（借鉴 searxng 的按原因分级挂起 + myrelay 的策略可配）----
 	//
 	// CooldownStrategy 退避策略：
@@ -481,6 +488,13 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Search.RetrySleepMs == 0 {
 		cfg.Search.RetrySleepMs = 500
+	}
+	// 够数阈值与单次查询源数上限：默认 1/1 = 纯轮询，一次只问一个源（最省额度）。
+	if cfg.Search.MinResults == 0 {
+		cfg.Search.MinResults = 1
+	}
+	if cfg.Search.MaxProviders == 0 {
+		cfg.Search.MaxProviders = 1
 	}
 	scf := &cfg.Search.Confidence
 	if scf.Base == 0 {

@@ -301,6 +301,34 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
               </div>
             </div>
             <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{it.searchRetryDesc}</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{t('settings.minResults')}</label>
+                <input
+                  type="number" min="1"
+                  value={s.search?.minResults ?? 1}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, minResults: Number(e.target.value) || 1 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+              </div>
+              <div>
+                <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{t('settings.maxProviders')}</label>
+                <input
+                  type="number" min="1"
+                  value={s.search?.maxProviders ?? 1}
+                  onChange={(e) => setS({ ...s, search: { ...s.search, maxProviders: Number(e.target.value) || 1 } })}
+                  className="mt-1 w-full rounded-xl border py-2.5 pl-4 pr-4 text-sm outline-none"
+                  style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                />
+              </div>
+            </div>
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{t('settings.minResultsDesc')}</div>
+            <div className="text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{t('settings.maxProvidersDesc')}</div>
+            <div className="mt-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+              <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{t('settings.combineTitle')}</div>
+              <div className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-dim)' }}>{t('settings.combineDesc')}</div>
+            </div>
             <div className="mt-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
               <div className="text-xs font-medium" style={{ color: 'var(--text)' }}>{it.cooldownTitle}</div>
               <div className="mt-2 grid grid-cols-2 gap-3">

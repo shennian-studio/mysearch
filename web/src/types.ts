@@ -114,6 +114,8 @@ export type Settings = {
     maxResultsCap: number
     retryCount: number
     retrySleepMs: number
+    minResults: number
+    maxProviders: number
     blockedDomains: string[]
     cooldownStrategy: string
     cooldownMaxMs: number

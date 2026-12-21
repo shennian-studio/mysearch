@@ -229,8 +229,11 @@ func (g *Gateway) pickStart(templates []string) int {
 	return start
 }
 
-// searchPoll 轮询策略：从 startIdx 起绕一圈，第一个有结果的源胜出，小集合返回。
-// 不合并、不拼装——胜出源自己的结果直接作为响应。
+// searchPoll 轮询策略：从 startIdx 起绕圈问源，够数就停。
+//
+// 默认（MinResults<=1, MaxProviders<=1）等价于"第一个有结果的源胜出"，
+// 每次查询只消耗一个源的额度。调高 MinResults 时，源返回不足就继续问下一个，
+// 把结果合并去重，直到够数或用完 MaxProviders（额度硬上限，按"问过的源数"计）。
 func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error) {
 	ctx := context.Background()
 	templates := g.selectExternalTemplates(tmpl)
@@ -245,8 +248,28 @@ func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error
 	for i := 0; i < len(templates); i++ {
 		ordered = append(ordered, templates[(startIdx+i)%len(templates)])
 	}
-	// 串行搜索每个源，第一个有结果的就返回
+
+	minResults := g.cfg.Search.MinResults
+	if minResults <= 1 {
+		minResults = 1
+	}
+	budget := g.cfg.Search.MaxProviders
+	if budget <= 0 {
+		budget = 1
+	}
+	if budget > len(ordered) {
+		budget = len(ordered)
+	}
+
+	merged := make([]search.Result, 0, max)
+	seen := make(map[string]struct{}, max)
+	used := make([]string, 0, budget) // 实际贡献了结果的源
+	asked := 0                        // 问过的源数（失败也算，额度已消耗）
 	for _, name := range ordered {
+		if asked >= budget || len(merged) >= minResults {
+			break
+		}
+		asked++
 		out, err := g.searchTemplate(ctx, name, query, max, nil)
 		if err != nil {
 			continue
@@ -266,10 +289,41 @@ func (g *Gateway) searchPoll(query, tmpl string, max int) (search.Outcome, error
 		g.lastGood = name
 		g.nextIndexMu.Unlock()
 
-		out.Confidence = score.Rate(out, g.confParams())
-		return out, nil
+		contributed := 0
+		for _, r := range out.Results {
+			if len(merged) >= max {
+				break
+			}
+			key := r.URL
+			if key == "" {
+				key = r.Title
+			}
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			merged = append(merged, r)
+			contributed++
+		}
+		if contributed > 0 {
+			// 记录源自己上报的 Provider（而非模板名），保持与旧行为一致
+			p := out.Provider
+			if p == "" {
+				p = name
+			}
+			used = append(used, p)
+		}
 	}
-	return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
+
+	if len(merged) == 0 {
+		return search.Outcome{}, fmt.Errorf("no enabled provider returned results")
+	}
+	out := search.Outcome{Results: merged, Provider: "poll", Query: query}
+	if len(used) == 1 {
+		out.Provider = used[0]
+	}
+	out.Confidence = score.Rate(out, g.confParams())
+	return out, nil
 }
 
 // searchAggregate 聚合策略：并发扇出全部启用源，按 URL 合并去重，上限 max。
@@ -396,14 +450,22 @@ func (g *Gateway) WebFetch(rawURL string, waitMs int) (webfetch.Result, error) {
 // local 模板（Type=="local"）只查本地搜索库，不参与外网选路。
 // externalTemplateError 说明指定模板为何不可用（供错误信息给出可操作提示）。
 func (g *Gateway) externalTemplateError(tmpl string) error {
-	t := g.cfg.Template(tmpl)
-	switch {
-	case t == nil:
-		return fmt.Errorf("unknown template: %q（可用: %s）", tmpl, strings.Join(g.cfg.TemplateNames(), ", "))
-	case !t.Enabled:
-		return fmt.Errorf("template %q is disabled", tmpl)
-	case t.Type == "local":
-		return fmt.Errorf("template %q is local search library (not an external provider)", tmpl)
+	// tmpl 可能是逗号分隔的源列表：逐项检查，报第一个出问题的那个，
+	// 而不是把整个 "a,b" 当成一个不存在的模板名。
+	for _, part := range strings.Split(tmpl, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			continue
+		}
+		t := g.cfg.Template(name)
+		switch {
+		case t == nil:
+			return fmt.Errorf("unknown template: %q（可用: %s）", name, strings.Join(g.cfg.TemplateNames(), ", "))
+		case !t.Enabled:
+			return fmt.Errorf("template %q is disabled", name)
+		case t.Type == "local":
+			return fmt.Errorf("template %q is local search library (not an external provider)", name)
+		}
 	}
 	return nil
 }
@@ -418,20 +480,38 @@ func (g *Gateway) selectExternalTemplates(tmpl string) []string {
 	sort.Strings(allEnabled)
 
 	if tmpl != "" {
-		t := g.cfg.Template(tmpl)
-		switch {
-		case t == nil:
-			// 指定了不存在的模板 → 明确报错（不静默换成别的源：
-			// 调用方以为在搜 A，实际搜了 B，是最难查的一类问题）
-			return nil
-		case !t.Enabled:
-			return nil
-		case t.Type == "local":
-			// local 是本地搜索库，不走外网轮询
-			return nil
-		default:
-			return []string{tmpl}
+		// 支持逗号分隔的源列表（灵活组合）：provider="tavily,exa" 只问这两个源，
+		// 不碰其他额度。任一源不存在/未启用 → 整体返回 nil（明确报错，
+		// 不静默丢掉调用方点名的源）。
+		names := make([]string, 0, 2)
+		seen := map[string]struct{}{}
+		for _, part := range strings.Split(tmpl, ",") {
+			name := strings.TrimSpace(part)
+			if name == "" {
+				continue
+			}
+			t := g.cfg.Template(name)
+			switch {
+			case t == nil:
+				// 指定了不存在的模板 → 明确报错（不静默换成别的源：
+				// 调用方以为在搜 A，实际搜了 B，是最难查的一类问题）
+				return nil
+			case !t.Enabled:
+				return nil
+			case t.Type == "local":
+				// local 是本地搜索库，不走外网轮询
+				return nil
+			}
+			if _, ok := seen[name]; ok {
+				continue
+			}
+			seen[name] = struct{}{}
+			names = append(names, name)
 		}
+		if len(names) == 0 {
+			return nil
+		}
+		return names
 	}
 	return allEnabled
 }

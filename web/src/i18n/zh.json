@@ -263,7 +263,13 @@
     "saved": "已保存并写入 config.json",
     "fail": "保存失败：{err}",
     "tokenPlaceholder": "留空 = 不启用鉴权（仅本机访问时）",
-    "tokenHint": "配置后所有 API 与 MCP 都需要 Authorization: Bearer <token>；服务会自动收回 127.0.0.1。可用环境变量 MYSEARCH_TOKEN 避免明文落盘。"
+    "tokenHint": "配置后所有 API 与 MCP 都需要 Authorization: Bearer <token>；服务会自动收回 127.0.0.1。可用环境变量 MYSEARCH_TOKEN 避免明文落盘。",
+    "minResults": "够数阈值",
+    "minResultsDesc": "一个源返回不足这么多条时，继续问下一个源并合并去重。1 = 只问一个源（最省额度）。",
+    "maxProviders": "单次查询源数上限",
+    "maxProvidersDesc": "一次查询最多问几个源（额度硬上限）。1 = 纯轮询；设 2-3 可在结果够数和省额度之间折中。",
+    "combineTitle": "灵活组合",
+    "combineDesc": "在搜索时用 provider 参数点名源列表（逗号分隔）可精确指定本次查询用哪几个源，不碰其他源的额度。"
   },
   "theme": {
     "light": "浅色",

@@ -263,7 +263,13 @@
     "saved": "Saved and written to config.json",
     "fail": "Save failed: {err}",
     "tokenPlaceholder": "Empty = auth disabled (local access only)",
-    "tokenHint": "When set, all APIs and MCP require Authorization: Bearer <token>; the service binds to 127.0.0.1 automatically. Use env MYSEARCH_TOKEN to avoid plaintext on disk."
+    "tokenHint": "When set, all APIs and MCP require Authorization: Bearer <token>; the service binds to 127.0.0.1 automatically. Use env MYSEARCH_TOKEN to avoid plaintext on disk.",
+    "minResults": "Min results",
+    "minResultsDesc": "If a source returns fewer than this, ask the next source and merge. 1 = ask only one source (cheapest).",
+    "maxProviders": "Max providers per query",
+    "maxProvidersDesc": "Hard cap on how many sources one query may ask. 1 = pure round-robin; 2-3 balances completeness and quota.",
+    "combineTitle": "Flexible combination",
+    "combineDesc": "Pass a comma-separated provider list (e.g. \"tavily,exa\") to use only those sources for this query, leaving other quotas untouched."
   },
   "theme": {
     "light": "Light",

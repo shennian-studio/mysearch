@@ -66,6 +66,14 @@ func (c *Config) Validate() ValidationResult {
 	if c.Search.DecayWeight < 0 {
 		addErr("search.decayWeight 非法: %g（应为 >=0）", c.Search.DecayWeight)
 	}
+	// 够数阈值 vs 源数上限：按"生效值"判断（0 表示默认 1），
+	// 否则 minResults=5 配默认 maxProviders=1 这种不可能组合会漏过。
+	if c.Search.MinResults < 0 || c.Search.MaxProviders < 0 {
+		addErr("search.minResults/maxProviders 非法: 均应为 >=0（0=默认 1）")
+	} else if effMin(c.Search.MinResults) > effMax(c.Search.MaxProviders) {
+		addErr("search.minResults(%d) 不能大于 search.maxProviders(%d)：每次查询问不满源数就够不了数",
+			effMin(c.Search.MinResults), effMax(c.Search.MaxProviders))
+	}
 	cf := c.Search.Confidence
 	if cf.Base < 0 || cf.Step8 < 0 || cf.Step4 < 0 || cf.Step2 < 0 || cf.Step1 < 0 ||
 		cf.Engine3 < 0 || cf.Engine2 < 0 || cf.Answer < 0 {
@@ -236,6 +244,15 @@ func (s *SearchConfig) Validate() error {
 	if s.RetrySleepMs < 0 {
 		return fmt.Errorf("search.retrySleepMs 非法: %d（应为 >=0，0=默认 500）", s.RetrySleepMs)
 	}
+	if s.MinResults < 0 {
+		return fmt.Errorf("search.minResults 非法: %d（应为 >=0，0=默认 1）", s.MinResults)
+	}
+	if s.MaxProviders < 0 {
+		return fmt.Errorf("search.maxProviders 非法: %d（应为 >=0，0=默认 1）", s.MaxProviders)
+	}
+	if effMin(s.MinResults) > effMax(s.MaxProviders) {
+		return fmt.Errorf("search.minResults(%d) 不能大于 search.maxProviders(%d)：每次查询问不满源数就够不了数", effMin(s.MinResults), effMax(s.MaxProviders))
+	}
 	cf := s.Confidence
 	if cf.Base < 0 || cf.Step8 < 0 || cf.Step4 < 0 || cf.Step2 < 0 || cf.Step1 < 0 ||
 		cf.Engine3 < 0 || cf.Engine2 < 0 || cf.Answer < 0 {
@@ -264,3 +281,19 @@ const (
 	strategyLinear      = "linear"
 	strategyExponential = "exponential"
 )
+
+// effMin 够数阈值的生效值：<=0 视作默认 1（至少拿到 1 条才算搜到）。
+func effMin(v int) int {
+	if v <= 0 {
+		return 1
+	}
+	return v
+}
+
+// effMax 单次查询源数上限的生效值：<=0 视作默认 1（只问一个源，最省额度）。
+func effMax(v int) int {
+	if v <= 0 {
+		return 1
+	}
+	return v
+}
