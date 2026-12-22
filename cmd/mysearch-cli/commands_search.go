@@ -2,12 +2,14 @@ package main
 
 import (
 	"os"
+	"strconv"
 	"strings"
 )
 
 // boolFlagKeys 布尔型 flag（取值 true，不消费下一个参数）
 var boolFlagKeys = map[string]bool{
 	"fresh": true, "replace": true, "pretty": true, "verbose": true, "force": true,
+	"dry-run": true,
 }
 
 // flagSet 极简 flag 解析（支持 --key value、--key=value、--key:v 重复键）
@@ -115,14 +117,17 @@ func init() {
 		Short: "搜索库查询（只查本地库，不走上游）",
 		Usage: `mysearch-cli lib search <query> [--max N]
   mysearch-cli lib stats
-  mysearch-cli lib dedup
+  mysearch-cli lib dedup [--dry-run]
   mysearch-cli lib delete --hash HASH
   mysearch-cli lib import --file results.json
+  mysearch-cli lib purge [--query Q] [--provider P] [--before TS] [--dry-run]
+  mysearch-cli lib vacuum
+  mysearch-cli lib resync
   mysearch-cli lib index-stats
   mysearch-cli lib journal-mode`,
 		Run: func(g *global, args []string) {
 			if len(args) == 0 {
-				failHint(2, "缺少子命令", "可用: search / stats / dedup / delete / import / index-stats / journal-mode")
+				failHint(2, "缺少子命令", "可用: search / stats / dedup / delete / import / purge / vacuum / resync / index-stats / journal-mode")
 			}
 			c := newClient(g)
 			switch args[0] {
@@ -144,7 +149,68 @@ func init() {
 				}
 				emitFn(g, res)
 			case "dedup":
-				res, err := c.do("POST", "/api/lib/dedup", map[string]any{})
+				fs := parseFlags(args[1:])
+				path := "/api/lib/dedup"
+				if fs.boolVal("dry-run") {
+					path += "?dry_run=1"
+				}
+				res, err := c.do("POST", path, map[string]any{})
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "purge":
+				fs := parseFlags(args[1:])
+				body := map[string]any{}
+				if v := fs.get("query", ""); v != "" {
+					body["query"] = v
+				}
+				if v := fs.get("provider", ""); v != "" {
+					body["provider"] = v
+				}
+				if v := fs.get("source-type", ""); v != "" {
+					body["source_type"] = v
+				}
+				if v := fs.get("url-prefix", ""); v != "" {
+					body["url_prefix"] = v
+				}
+				if v := fs.get("title-like", ""); v != "" {
+					body["title_like"] = v
+				}
+				if v := fs.get("before", ""); v != "" {
+					n, err := strconv.ParseInt(v, 10, 64)
+					if err != nil {
+						failHint(2, "--before 需为 Unix 毫秒时间戳", "例: --before 1766400000000")
+					}
+					body["before"] = n
+				}
+				if v := fs.get("after", ""); v != "" {
+					n, err := strconv.ParseInt(v, 10, 64)
+					if err != nil {
+						failHint(2, "--after 需为 Unix 毫秒时间戳", "例: --after 1766400000000")
+					}
+					body["after"] = n
+				}
+				if len(body) == 0 {
+					failHint(2, "缺少清理条件", "用法: mysearch-cli lib purge --query test [--dry-run]（无条件会清空整库，已拒绝）")
+				}
+				path := "/api/lib/purge"
+				if fs.boolVal("dry-run") {
+					path += "?dry_run=1"
+				}
+				res, err := c.do("POST", path, body)
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "vacuum":
+				res, err := c.do("POST", "/api/lib/vacuum", map[string]any{})
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "resync":
+				res, err := c.do("POST", "/api/lib/resync", map[string]any{})
 				if err != nil {
 					apiFail(err)
 				}

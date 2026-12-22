@@ -77,8 +77,32 @@ const api = {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
   },
-  libDedup: async (): Promise<{ ok: boolean; deleted: number }> => {
-    const r = await request('/api/lib/dedup', { method: 'POST' })
+  libDedup: async (dryRun = false): Promise<{ ok: boolean; deleted: number; matched?: number; dry_run?: boolean }> => {
+    const r = await request('/api/lib/dedup' + (dryRun ? '?dry_run=1' : ''), { method: 'POST' })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libPurge: async (filter: any, dryRun = false): Promise<{
+    ok: boolean; dry_run: boolean; matched: number; deleted: number; kept: number; sample?: string[]; filter?: string
+  }> => {
+    const r = await request('/api/lib/purge' + (dryRun ? '?dry_run=1' : ''), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(filter),
+    })
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}))
+      throw new Error(e.error || `HTTP ${r.status}`)
+    }
+    return r.json()
+  },
+  libVacuum: async (): Promise<{ ok: boolean; size_before: number; size_after: number; freed: number }> => {
+    const r = await request('/api/lib/vacuum', { method: 'POST' })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libResync: async (): Promise<{ ok: boolean }> => {
+    const r = await request('/api/lib/resync', { method: 'POST' })
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
   },

@@ -14,22 +14,32 @@ import (
 
 // fakeLibStore 实现 libStore。
 type fakeLibStore struct {
-	stats       int64
-	statsErr    error
-	deleteErr   error
-	dedup       int64
-	dedupErr    error
-	idxStats    uint64
-	idxFields   []string
-	idxCount    int64
-	idxStatsErr error
-	idxDict     []string
-	idxDictErr  error
-	idxDoc      map[string]interface{}
-	idxDocErr   error
-	journal     string
-	setJm       string
-	setJmErr    error
+	stats        int64
+	statsErr     error
+	deleteErr    error
+	dedup        int64
+	dedupErr     error
+	dedupPrev    int64
+	dedupPrevErr error
+	purgeRes     searchlib.PurgeResult
+	purgeErr     error
+	purgeFilter  searchlib.PurgeFilter
+	purgeDry     bool
+	vacBefore    int64
+	vacAfter     int64
+	vacErr       error
+	resyncErr    error
+	idxStats     uint64
+	idxFields    []string
+	idxCount     int64
+	idxStatsErr  error
+	idxDict      []string
+	idxDictErr   error
+	idxDoc       map[string]interface{}
+	idxDocErr    error
+	journal      string
+	setJm        string
+	setJmErr     error
 }
 
 func (f *fakeLibStore) Stats() (int64, error) { return f.stats, f.statsErr }
@@ -40,7 +50,23 @@ func (f *fakeLibStore) DeleteByHash(h string) error {
 	f.stats--
 	return nil
 }
-func (f *fakeLibStore) Dedup() (int64, error) { return f.dedup, f.dedupErr }
+func (f *fakeLibStore) Dedup() (int64, error)        { return f.dedup, f.dedupErr }
+func (f *fakeLibStore) DedupPreview() (int64, error) { return f.dedupPrev, f.dedupPrevErr }
+func (f *fakeLibStore) Purge(flt searchlib.PurgeFilter, dryRun bool) (searchlib.PurgeResult, error) {
+	f.purgeFilter = flt
+	f.purgeDry = dryRun
+	// 与真实 Store.Purge 一致：DryRun 由入参决定并回填到结果
+	res := f.purgeRes
+	res.DryRun = dryRun
+	if dryRun {
+		res.Deleted = 0
+	}
+	return res, f.purgeErr
+}
+func (f *fakeLibStore) Vacuum() (int64, int64, error) {
+	return f.vacBefore, f.vacAfter, f.vacErr
+}
+func (f *fakeLibStore) Resync() error { return f.resyncErr }
 func (f *fakeLibStore) IndexStats() (uint64, []string, int64, error) {
 	return f.idxStats, f.idxFields, f.idxCount, f.idxStatsErr
 }

@@ -22,6 +22,7 @@ type Store struct {
 	mu        sync.Mutex
 	ranker    Ranker // 打分排序算法（解耦，可注入/替换）
 	indexPath string // bleve 倒排目录，用于统计磁盘占用
+	dbPath    string // SQLite 库文件路径，用于统计文件大小（Vacuum 前后对比）
 
 	// 词频统计（供排序插件判断稀有词）：词 → 文档频率，惰性构建。
 	dfMu     sync.Mutex
@@ -40,7 +41,7 @@ func New(dbPath string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, ranker: LookupRanker("", DefaultRankParams())}
+	s := &Store{db: db, ranker: LookupRanker("", DefaultRankParams()), dbPath: dbPath}
 	if err := s.initSQLite(); err != nil {
 		db.Close()
 		return nil, err
@@ -471,12 +472,20 @@ func (s *Store) Stats() (int64, error) {
 	return n, err
 }
 
-// Resync 把 bleve 倒排与 SQLite 元数据对账，防止“搜到但查无此行”或“该有的搜不到”：
+// Resync 把 bleve 倒排与 SQLite 元数据对账，防止“搜到但查无此行”或“该有的搜不到”。
+// 对外安全调用：内部自行加锁，可随时从 API 触发。
+func (s *Store) Resync() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.resyncLocked()
+}
+
+// resyncLocked 实际对账逻辑：
 //  1. bleve 中有但 SQLite 中无的 doc，从 bleve 删除（残留清理）
 //  2. SQLite 中有但 bleve 中无的 doc，重新入 bleve（补齐索引）
 //
 // 调用时必须已持有 s.mu（New() 启动阶段或外层已锁）。
-func (s *Store) Resync() error {
+func (s *Store) resyncLocked() error {
 	if s.index == nil {
 		return nil
 	}

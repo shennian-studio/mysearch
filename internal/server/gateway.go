@@ -37,6 +37,10 @@ type libStore interface {
 	Stats() (int64, error)
 	DeleteByHash(contentHash string) error
 	Dedup() (int64, error)
+	DedupPreview() (int64, error)
+	Purge(f searchlib.PurgeFilter, dryRun bool) (searchlib.PurgeResult, error)
+	Vacuum() (int64, int64, error)
+	Resync() error
 	IndexStats() (uint64, []string, int64, error)
 	IndexDict(field string) ([]string, error)
 	IndexDoc(id string) (map[string]interface{}, error)
@@ -1092,6 +1096,38 @@ func (g *Gateway) DedupLib() (int64, error) {
 		return 0, fmt.Errorf("searchlib not enabled")
 	}
 	return g.lib.Store().Dedup()
+}
+
+// DedupLibPreview 预览去重会删多少行，不实际删除。
+func (g *Gateway) DedupLibPreview() (int64, error) {
+	if g.lib == nil {
+		return 0, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().DedupPreview()
+}
+
+// PurgeLib 按条件批量清理搜索库。dryRun=true 时只统计不删除。
+func (g *Gateway) PurgeLib(f searchlib.PurgeFilter, dryRun bool) (searchlib.PurgeResult, error) {
+	if g.lib == nil {
+		return searchlib.PurgeResult{}, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().Purge(f, dryRun)
+}
+
+// VacuumLib 回收搜索库已删除数据占用的磁盘空间。
+func (g *Gateway) VacuumLib() (int64, int64, error) {
+	if g.lib == nil {
+		return 0, 0, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().Vacuum()
+}
+
+// ResyncLib 对账 bleve 索引与 SQLite 元数据。
+func (g *Gateway) ResyncLib() error {
+	if g.lib == nil {
+		return fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().Resync()
 }
 
 // IndexStats 返回 bleve 倒排索引统计。

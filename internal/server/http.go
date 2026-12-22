@@ -19,6 +19,7 @@ import (
 	"mysearch/internal/moli"
 	"mysearch/internal/ratelimit"
 	"mysearch/internal/search"
+	"mysearch/internal/searchlib"
 )
 
 // Server HTTP 服务器
@@ -71,6 +72,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/lib", s.handleLibSearch)
 	mux.HandleFunc("/api/lib/import", s.handleLibImport)
 	mux.HandleFunc("/api/lib/dedup", s.handleLibDedup)
+	mux.HandleFunc("/api/lib/purge", s.handleLibPurge)
+	mux.HandleFunc("/api/lib/vacuum", s.handleLibVacuum)
+	mux.HandleFunc("/api/lib/resync", s.handleLibResync)
 	mux.HandleFunc("/api/lib/index-stats", s.handleLibIndexStats)
 	mux.HandleFunc("/api/lib/index-dict", s.handleLibIndexDict)
 	mux.HandleFunc("/api/lib/index-doc", s.handleLibIndexDoc)
@@ -300,10 +304,21 @@ func (s *Server) handleLibDelete(w http.ResponseWriter, r *http.Request) {
 	jsonResp(w, 200, map[string]any{"ok": true, "deleted": true})
 }
 
-// handleLibDedup 后台去重：POST /api/lib/dedup，按 content_hash 聚合保留最早一条，删除其余重复行。
+// handleLibDedup 后台去重：POST /api/lib/dedup
+// 按 content_hash 聚合保留最早一条，删除其余重复行。
+// 加 ?dry_run=1 则只返回会删除的条数，不实际删除。
 func (s *Server) handleLibDedup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	if isDryRun(r) {
+		n, err := s.gw.DedupLibPreview()
+		if err != nil {
+			jsonResp(w, 500, map[string]any{"error": err.Error()})
+			return
+		}
+		jsonResp(w, 200, map[string]any{"ok": true, "dry_run": true, "matched": n, "deleted": 0})
 		return
 	}
 	n, err := s.gw.DedupLib()
@@ -311,7 +326,82 @@ func (s *Server) handleLibDedup(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, 500, map[string]any{"error": err.Error()})
 		return
 	}
-	jsonResp(w, 200, map[string]any{"ok": true, "deleted": n})
+	jsonResp(w, 200, map[string]any{"ok": true, "dry_run": false, "deleted": n})
+}
+
+// isDryRun 解析 dry_run 查询参数（1/true/yes 均视为预览）。
+func isDryRun(r *http.Request) bool {
+	switch strings.ToLower(strings.TrimSpace(r.URL.Query().Get("dry_run"))) {
+	case "1", "true", "yes":
+		return true
+	}
+	return false
+}
+
+// handleLibPurge 按条件批量清理搜索库：POST /api/lib/purge
+//
+// body 为 PurgeFilter 字段（query/provider/source_type/url_prefix/title_like/before/after，
+// 全部可选，AND 组合）。加 ?dry_run=1 只预览命中数，不删除。
+// 无条件（空 body）会被拒绝，防止一次误调用清空整库。
+func (s *Server) handleLibPurge(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	var f searchlib.PurgeFilter
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&f); err != nil {
+			jsonResp(w, 400, map[string]any{"error": "invalid json"})
+			return
+		}
+	}
+	dry := isDryRun(r)
+	res, err := s.gw.PurgeLib(f, dry)
+	if err != nil {
+		jsonResp(w, 400, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{
+		"ok":      true,
+		"dry_run": res.DryRun,
+		"matched": res.Matched,
+		"deleted": res.Deleted,
+		"kept":    res.Kept,
+		"sample":  res.Sample,
+		"filter":  res.Filter,
+	})
+}
+
+// handleLibVacuum 回收已删除数据占用的磁盘空间：POST /api/lib/vacuum
+func (s *Server) handleLibVacuum(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	before, after, err := s.gw.VacuumLib()
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{
+		"ok":          true,
+		"size_before": before,
+		"size_after":  after,
+		"freed":       before - after,
+	})
+}
+
+// handleLibResync 对账 bleve 索引与 SQLite 元数据：POST /api/lib/resync
+func (s *Server) handleLibResync(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	if err := s.gw.ResyncLib(); err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true})
 }
 
 // handleLibIndexStats 返回 bleve 倒排索引统计：GET /api/lib/index-stats

@@ -6,7 +6,7 @@ description: 维护与运维 mysearch（元搜索网关）——搜索/知识库
 # mysearch 运维手册
 
 mysearch 是带自建搜索库的多 provider 元搜索网关：Go 单二进制 + React 前端内嵌，
-对外同时提供 HTTP API（32 端点）与 MCP（27 工具）。
+对外同时提供 HTTP API（34 端点）与 MCP（27 工具）。
 
 **本手册面向 AI Agent**：所有操作优先用 `mysearch-cli`（默认输出 JSON，可直接解析）。
 
@@ -66,13 +66,32 @@ mysearch-cli knowledge "查询词"                # 知识库（倒排索引）
 ```
 
 库里的条目是**历史沉淀**：来源引擎、引用时间、命中次数都在。
-写操作：
+写操作（**破坏性操作一律先 `--dry-run` 预览**）：
 
 ```bash
+mysearch-cli lib dedup --dry-run               # 预览：会删多少条完全重复
 mysearch-cli lib dedup                         # 按 content_hash 去重（保留最早）
 mysearch-cli lib delete --hash <content_hash>  # 删单条
 mysearch-cli lib import --file results.json    # 批量导入（{"query":...,"results":[...]} 数组）
+
+# 批量清理：按条件删（条件 AND 组合，全部可选，但至少给一个）
+mysearch-cli lib purge --query test --dry-run           # 预览：query=test 命中多少条
+mysearch-cli lib purge --query test                     # 真删
+mysearch-cli lib purge --provider duckduckgo-moli       # 按导入来源删
+mysearch-cli lib purge --before 1766400000000           # 删早于该时间戳（Unix 毫秒）
+mysearch-cli lib purge --title-like Login --dry-run     # 按标题子串删
+
+# 空间与索引维护
+mysearch-cli lib vacuum    # 回收已删数据占用的磁盘（SQLite 删行不自动缩文件）
+mysearch-cli lib resync    # bleve 索引与 SQLite 对账（修“搜到但查无此行”）
 ```
+
+**安全语义（写进代码的约束，不要绕过）**：
+- `purge` 空条件直接报错拒绝，绝不无条件清库。
+- 所有破坏性操作支持 `?dry_run=1`，返回命中数 + 样本标题，不动数据。
+- `purge` 删行时按 `content_hash` 复核：同内容若仍有其它快照，**保留索引文档**
+  （content_hash 在表中不唯一），避免剩余条目搜不到。
+- `dedup` 只合并“标题+URL+摘要全同”的条目；同 URL 不同摘要视为不同快照，不合并。
 
 ## 3. 排障：某个源不好用
 

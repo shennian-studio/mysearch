@@ -4,6 +4,19 @@ import { Search, Trash2, Database, Plus, Loader2, Info, CheckCircle, AlertCircle
 import { Card, StatCard, Badge } from '../components/Card'
 import api from '../api'
 
+// fmtBytes 把字节数格式化成人类可读（B/KB/MB/GB），运维面板统一用它显示体积。
+function fmtBytes(n: number): string {
+  if (!n || n <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  let i = 0
+  let v = n
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return `${v.toFixed(i === 0 ? 0 : 2)} ${units[i]}`
+}
+
 export function LibPage() {
   const { t } = useTranslation()
   const it = t('lib', { returnObjects: true }) as any
@@ -170,6 +183,110 @@ export function LibPage() {
       setImsg({ ok: false, text: t('lib.failDedup', { err: err.message }) })
     } finally {
       setDedupLoading(false)
+    }
+  }
+
+  // ---------- 数据库运维 ----------
+  const [dedupPreviewLoading, setDedupPreviewLoading] = useState(false)
+  const [pq, setPq] = useState('')
+  const [pp, setPp] = useState('')
+  const [pst, setPst] = useState('')
+  const [ptl, setPtl] = useState('')
+  const [pbefore, setPbefore] = useState('')
+  const [purgeLoading, setPurgeLoading] = useState(false)
+  const [purgePreview, setPurgePreview] = useState<any>(null)
+  const [vacuumLoading, setVacuumLoading] = useState(false)
+  const [resyncLoading, setResyncLoading] = useState(false)
+
+  const dedupPreviewRun = async () => {
+    setDedupPreviewLoading(true)
+    setImsg(null)
+    try {
+      const r = await api.libDedup(true)
+      setImsg({ ok: true, text: t('lib.dedupPreviewed', { n: r.matched ?? 0 }) })
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.failDedup', { err: err.message }) })
+    } finally {
+      setDedupPreviewLoading(false)
+    }
+  }
+
+  // 组装非空过滤条件；空条件会被后端拒绝，这里先在前端拦住给出提示
+  const buildPurgeFilter = () => {
+    const f: any = {}
+    if (pq.trim()) f.query = pq.trim()
+    if (pp.trim()) f.provider = pp.trim()
+    if (pst.trim()) f.source_type = pst.trim()
+    if (ptl.trim()) f.title_like = ptl.trim()
+    if (pbefore) f.before = new Date(pbefore).getTime()
+    return f
+  }
+
+  const purgePreviewRun = async () => {
+    const f = buildPurgeFilter()
+    if (Object.keys(f).length === 0) {
+      setImsg({ ok: false, text: t('lib.purgeEmpty') })
+      return
+    }
+    setPurgeLoading(true)
+    setImsg(null)
+    setPurgePreview(null)
+    try {
+      const r = await api.libPurge(f, true)
+      setPurgePreview(r)
+      setImsg({ ok: true, text: t('lib.purgeMatched', { n: r.matched, d: 0 }) })
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.failPurge', { err: err.message }) })
+    } finally {
+      setPurgeLoading(false)
+    }
+  }
+
+  const purgeRun = async () => {
+    const f = buildPurgeFilter()
+    if (Object.keys(f).length === 0) {
+      setImsg({ ok: false, text: t('lib.purgeEmpty') })
+      return
+    }
+    setPurgeLoading(true)
+    setImsg(null)
+    try {
+      const r = await api.libPurge(f, false)
+      const kept = r.kept ? t('lib.purgeKept', { n: r.kept }) : ''
+      setImsg({ ok: true, text: t('lib.purged', { n: r.deleted }) + ' ' + t('lib.purgeMatched', { n: r.matched, d: r.deleted }) + kept })
+      setPurgePreview(null)
+      run()
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.failPurge', { err: err.message }) })
+    } finally {
+      setPurgeLoading(false)
+    }
+  }
+
+  const vacuumRun = async () => {
+    setVacuumLoading(true)
+    setImsg(null)
+    try {
+      const r = await api.libVacuum()
+      setImsg({ ok: true, text: t('lib.vacuumDone', { freed: fmtBytes(r.freed), before: fmtBytes(r.size_before), after: fmtBytes(r.size_after) }) })
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.failVacuum', { err: err.message }) })
+    } finally {
+      setVacuumLoading(false)
+    }
+  }
+
+  const resyncRun = async () => {
+    setResyncLoading(true)
+    setImsg(null)
+    try {
+      await api.libResync()
+      setImsg({ ok: true, text: t('lib.resyncDone') })
+      loadIndexStats()
+    } catch (err: any) {
+      setImsg({ ok: false, text: t('lib.failResync', { err: err.message }) })
+    } finally {
+      setResyncLoading(false)
     }
   }
 
@@ -477,6 +594,141 @@ export function LibPage() {
           </div>
         )}
       </Card>
+      {/* 数据库运维：批量清理 + 空间回收 + 索引对账 */}
+      <Card className="p-6">
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+          <Database className="h-4 w-4" />{t('lib.opsTitle')}
+        </div>
+        <p className="mb-4 text-sm" style={{ color: 'var(--text-sub)' }}>{it.opsDesc}</p>
+
+        {/* 去重预览 */}
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <button
+            onClick={dedupPreviewRun}
+            disabled={dedupPreviewLoading}
+            className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition disabled:opacity-40"
+            style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+          >
+            {dedupPreviewLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Activity className="h-4 w-4" />}
+            {t('lib.dedupPreview')}
+          </button>
+          <span className="text-xs" style={{ color: 'var(--text-dim)' }}>{t('lib.note')}</span>
+        </div>
+
+        {/* 批量清理 */}
+        <div className="rounded-xl border p-4" style={{ borderColor: 'var(--border)' }}>
+          <div className="mb-3 text-xs font-semibold" style={{ color: 'var(--text)' }}>{t('lib.purgeQuery')} / {t('lib.purgeProvider')}</div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-sub)' }}>{t('lib.purgeQuery')}</label>
+              <input
+                value={pq}
+                onChange={(e) => setPq(e.target.value)}
+                placeholder="test"
+                className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-sub)' }}>{t('lib.purgeProvider')}</label>
+              <input
+                value={pp}
+                onChange={(e) => setPp(e.target.value)}
+                placeholder="duckduckgo-moli"
+                className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-sub)' }}>{t('lib.purgeSourceType')}</label>
+              <input
+                value={pst}
+                onChange={(e) => setPst(e.target.value)}
+                placeholder="web"
+                className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-sub)' }}>{t('lib.purgeTitleLike')}</label>
+              <input
+                value={ptl}
+                onChange={(e) => setPtl(e.target.value)}
+                placeholder="Login"
+                className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-sub)' }}>{t('lib.purgeBefore')}</label>
+              <input
+                type="datetime-local"
+                value={pbefore}
+                onChange={(e) => setPbefore(e.target.value)}
+                className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              onClick={purgePreviewRun}
+              disabled={purgeLoading}
+              className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition disabled:opacity-40"
+              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              {purgeLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+              {t('lib.purgePreview')}
+            </button>
+            <button
+              onClick={purgeRun}
+              disabled={purgeLoading}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-500 to-red-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-red-500/20 transition disabled:opacity-40"
+            >
+              {purgeLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              {t('lib.purgeRun')}
+            </button>
+            {purgePreview && (
+              <span className="text-xs" style={{ color: 'var(--text-sub)' }}>
+                {t('lib.purgeMatched', { n: purgePreview.matched, d: 0 })}
+              </span>
+            )}
+          </div>
+          {purgePreview?.sample?.length > 0 && (
+            <div className="mt-3 rounded-lg border p-3" style={{ borderColor: 'var(--border)' }}>
+              <div className="mb-2 text-[10px] font-semibold" style={{ color: 'var(--text-sub)' }}>{t('lib.purgeSample')}</div>
+              <ul className="space-y-1">
+                {purgePreview.sample.map((s: string, i: number) => (
+                  <li key={i} className="text-[11px] truncate" style={{ color: 'var(--text-dim)' }}>• {s}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        {/* 压缩 + 对账 */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            onClick={vacuumRun}
+            disabled={vacuumLoading}
+            className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition disabled:opacity-40"
+            style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+          >
+            {vacuumLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Database className="h-4 w-4" />}
+            {vacuumLoading ? t('lib.vacuuming') : t('lib.vacuum')}
+          </button>
+          <button
+            onClick={resyncRun}
+            disabled={resyncLoading}
+            className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition disabled:opacity-40"
+            style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+          >
+            {resyncLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Activity className="h-4 w-4" />}
+            {resyncLoading ? t('lib.resyncing') : t('lib.resync')}
+          </button>
+        </div>
+      </Card>
+
       <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-dim)' }}>
         <Info className="h-3.5 w-3.5" />{t('lib.note')}
       </div>
