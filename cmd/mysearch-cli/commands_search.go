@@ -9,7 +9,7 @@ import (
 // boolFlagKeys 布尔型 flag（取值 true，不消费下一个参数）
 var boolFlagKeys = map[string]bool{
 	"fresh": true, "replace": true, "pretty": true, "verbose": true, "force": true,
-	"dry-run": true, "off": true, "all": true,
+	"dry-run": true, "off": true, "all": true, "confirm-rebuild": true,
 }
 
 // flagSet 极简 flag 解析（支持 --key value、--key=value、--key:v 重复键）
@@ -218,6 +218,14 @@ func init() {
 				}
 				emitFn(g, res)
 			case "resync":
+				fs := parseFlags(args[1:])
+				// resync 会补建缺失文档 = 重建，实测 8363 行约 265 秒。
+				// 这是唯一的重建入口，必须显式确认，避免顺手跑出一个分钟级操作。
+				if !fs.boolVal("confirm-rebuild") {
+					failHint(2, "resync 会重建索引，需要确认",
+						"重建是分钟级操作（8363 行约 265 秒）。确认要跑请加 --confirm-rebuild\n"+
+							"  只想清理残留不重建：重启服务即可（启动只做增量清理，不补建）")
+				}
 				res, err := c.do("POST", "/api/lib/resync", map[string]any{})
 				if err != nil {
 					apiFail(err)

@@ -21,7 +21,7 @@ func TestResyncDeleteOrphanBleve(t *testing.T) {
 			"title": "orphan", "snippet": "o",
 		})
 	}
-	if err := st.Resync(); err != nil {
+	if _, err := st.Resync(); err != nil {
 		t.Errorf("Resync: %v", err)
 	}
 }

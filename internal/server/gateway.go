@@ -40,7 +40,7 @@ type libStore interface {
 	DedupPreview() (int64, error)
 	Purge(f searchlib.PurgeFilter, dryRun bool) (searchlib.PurgeResult, error)
 	Vacuum() (int64, int64, error)
-	Resync() error
+	Resync() (searchlib.ResyncResult, error)
 	// 规则引擎：使用者自定义维护规则（引擎不内置任何"什么该清"的判断）
 	ListRules() ([]searchlib.Rule, error)
 	SaveRule(r searchlib.Rule) (searchlib.Rule, error)
@@ -1177,9 +1177,11 @@ func (g *Gateway) VacuumLib() (int64, int64, error) {
 }
 
 // ResyncLib 对账 bleve 索引与 SQLite 元数据。
-func (g *Gateway) ResyncLib() error {
+// 注意：这会补建缺失文档，等于重建，是分钟级操作（实测 8363 行约 265 秒）。
+// 只有使用者显式调用（CLI `lib resync` / POST /api/lib/resync）才会走到这里，启动流程不走。
+func (g *Gateway) ResyncLib() (searchlib.ResyncResult, error) {
 	if g.lib == nil {
-		return fmt.Errorf("searchlib not enabled")
+		return searchlib.ResyncResult{}, fmt.Errorf("searchlib not enabled")
 	}
 	return g.lib.Store().Resync()
 }

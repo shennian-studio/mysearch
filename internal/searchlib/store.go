@@ -64,10 +64,9 @@ func New(dbPath string) (*Store, error) {
 		// bleve 初始化失败不阻断：退回 SQLite LIKE 检索
 		fmt.Printf("searchlib: bleve init failed, fallback to LIKE: %v\n", err)
 	}
-	// 启动时对账 bleve 与 SQLite：删除 bleve 中的残留 doc，补回未索引的条目
-	if err := s.Resync(); err != nil {
-		fmt.Printf("searchlib: resync failed: %v\n", err)
-	}
+	// 启动只做增量对账：清理 bleve 残留，**不补建缺失文档**。
+	// 补建等于重建（实测 8363 行约 265 秒），必须由使用者显式确认后触发。
+	s.startupReconcile()
 	return s, nil
 }
 
@@ -504,72 +503,51 @@ func (s *Store) Stats() (int64, error) {
 	return n, err
 }
 
-// Resync 把 bleve 倒排与 SQLite 元数据对账，防止“搜到但查无此行”或“该有的搜不到”。
-// 对外安全调用：内部自行加锁，可随时从 API 触发。
-func (s *Store) Resync() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.resyncLocked()
+// ResyncResult 对账结果：删掉多少残留、补建多少文档。
+type ResyncResult struct {
+	Removed int `json:"removed"` // bleve 有但 SQLite 已无，已从倒排删除
+	Added   int `json:"added"`   // SQLite 有但 bleve 无，已补建；>0 说明这次是重建
 }
 
-// resyncLocked 实际对账逻辑：
-//  1. bleve 中有但 SQLite 中无的 doc，从 bleve 删除（残留清理）
-//  2. SQLite 中有但 bleve 中无的 doc，重新入 bleve（补齐索引）
-//
-// 调用时必须已持有 s.mu（New() 启动阶段或外层已锁）。
-//
-// 补齐走 Batch（每批 resyncBatchSize 条）而不是逐行 Index：
-// 逐行写是 8000+ 次独立提交，分批能把提交次数降到个位数
-// （实测重建 8363 行：逐行 329s → 分批 265s）。
-// 注意瓶颈主要是 CJK 分词本身，分批只省下提交开销，不是数量级改善。
-func (s *Store) resyncLocked() error {
+// libDoc 重建索引时需要的三个字段。
+type libDoc struct{ id, title, snippet string }
+
+// Resync 对账 bleve 倒排与 SQLite 元数据，会**补齐缺失文档（= 重建）**。
+// 重建是分钟级操作（实测 8363 行约 265 秒），只能由使用者显式触发：
+// CLI `lib resync` 或 POST /api/lib/resync。启动流程**不再**调用它。
+func (s *Store) Resync() (ResyncResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out ResyncResult
 	if s.index == nil {
-		return nil
+		return out, fmt.Errorf("倒排索引不可用（bleve 未初始化），无法对账")
 	}
-	// 1) 收集 bleve 的全部 doc ID（= content_hash）
-	q := bleve.NewMatchAllQuery()
-	req := bleve.NewSearchRequestOptions(q, 100000, 0, false)
-	res, err := s.index.Search(req)
+	bleveIDs, err := s.bleveIDsLocked()
 	if err != nil {
-		return fmt.Errorf("bleve matchall: %w", err)
+		return out, err
 	}
-	bleveIDs := map[string]struct{}{}
-	for _, h := range res.Hits {
-		bleveIDs[h.ID] = struct{}{}
-	}
-	// 2) 一次性读出 SQLite 全部 (hash, title, snippet)，在内存里算差集。
-	//    逐行回查 SQLite 是 N 次查询，同样拖慢重建。
-	rows, err := s.db.Query(`SELECT content_hash, COALESCE(title,''), COALESCE(snippet,'') FROM search_lib`)
+	sqliteIDs, allDocs, err := s.sqliteIDsLocked()
 	if err != nil {
-		return fmt.Errorf("sqlite list: %w", err)
+		return out, err
 	}
-	type libDoc struct{ id, title, snippet string }
-	var pending []libDoc
-	sqliteIDs := map[string]struct{}{}
-	for rows.Next() {
-		var d libDoc
-		if err := rows.Scan(&d.id, &d.title, &d.snippet); err != nil {
-			continue
-		}
-		sqliteIDs[d.id] = struct{}{}
-		if _, ok := bleveIDs[d.id]; !ok {
-			pending = append(pending, d)
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("sqlite list: %w", err)
-	}
-	// 3) bleve 有但 SQLite 无的，从 bleve 删除
+	// 1) bleve 有但 SQLite 无的，从 bleve 删除
 	for id := range bleveIDs {
 		if _, ok := sqliteIDs[id]; ok {
 			continue
 		}
 		if derr := s.index.Delete(id); derr != nil {
 			fmt.Printf("searchlib: resync delete bleve %s failed: %v\n", shortHash(id), derr)
+		} else {
+			out.Removed++
 		}
 	}
-	// 4) SQLite 有但 bleve 无的，分批补进倒排
+	// 2) SQLite 有但 bleve 无的，分批补进倒排（这一步就是重建）
+	var pending []libDoc
+	for _, d := range allDocs {
+		if _, ok := bleveIDs[d.id]; !ok {
+			pending = append(pending, d)
+		}
+	}
 	for i := 0; i < len(pending); i += resyncBatchSize {
 		end := i + resyncBatchSize
 		if end > len(pending) {
@@ -586,9 +564,87 @@ func (s *Store) resyncLocked() error {
 		}
 		if err := s.index.Batch(batch); err != nil {
 			fmt.Printf("searchlib: resync batch %d-%d failed: %v\n", i, end, err)
+		} else {
+			out.Added += end - i
 		}
 	}
-	return nil
+	return out, nil
+}
+
+// startupReconcile 启动时只做**增量**清理：删掉 bleve 里 SQLite 已无的残留文档。
+// 绝不补齐缺失文档——补齐就是重建，实测 8363 行要 265 秒，必须由使用者确认后显式触发。
+// 索引缺文档时宁可让本地检索结果变少并打日志，也不在无人确认的情况下跑几分钟。
+func (s *Store) startupReconcile() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.index == nil {
+		return
+	}
+	bleveIDs, err := s.bleveIDsLocked()
+	if err != nil {
+		fmt.Printf("searchlib: startup reconcile skipped: %v\n", err)
+		return
+	}
+	sqliteIDs, _, err := s.sqliteIDsLocked()
+	if err != nil {
+		fmt.Printf("searchlib: startup reconcile skipped: %v\n", err)
+		return
+	}
+	removed := 0
+	for id := range bleveIDs {
+		if _, ok := sqliteIDs[id]; ok {
+			continue
+		}
+		if derr := s.index.Delete(id); derr == nil {
+			removed++
+		}
+	}
+	if removed > 0 {
+		fmt.Printf("searchlib: 启动对账清理残留 %d 条\n", removed)
+	}
+	// 只报不补：缺多少条、要不要重建，交给使用者决定。
+	if missing := len(sqliteIDs) - (len(bleveIDs) - removed); missing > 0 {
+		fmt.Printf("searchlib: 索引缺 %d 条，启动不自动重建。需要时显式执行: mysearch-cli lib resync\n", missing)
+	}
+}
+
+// bleveIDsLocked 取倒排里的全部文档 ID（= content_hash）。调用方须持锁。
+func (s *Store) bleveIDsLocked() (map[string]struct{}, error) {
+	q := bleve.NewMatchAllQuery()
+	req := bleve.NewSearchRequestOptions(q, 100000, 0, false)
+	res, err := s.index.Search(req)
+	if err != nil {
+		return nil, fmt.Errorf("bleve matchall: %w", err)
+	}
+	out := make(map[string]struct{}, len(res.Hits))
+	for _, h := range res.Hits {
+		out[h.ID] = struct{}{}
+	}
+	return out, nil
+}
+
+// sqliteIDsLocked 一次性读出 SQLite 全部 (hash, title, snippet)。
+// 逐行回查 SQLite 是 N 次查询，同样拖慢重建。调用方须持锁。
+func (s *Store) sqliteIDsLocked() (map[string]struct{}, []libDoc, error) {
+	rows, err := s.db.Query(`SELECT content_hash, COALESCE(title,''), COALESCE(snippet,'') FROM search_lib`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("sqlite list: %w", err)
+	}
+	defer rows.Close()
+	ids := map[string]struct{}{}
+	var docs []libDoc
+	for rows.Next() {
+		var d libDoc
+		if err := rows.Scan(&d.id, &d.title, &d.snippet); err != nil {
+			continue
+		}
+		ids[d.id] = struct{}{}
+		docs = append(docs, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("sqlite list: %w", err)
+	}
+	return ids, docs, nil
 }
 
 // resyncBatchSize 对账补索引时每批提交条数。太小提交次数多，太大内存占用高。

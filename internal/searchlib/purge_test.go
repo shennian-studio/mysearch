@@ -302,7 +302,7 @@ func TestResyncRestoresIndex(t *testing.T) {
 			t.Fatalf("delete index: %v", err)
 		}
 	}
-	if err := s.Resync(); err != nil {
+	if _, err := s.Resync(); err != nil {
 		t.Fatalf("Resync: %v", err)
 	}
 	items, err := s.Search("resync", 10)

@@ -91,7 +91,9 @@ func (f *fakeLibStore) Purge(flt searchlib.PurgeFilter, dryRun bool) (searchlib.
 func (f *fakeLibStore) Vacuum() (int64, int64, error) {
 	return f.vacBefore, f.vacAfter, f.vacErr
 }
-func (f *fakeLibStore) Resync() error { return f.resyncErr }
+func (f *fakeLibStore) Resync() (searchlib.ResyncResult, error) {
+	return searchlib.ResyncResult{}, f.resyncErr
+}
 
 // ---------- 规则引擎 ----------
 

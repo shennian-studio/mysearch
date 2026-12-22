@@ -112,7 +112,7 @@ func TestStoreResync(t *testing.T) {
 	t.Cleanup(func() { st.Close() })
 	_, _ = st.BatchImport([]Item{{Title: "go", URL: "https://go.dev/1"}})
 	// Resync 对账：不应破坏已有数据
-	if err := st.Resync(); err != nil {
+	if _, err := st.Resync(); err != nil {
 		t.Errorf("Resync: %v", err)
 	}
 	items, err := st.Search("go", 10)

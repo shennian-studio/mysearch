@@ -397,16 +397,21 @@ func (s *Server) handleLibVacuum(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleLibResync 对账 bleve 索引与 SQLite 元数据：POST /api/lib/resync
+//
+// 这是**重建入口**：补建缺失文档是分钟级操作（实测 8363 行约 265 秒），
+// 因此启动流程不再调用它，只有使用者显式请求才会执行。
+// 返回 removed（清掉的残留数）和 added（补建的文档数），added>0 即表示发生了重建。
 func (s *Server) handleLibResync(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		jsonResp(w, 405, map[string]any{"error": "POST required"})
 		return
 	}
-	if err := s.gw.ResyncLib(); err != nil {
+	res, err := s.gw.ResyncLib()
+	if err != nil {
 		jsonResp(w, 500, map[string]any{"error": err.Error()})
 		return
 	}
-	jsonResp(w, 200, map[string]any{"ok": true})
+	jsonResp(w, 200, map[string]any{"ok": true, "removed": res.Removed, "added": res.Added})
 }
 
 // handleLibRules 规则管理：GET 列表 / POST 保存（同名覆盖）/ DELETE 删除 / PATCH 开关。
