@@ -400,5 +400,4 @@ func TestSettingsPostPreservesMissing(t *testing.T) {
 	}
 }
 
-// boolPtr 测试辅助：Template.Enabled 是 *bool
-func boolPtr(b bool) *bool { return &b }
+
