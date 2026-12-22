@@ -66,32 +66,62 @@ mysearch-cli knowledge "查询词"                # 知识库（倒排索引）
 ```
 
 库里的条目是**历史沉淀**：来源引擎、引用时间、命中次数都在。
-写操作（**破坏性操作一律先 `--dry-run` 预览**）：
+
+**先理解数据，再决定动作。** 引擎不判断"什么算该清理"——同一份数据，
+有人想清、有人想留，都对。它只把事实摊开，规则由你自己写。
 
 ```bash
-mysearch-cli lib dedup --dry-run               # 预览：会删多少条完全重复
+# 1) 看数据长什么样（只陈述事实，无判定）
+mysearch-cli lib shape                          # 总条数/不同内容/不同URL/不同查询/重复行/时间跨度
+mysearch-cli lib facets                         # 各维度取值分布：query / provider / source_type / day
+mysearch-cli lib facets --limit 30 --provider mcp-tavily   # 限定来源看分布
+
+# 2) 把"我认为该清"写成一条规则（引擎零预置，规则全部自己写）
+mysearch-cli lib rule-save --name 清掉探针查询 --query test --note 我自己判断这些是探针
+mysearch-cli lib rules                          # 看我写过哪些规则
+mysearch-cli lib rule-toggle --name 清掉探针查询 --off      # 停用（不删规则，只关掉）
+mysearch-cli lib rule-rm --name 清掉探针查询                # 删规则（不动数据）
+
+# 3) 预演：如果执行会命中多少、长什么样（绝不删数据）
+mysearch-cli lib preview                        # 只看启用中的规则
+mysearch-cli lib preview --all                  # 含停用的
+
+# 4) 我确认了才动手
+mysearch-cli lib apply --name 清掉探针查询 --dry-run
+mysearch-cli lib apply --name 清掉探针查询
+```
+
+一次性清理（不落规则）也可以，条件 AND 组合、至少给一个：
+
+```bash
+mysearch-cli lib purge --query test --dry-run   # 预览命中数与样本
+mysearch-cli lib purge --query test             # 真删
+mysearch-cli lib purge --provider duckduckgo-moli
+mysearch-cli lib purge --before 1766400000000   # Unix 毫秒
+mysearch-cli lib purge --title-like Login --dry-run
+
+# 空间与索引维护（不改变内容）
+mysearch-cli lib vacuum    # 回收已删数据占用的磁盘（SQLite 删行不自动缩文件）
+mysearch-cli lib resync    # bleve 索引与 SQLite 对账（修"搜到但查无此行"）
+mysearch-cli lib dedup --dry-run               # 预览：会合并多少条完全重复
 mysearch-cli lib dedup                         # 按 content_hash 去重（保留最早）
 mysearch-cli lib delete --hash <content_hash>  # 删单条
-mysearch-cli lib import --file results.json    # 批量导入（{"query":...,"results":[...]} 数组）
-
-# 批量清理：按条件删（条件 AND 组合，全部可选，但至少给一个）
-mysearch-cli lib purge --query test --dry-run           # 预览：query=test 命中多少条
-mysearch-cli lib purge --query test                     # 真删
-mysearch-cli lib purge --provider duckduckgo-moli       # 按导入来源删
-mysearch-cli lib purge --before 1766400000000           # 删早于该时间戳（Unix 毫秒）
-mysearch-cli lib purge --title-like Login --dry-run     # 按标题子串删
-
-# 空间与索引维护
-mysearch-cli lib vacuum    # 回收已删数据占用的磁盘（SQLite 删行不自动缩文件）
-mysearch-cli lib resync    # bleve 索引与 SQLite 对账（修“搜到但查无此行”）
+mysearch-cli lib import --file results.json    # 批量导入
 ```
 
 **安全语义（写进代码的约束，不要绕过）**：
-- `purge` 空条件直接报错拒绝，绝不无条件清库。
+- 规则表初始为空。引擎**不预置任何规则**，也没有任何"自动清理"路径。
+- `purge` / `rule-save` 空条件直接报错拒绝，绝不无条件清库。
 - 所有破坏性操作支持 `?dry_run=1`，返回命中数 + 样本标题，不动数据。
 - `purge` 删行时按 `content_hash` 复核：同内容若仍有其它快照，**保留索引文档**
   （content_hash 在表中不唯一），避免剩余条目搜不到。
-- `dedup` 只合并“标题+URL+摘要全同”的条目；同 URL 不同摘要视为不同快照，不合并。
+- `dedup` 只合并"标题+URL+摘要全同"的条目；同 URL 不同摘要视为不同快照，不合并。
+- 规则执行只有 HTTP/CLI 两个显式入口，没有任何定时或自动触发。
+
+**给 AI 的提醒**：不要替使用者决定哪些数据"该清"。先跑 `lib shape` + `lib facets`
+把事实给他，规则让他自己定。看起来像模板的标题（如 `Error code 30068`）很可能
+是真资料，不要凭字面猜。
+
 
 ## 3. 排障：某个源不好用
 

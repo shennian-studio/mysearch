@@ -75,6 +75,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/lib/purge", s.handleLibPurge)
 	mux.HandleFunc("/api/lib/vacuum", s.handleLibVacuum)
 	mux.HandleFunc("/api/lib/resync", s.handleLibResync)
+	mux.HandleFunc("/api/lib/rules", s.handleLibRules)
+	mux.HandleFunc("/api/lib/rules/preview", s.handleLibRulesPreview)
+	mux.HandleFunc("/api/lib/rules/apply", s.handleLibRulesApply)
+	mux.HandleFunc("/api/lib/facets", s.handleLibFacets)
+	mux.HandleFunc("/api/lib/shape", s.handleLibShape)
 	mux.HandleFunc("/api/lib/index-stats", s.handleLibIndexStats)
 	mux.HandleFunc("/api/lib/index-dict", s.handleLibIndexDict)
 	mux.HandleFunc("/api/lib/index-doc", s.handleLibIndexDoc)
@@ -402,6 +407,169 @@ func (s *Server) handleLibResync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResp(w, 200, map[string]any{"ok": true})
+}
+
+// handleLibRules 规则管理：GET 列表 / POST 保存（同名覆盖）/ DELETE 删除 / PATCH 开关。
+//
+// 规则是使用者自己写的过滤条件，引擎不预置任何一条。
+// PATCH 用 query 参数：?name=r&enabled=0
+func (s *Server) handleLibRules(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		rules, err := s.gw.LibRules()
+		if err != nil {
+			jsonResp(w, 500, map[string]any{"error": err.Error()})
+			return
+		}
+		jsonResp(w, 200, map[string]any{"ok": true, "rules": rules, "count": len(rules)})
+
+	case http.MethodPost:
+		var in struct {
+			Name    string                `json:"name"`
+			Filter  searchlib.PurgeFilter `json:"filter"`
+			Enabled *bool                 `json:"enabled"`
+			Note    string                `json:"note"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			jsonResp(w, 400, map[string]any{"error": "invalid json"})
+			return
+		}
+		enabled := true
+		if in.Enabled != nil {
+			enabled = *in.Enabled
+		}
+		rule, err := s.gw.SaveLibRule(searchlib.Rule{
+			Name: in.Name, Filter: in.Filter, Enabled: enabled, Note: in.Note,
+		})
+		if err != nil {
+			jsonResp(w, 400, map[string]any{"error": err.Error()})
+			return
+		}
+		jsonResp(w, 200, map[string]any{"ok": true, "rule": rule})
+
+	case http.MethodDelete:
+		name := r.URL.Query().Get("name")
+		if name == "" {
+			jsonResp(w, 400, map[string]any{"error": "name required"})
+			return
+		}
+		if err := s.gw.DeleteLibRule(name); err != nil {
+			jsonResp(w, 404, map[string]any{"error": err.Error()})
+			return
+		}
+		jsonResp(w, 200, map[string]any{"ok": true})
+
+	case http.MethodPatch:
+		name := r.URL.Query().Get("name")
+		if name == "" {
+			jsonResp(w, 400, map[string]any{"error": "name required"})
+			return
+		}
+		enabled := r.URL.Query().Get("enabled") == "1" || strings.EqualFold(r.URL.Query().Get("enabled"), "true")
+		if err := s.gw.SetLibRuleEnabled(name, enabled); err != nil {
+			jsonResp(w, 404, map[string]any{"error": err.Error()})
+			return
+		}
+		jsonResp(w, 200, map[string]any{"ok": true, "name": name, "enabled": enabled})
+
+	default:
+		jsonResp(w, 405, map[string]any{"error": "GET/POST/DELETE/PATCH only"})
+	}
+}
+
+// handleLibRulesPreview 预演规则命中：POST /api/lib/rules/preview
+// body 可选 {"only_enabled":true}，默认只看启用中的规则。
+// 这个端点绝不删除任何数据——它只回答"如果执行会命中多少、长什么样"。
+func (s *Server) handleLibRulesPreview(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	onlyEnabled := true
+	if r.ContentLength != 0 {
+		var in struct {
+			OnlyEnabled *bool `json:"only_enabled"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err == nil && in.OnlyEnabled != nil {
+			onlyEnabled = *in.OnlyEnabled
+		}
+	}
+	previews, err := s.gw.PreviewLibRules(onlyEnabled)
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true, "previews": previews, "count": len(previews)})
+}
+
+// handleLibRulesApply 执行一条规则：POST /api/lib/rules/apply?name=r&dry_run=1
+// 这是唯一会把规则变成删除动作的 HTTP 入口，必须由人显式调用。
+func (s *Server) handleLibRulesApply(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonResp(w, 405, map[string]any{"error": "POST required"})
+		return
+	}
+	name := r.URL.Query().Get("name")
+	if name == "" {
+		jsonResp(w, 400, map[string]any{"error": "name required"})
+		return
+	}
+	dry := isDryRun(r)
+	res, err := s.gw.ApplyLibRule(name, dry)
+	if err != nil {
+		jsonResp(w, 400, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{
+		"ok":      true,
+		"rule":    name,
+		"dry_run": res.DryRun,
+		"matched": res.Matched,
+		"deleted": res.Deleted,
+		"kept":    res.Kept,
+		"sample":  res.Sample,
+		"filter":  res.Filter,
+	})
+}
+
+// handleLibFacets 数据分布观察：GET /api/lib/facets?limit=20&provider=x&after=ms&before=ms
+// 只陈述"库里有什么、各有多少"，不含任何好坏判断。
+func (s *Server) handleLibFacets(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
+	q := r.URL.Query()
+	o := searchlib.FacetOpts{Provider: q.Get("provider")}
+	if v := q.Get("limit"); v != "" {
+		o.Limit, _ = strconv.Atoi(v)
+	}
+	if v := q.Get("after"); v != "" {
+		o.AfterMilli, _ = strconv.ParseInt(v, 10, 64)
+	}
+	if v := q.Get("before"); v != "" {
+		o.BeforeMilli, _ = strconv.ParseInt(v, 10, 64)
+	}
+	facets, err := s.gw.LibFacets(o)
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true, "facets": facets})
+}
+
+// handleLibShape 库形状指标：GET /api/lib/shape
+func (s *Server) handleLibShape(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonResp(w, 405, map[string]any{"error": "GET required"})
+		return
+	}
+	sh, err := s.gw.LibShape()
+	if err != nil {
+		jsonResp(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	jsonResp(w, 200, map[string]any{"ok": true, "shape": sh})
 }
 
 // handleLibIndexStats 返回 bleve 倒排索引统计：GET /api/lib/index-stats

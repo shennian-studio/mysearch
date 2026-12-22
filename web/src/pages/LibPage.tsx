@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, Trash2, Database, Plus, Loader2, Info, CheckCircle, AlertCircle, Activity } from 'lucide-react'
 import { Card, StatCard, Badge } from '../components/Card'
+import { LibInsight } from '../components/LibInsight'
 import api from '../api'
 
 // fmtBytes 把字节数格式化成人类可读（B/KB/MB/GB），运维面板统一用它显示体积。
@@ -594,6 +595,8 @@ export function LibPage() {
           </div>
         )}
       </Card>
+      {/* 数据理解：先看事实，再自己写规则（引擎不含任何预置判断） */}
+      <LibInsight />
       {/* 数据库运维：批量清理 + 空间回收 + 索引对账 */}
       <Card className="p-6">
         <div className="mb-4 flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>

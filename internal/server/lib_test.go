@@ -40,6 +40,31 @@ type fakeLibStore struct {
 	journal      string
 	setJm        string
 	setJmErr     error
+
+	// 规则引擎
+	rules              []searchlib.Rule
+	rulesErr           error
+	savedRule          searchlib.Rule
+	saveRuleErr        error
+	deletedRule        string
+	deleteRuleErr      error
+	toggledRule        string
+	toggledEnabled     bool
+	toggleRuleErr      error
+	previews           []searchlib.RulePreview
+	previewErr         error
+	previewOnlyEnabled bool
+	appliedRule        string
+	applyDry           bool
+	applyRes           searchlib.PurgeResult
+	applyErr           error
+
+	// 数据观察
+	facets    []searchlib.Facet
+	facetsErr error
+	facetOpts searchlib.FacetOpts
+	shape     searchlib.Shape
+	shapeErr  error
 }
 
 func (f *fakeLibStore) Stats() (int64, error) { return f.stats, f.statsErr }
@@ -67,6 +92,51 @@ func (f *fakeLibStore) Vacuum() (int64, int64, error) {
 	return f.vacBefore, f.vacAfter, f.vacErr
 }
 func (f *fakeLibStore) Resync() error { return f.resyncErr }
+
+// ---------- 规则引擎 ----------
+
+func (f *fakeLibStore) ListRules() ([]searchlib.Rule, error) { return f.rules, f.rulesErr }
+
+func (f *fakeLibStore) SaveRule(r searchlib.Rule) (searchlib.Rule, error) {
+	f.savedRule = r
+	return r, f.saveRuleErr
+}
+
+func (f *fakeLibStore) DeleteRule(name string) error {
+	f.deletedRule = name
+	return f.deleteRuleErr
+}
+
+func (f *fakeLibStore) SetRuleEnabled(name string, enabled bool) error {
+	f.toggledRule = name
+	f.toggledEnabled = enabled
+	return f.toggleRuleErr
+}
+
+func (f *fakeLibStore) PreviewRules(onlyEnabled bool) ([]searchlib.RulePreview, error) {
+	f.previewOnlyEnabled = onlyEnabled
+	return f.previews, f.previewErr
+}
+
+func (f *fakeLibStore) ApplyRule(name string, dryRun bool) (searchlib.PurgeResult, error) {
+	f.appliedRule = name
+	f.applyDry = dryRun
+	res := f.applyRes
+	res.DryRun = dryRun
+	if dryRun {
+		res.Deleted = 0
+	}
+	return res, f.applyErr
+}
+
+// ---------- 数据观察 ----------
+
+func (f *fakeLibStore) Facets(o searchlib.FacetOpts) ([]searchlib.Facet, error) {
+	f.facetOpts = o
+	return f.facets, f.facetsErr
+}
+
+func (f *fakeLibStore) Shape() (searchlib.Shape, error) { return f.shape, f.shapeErr }
 func (f *fakeLibStore) IndexStats() (uint64, []string, int64, error) {
 	return f.idxStats, f.idxFields, f.idxCount, f.idxStatsErr
 }

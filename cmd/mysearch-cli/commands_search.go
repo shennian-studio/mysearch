@@ -9,7 +9,7 @@ import (
 // boolFlagKeys 布尔型 flag（取值 true，不消费下一个参数）
 var boolFlagKeys = map[string]bool{
 	"fresh": true, "replace": true, "pretty": true, "verbose": true, "force": true,
-	"dry-run": true,
+	"dry-run": true, "off": true, "all": true,
 }
 
 // flagSet 极简 flag 解析（支持 --key value、--key=value、--key:v 重复键）
@@ -123,6 +123,14 @@ func init() {
   mysearch-cli lib purge [--query Q] [--provider P] [--before TS] [--dry-run]
   mysearch-cli lib vacuum
   mysearch-cli lib resync
+  mysearch-cli lib shape
+  mysearch-cli lib facets [--limit N] [--provider P]
+  mysearch-cli lib rules
+  mysearch-cli lib rule-save --name N [--query Q] [--provider P] [--title-like T] [--note M]
+  mysearch-cli lib rule-rm --name N
+  mysearch-cli lib rule-toggle --name N [--off]
+  mysearch-cli lib preview [--all]
+  mysearch-cli lib apply --name N [--dry-run]
   mysearch-cli lib index-stats
   mysearch-cli lib journal-mode`,
 		Run: func(g *global, args []string) {
@@ -211,6 +219,133 @@ func init() {
 				emitFn(g, res)
 			case "resync":
 				res, err := c.do("POST", "/api/lib/resync", map[string]any{})
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "shape":
+				res, err := c.do("GET", "/api/lib/shape", nil)
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "facets":
+				fs := parseFlags(args[1:])
+				path := "/api/lib/facets"
+				var qs []string
+				if v := fs.get("limit", ""); v != "" {
+					qs = append(qs, "limit="+v)
+				}
+				if v := fs.get("provider", ""); v != "" {
+					qs = append(qs, "provider="+queryEscape(v))
+				}
+				if len(qs) > 0 {
+					path += "?" + strings.Join(qs, "&")
+				}
+				res, err := c.do("GET", path, nil)
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "rules":
+				res, err := c.do("GET", "/api/lib/rules", nil)
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "rule-save":
+				fs := parseFlags(args[1:])
+				name := fs.get("name", "")
+				if name == "" {
+					failHint(2, "缺少 --name", "用法: mysearch-cli lib rule-save --name 我的规则 --query test")
+				}
+				f := map[string]any{}
+				if v := fs.get("query", ""); v != "" {
+					f["query"] = v
+				}
+				if v := fs.get("provider", ""); v != "" {
+					f["provider"] = v
+				}
+				if v := fs.get("source-type", ""); v != "" {
+					f["source_type"] = v
+				}
+				if v := fs.get("url-prefix", ""); v != "" {
+					f["url_prefix"] = v
+				}
+				if v := fs.get("title-like", ""); v != "" {
+					f["title_like"] = v
+				}
+				if v := fs.get("before", ""); v != "" {
+					n, err := strconv.ParseInt(v, 10, 64)
+					if err != nil {
+						failHint(2, "--before 需为 Unix 毫秒时间戳", "例: --before 1766400000000")
+					}
+					f["before"] = n
+				}
+				if v := fs.get("after", ""); v != "" {
+					n, err := strconv.ParseInt(v, 10, 64)
+					if err != nil {
+						failHint(2, "--after 需为 Unix 毫秒时间戳", "例: --after 1766400000000")
+					}
+					f["after"] = n
+				}
+				if len(f) == 0 {
+					failHint(2, "缺少过滤条件", "规则必须带至少一个条件（引擎不做无差别清理）。例: --query test")
+				}
+				body := map[string]any{"name": name, "filter": f, "enabled": !fs.boolVal("off")}
+				if v := fs.get("note", ""); v != "" {
+					body["note"] = v
+				}
+				res, err := c.do("POST", "/api/lib/rules", body)
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "rule-rm":
+				fs := parseFlags(args[1:])
+				name := fs.get("name", "")
+				if name == "" {
+					failHint(2, "缺少 --name", "用法: mysearch-cli lib rule-rm --name 我的规则")
+				}
+				res, err := c.do("DELETE", "/api/lib/rules?name="+queryEscape(name), nil)
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "rule-toggle":
+				fs := parseFlags(args[1:])
+				name := fs.get("name", "")
+				if name == "" {
+					failHint(2, "缺少 --name", "用法: mysearch-cli lib rule-toggle --name 我的规则 [--off]")
+				}
+				en := "0"
+				if !fs.boolVal("off") {
+					en = "1"
+				}
+				res, err := c.do("PATCH", "/api/lib/rules?name="+queryEscape(name)+"&enabled="+en, nil)
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "preview":
+				fs := parseFlags(args[1:])
+				body := map[string]any{"only_enabled": !fs.boolVal("all")}
+				res, err := c.do("POST", "/api/lib/rules/preview", body)
+				if err != nil {
+					apiFail(err)
+				}
+				emitFn(g, res)
+			case "apply":
+				fs := parseFlags(args[1:])
+				name := fs.get("name", "")
+				if name == "" {
+					failHint(2, "缺少 --name", "用法: mysearch-cli lib apply --name 我的规则 [--dry-run]")
+				}
+				path := "/api/lib/rules/apply?name=" + queryEscape(name)
+				if fs.boolVal("dry-run") {
+					path += "&dry_run=1"
+				}
+				res, err := c.do("POST", path, map[string]any{})
 				if err != nil {
 					apiFail(err)
 				}

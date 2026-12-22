@@ -41,6 +41,16 @@ type libStore interface {
 	Purge(f searchlib.PurgeFilter, dryRun bool) (searchlib.PurgeResult, error)
 	Vacuum() (int64, int64, error)
 	Resync() error
+	// 规则引擎：使用者自定义维护规则（引擎不内置任何"什么该清"的判断）
+	ListRules() ([]searchlib.Rule, error)
+	SaveRule(r searchlib.Rule) (searchlib.Rule, error)
+	DeleteRule(name string) error
+	SetRuleEnabled(name string, enabled bool) error
+	PreviewRules(onlyEnabled bool) ([]searchlib.RulePreview, error)
+	ApplyRule(name string, dryRun bool) (searchlib.PurgeResult, error)
+	// 数据观察：只陈述分布与形状，不做判定
+	Facets(o searchlib.FacetOpts) ([]searchlib.Facet, error)
+	Shape() (searchlib.Shape, error)
 	IndexStats() (uint64, []string, int64, error)
 	IndexDict(field string) ([]string, error)
 	IndexDoc(id string) (map[string]interface{}, error)
@@ -1128,6 +1138,77 @@ func (g *Gateway) ResyncLib() error {
 		return fmt.Errorf("searchlib not enabled")
 	}
 	return g.lib.Store().Resync()
+}
+
+// ---------- 规则引擎 ----------
+//
+// 引擎不内置任何"什么算该清理"的判断：规则全部由使用者自己写、自己命名、
+// 自己开关。同一份数据，有人想清、有人想留，引擎不替任何人选。
+
+// LibRules 列出全部规则。
+func (g *Gateway) LibRules() ([]searchlib.Rule, error) {
+	if g.lib == nil {
+		return nil, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().ListRules()
+}
+
+// SaveLibRule 新建或同名覆盖一条规则。
+func (g *Gateway) SaveLibRule(r searchlib.Rule) (searchlib.Rule, error) {
+	if g.lib == nil {
+		return r, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().SaveRule(r)
+}
+
+// DeleteLibRule 删除一条规则（只删规则，不动数据）。
+func (g *Gateway) DeleteLibRule(name string) error {
+	if g.lib == nil {
+		return fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().DeleteRule(name)
+}
+
+// SetLibRuleEnabled 开关一条规则。
+func (g *Gateway) SetLibRuleEnabled(name string, enabled bool) error {
+	if g.lib == nil {
+		return fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().SetRuleEnabled(name, enabled)
+}
+
+// PreviewLibRules 预演规则命中情况，绝不删除。
+func (g *Gateway) PreviewLibRules(onlyEnabled bool) ([]searchlib.RulePreview, error) {
+	if g.lib == nil {
+		return nil, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().PreviewRules(onlyEnabled)
+}
+
+// ApplyLibRule 执行一条规则（dryRun=true 只预览）。
+func (g *Gateway) ApplyLibRule(name string, dryRun bool) (searchlib.PurgeResult, error) {
+	if g.lib == nil {
+		return searchlib.PurgeResult{}, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().ApplyRule(name, dryRun)
+}
+
+// ---------- 数据观察 ----------
+
+// LibFacets 返回各维度的取值分布（只陈述事实，不做判定）。
+func (g *Gateway) LibFacets(o searchlib.FacetOpts) ([]searchlib.Facet, error) {
+	if g.lib == nil {
+		return nil, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().Facets(o)
+}
+
+// LibShape 返回库的客观形状指标。
+func (g *Gateway) LibShape() (searchlib.Shape, error) {
+	if g.lib == nil {
+		return searchlib.Shape{}, fmt.Errorf("searchlib not enabled")
+	}
+	return g.lib.Store().Shape()
 }
 
 // IndexStats 返回 bleve 倒排索引统计。

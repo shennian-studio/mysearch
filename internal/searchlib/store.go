@@ -155,6 +155,20 @@ func (s *Store) initSQLite() error {
 	if err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return fmt.Errorf("migrate search_lib.query: %w", err)
 	}
+	// 用户自定义维护规则。引擎不内置任何"什么算该清理"的判断：
+	// 每条规则都是使用者自己写下的一条过滤条件，命名、开关、备注都由人决定。
+	_, err = s.db.Exec(`CREATE TABLE IF NOT EXISTS lib_rule (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE,
+		filter_json TEXT NOT NULL,
+		enabled INTEGER NOT NULL DEFAULT 1,
+		note TEXT,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL
+	)`)
+	if err != nil {
+		return fmt.Errorf("create lib_rule: %w", err)
+	}
 	return nil
 }
 

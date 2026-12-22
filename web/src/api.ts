@@ -106,6 +106,71 @@ const api = {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.json()
   },
+  // 规则引擎：规则全部由使用者自己写，引擎不预置任何一条
+  libRules: async (): Promise<{ ok: boolean; rules: any[]; count: number }> => {
+    const r = await request('/api/lib/rules')
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libSaveRule: async (body: { name: string; filter: any; enabled?: boolean; note?: string }): Promise<any> => {
+    const r = await request('/api/lib/rules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}))
+      throw new Error(e.error || `HTTP ${r.status}`)
+    }
+    return r.json()
+  },
+  libDeleteRule: async (name: string): Promise<any> => {
+    const r = await request('/api/lib/rules?name=' + encodeURIComponent(name), { method: 'DELETE' })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libToggleRule: async (name: string, enabled: boolean): Promise<any> => {
+    const r = await request(
+      `/api/lib/rules?name=${encodeURIComponent(name)}&enabled=${enabled ? 1 : 0}`,
+      { method: 'PATCH' },
+    )
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libPreviewRules: async (onlyEnabled = true): Promise<{ ok: boolean; previews: any[]; count: number }> => {
+    const r = await request('/api/lib/rules/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ only_enabled: onlyEnabled }),
+    })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libApplyRule: async (name: string, dryRun = false): Promise<any> => {
+    const r = await request(
+      `/api/lib/rules/apply?name=${encodeURIComponent(name)}` + (dryRun ? '&dry_run=1' : ''),
+      { method: 'POST' },
+    )
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}))
+      throw new Error(e.error || `HTTP ${r.status}`)
+    }
+    return r.json()
+  },
+  // 数据观察：只陈述分布与形状，不做判定
+  libFacets: async (params: { limit?: number; provider?: string } = {}): Promise<{ ok: boolean; facets: any[] }> => {
+    const qs = new URLSearchParams()
+    if (params.limit) qs.set('limit', String(params.limit))
+    if (params.provider) qs.set('provider', params.provider)
+    const r = await request('/api/lib/facets' + (qs.toString() ? '?' + qs : ''))
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
+  libShape: async (): Promise<{ ok: boolean; shape: any }> => {
+    const r = await request('/api/lib/shape')
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  },
   libIndexStats: async (): Promise<any> => {
     const r = await request('/api/lib/index-stats')
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
