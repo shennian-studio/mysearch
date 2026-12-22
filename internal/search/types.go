@@ -36,8 +36,6 @@ type Outcome struct {
 	Provider string `json:"provider,omitempty"`
 	// Query 本次搜索的原始问题（provenance，入库时记录来源查询）
 	Query string `json:"query,omitempty"`
-	// FromCache 是否来自本地记忆层
-	FromCache bool `json:"from_cache,omitempty"`
 	// FromLib 是否来自自建搜索库
 	FromLib bool `json:"from_lib,omitempty"`
 	// Confidence 记忆层给出的可信度（0-100）

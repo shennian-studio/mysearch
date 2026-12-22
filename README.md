@@ -7,8 +7,10 @@ Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜�
 
 ## 核心特性
 
-- **自建搜索库（searchlib）先行**：任何搜索先查本地搜索库（SQLite + bleve 中文倒排），命中直接返回；`fresh=true` 由调用方显式绕过搜索库直连上游
-- **只积累不消亡**：不设 TTL，只记 `created_at`/`last_hit_at`/`hit_count`；`fresh=true` 由调用方显式绕过缓存
+- **自建搜索库（searchlib）**：SQLite + bleve 中文倒排。默认**不参与检索路径**（只作历史档案），
+  显式开启 `search.libFirst` 后才先查库，且是否采纳由 `search.libFirstPolicy` 的阈值决定——
+  不达标一律打外网，不拿少量旧结果糊弄
+- **只积累不消亡**：不设 TTL，只记 `created_at`/`last_hit_at`/`hit_count`；`fresh=true` 由调用方显式跳过库直接打上游
 - **搜索库沉淀**：外网搜索结果按 `cacheFill` 策略沉淀进搜索库；搜索库自身查询结果绝不回写（无自循环）
 - **可信度评分**：结果多/多引擎命中/有 answer → 初始可信度高；同 query 重复搜索直接命中
 - **多 provider 注册表**：供应商 = 模板（能力定义）+ 实例（凭证/出口），沿用 myrelay 设计
@@ -19,7 +21,7 @@ Go 单二进制部署，React 前端 `embed` 内嵌；对外暴露统一的搜�
 - **SearXNG 聚合表**：默认从 searx.space 官方注册表拉实例（当前 63 个），**逐站标注推荐访问方式**（`ech+moli` / `mihomo` / `direct`）并自动选出口；支持单站真探测试
 - **ECH 出口节点**：配套独立项目 [echproxy](https://github.com/chentianxiong123/echproxy)，DoH 解析真实 IP + ECH 加密 SNI + uTLS 浏览器指纹，绕 DNS 污染与 SNI 阻断
 - **SearXNG 作为上游**：不 fork、不继承 AGPL 代码，仅调用其公开接口/页面
-- **MCP Streamable HTTP**：一个供应商 = 一个 MCP 工具 + `get_tool_schema` 渐进式发现 + `knowledge_search` 本地库工具
+- **MCP Streamable HTTP**：暴露 3 个工具——`search`（正常搜索，策略在服务端）、`lib_search`（只查本地库、零额度消耗）、`webfetch`（抓正文只返回不存储）
 - **单部署**：React 前端编译产物由 Go `go:embed` 内嵌，一个二进制搞定
 
 ## 快速开始
@@ -50,7 +52,7 @@ mysearch-cli search "golang 教程" --max 5        # 搜索
 mysearch-cli search "golang 教程" --fresh        # 跳过搜索库直连上游
 mysearch-cli lib search golang                   # 只查本地搜索库
 mysearch-cli monitor providers                   # 供应商健康与冷却
-mysearch-cli mcp search_all --arg:query="golang" # MCP 协议调用
+mysearch-cli mcp search --arg:query="golang"     # MCP 协议调用
 mysearch-cli help                                # 全部命令
 ```
 
@@ -157,18 +159,25 @@ mysearch-cli help                                # 全部命令
 | `GET /api/webfetch` | GET | webfetch（按需抓正文，只返回不存储） |
 | `POST /mcp` | POST | MCP JSON-RPC（initialize / tools/list / tools/call） |
 
-`Outcome` 字段：`results[]`（title/url/display_url/snippet/position/engine…）、`answer`、`provider`、`from_cache`、`confidence`。
+`Outcome` 字段：`results[]`（title/url/display_url/snippet/position/engine…）、`answer`、`provider`、`from_lib`、`confidence`。
 
 ## MCP 工具
 
-- `search_all` — 通用搜索（搜索库先行 → 所有启用 provider）
-- `search_<provider>` — 指定供应商搜索（每个模板一个工具，工具名随配置自动生成）：
-  `bing`/`duckduckgo`/`searxng`/`firecrawl`/`tavily`/`exa`/`parallel`/`brave`/`serper`/`diffbot`/`google-pse`
-  以及 moli 系：`baidu-moli`/`bing-moli`/`sogou-moli`/`so360-moli`/`quark-moli`/`toutiao-moli`/`shenma-moli`/`marginalia-moli`/`searxng-moli`
-- `search_local` — 只查本地搜索库（不联网）
-- `knowledge_search` — 本地知识库检索（不访问上游）
-- `webfetch` — 抓取指定 URL 正文（moli 渲染 + 提取，**只返回不存储**）
-- `lib_search` / `lib_import` / `lib_dedup` — 搜索库查询 / 导入 / 按 content_hash 去重
+只暴露 **3 个**工具（`internal/mcp/server_test.go` 断言守着，多一个都会挂测试）：
+
+| 工具 | 打上游 | 说明 |
+|---|---|---|
+| `search` | 是 | `{query, max_results?}`。轮询/聚合、冷却、代理、出口全由服务端配置决定，调用方只管查询词 |
+| `lib_search` | **否** | `{query, max_results?}`。只检索已入库的历史结果，不耗额度、不受限流影响 |
+| `webfetch` | 是（单 URL） | `{url, wait_ms?}`。moli 渲染 + 提取主文本，**只返回不存储** |
+
+**没有** `search_all` / `search_<provider>` / `search_local` / `knowledge_search` /
+`lib_import` / `lib_dedup` 这些工具。按供应商指定搜索、库导入去重等能力请走
+HTTP API 或 `mysearch-cli`（见 `docs/cli-reference.md`）。
+
+「本地库优先当缓存」是服务端开关 `search.libFirst` + `search.libFirstPolicy`
+（默认关），不需要额外工具——阈值怎么定见
+[`docs/缓存层策略-可开可关与体量建议.md`](docs/缓存层策略-可开可关与体量建议.md)。
 
 MCP 客户端配置：
 ```json
@@ -196,7 +205,7 @@ internal/
   search/            供应商实现（scrape 源 + 各引擎子包）
   provider/          API 型供应商（Brave/Serper/Firecrawl...）
   moli/              无头浏览器封装（cli 一次性 + serve/CDP + cookie 池 + 限流）
-  searchlib/         自建搜索库（bleve 倒排 + LuaRanker 排序；承载首层缓存 + 记忆沉淀）
+  searchlib/         自建搜索库（bleve 倒排 + LuaRanker 排序；历史档案 + 可选库优先）
   webfetch/          按需抓正文（moli 渲染 + readability 主内容）
   mcp/               MCP Streamable HTTP 服务
   config/  monitor/  score/  fetch/  contentextract/  httptool/  logx/  backup/
@@ -208,11 +217,13 @@ algorithms/          Lua 自定义排序脚本（searchlib LuaRanker 契约）
 
 ## 数据结构
 
-搜索库 `search_lib` 单层承担**首层缓存 + 记忆沉淀**（原独立 memory 表已清理，统一由 search_lib 承载）：
+搜索库 `search_lib` 单层承担**历史沉淀 + 可选库优先**（原独立 memory 表已清理，统一由 search_lib 承载）：
 
 - **搜索库 `search_lib`**（自建）：`content_hash` 唯一 + title/snippet/display_url/
   position/score/published_at/favicon_url + `metadata.*` + `citation.*`（9router 命名风格），
-  配 bleve 中文倒排索引（cjk 分词），SQLite LIKE 兜底。**搜索的第一层缓存**，命中即返回；
+  配 bleve 中文倒排索引（cjk 分词），SQLite LIKE 兜底。默认只作历史档案（用 `/api/lib`、
+  MCP `lib_search`、CLI `lib search` 显式查）；开启 `libFirst` 后命中仍要过
+  `libFirstPolicy` 阈值才采纳，否则照常打外网；
   外网搜索结果按 `cacheFill` 策略沉淀（`content_hash` 去重 UPSERT，无自循环），`local` 模板查询同库。
   只存轻量 snippet，**不存全文**（全文抓取另行处理）。
 

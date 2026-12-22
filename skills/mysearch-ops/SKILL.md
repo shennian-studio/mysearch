@@ -6,7 +6,7 @@ description: 维护与运维 mysearch（元搜索网关）——搜索/知识库
 # mysearch 运维手册
 
 mysearch 是带自建搜索库的多 provider 元搜索网关：Go 单二进制 + React 前端内嵌，
-对外同时提供 HTTP API（34 端点）与 MCP（27 工具）。
+对外同时提供 HTTP API（41 路由）与 MCP（3 工具：`search` / `lib_search` / `webfetch`）。
 
 **本手册面向 AI Agent**：所有操作优先用 `mysearch-cli`（默认输出 JSON，可直接解析）。
 
@@ -122,6 +122,35 @@ mysearch-cli lib import --file results.json    # 批量导入
 把事实给他，规则让他自己定。看起来像模板的标题（如 `Error code 30068`）很可能
 是真资料，不要凭字面猜。
 
+### 库优先（缓存层）怎么开：阈值让使用者给，不要替他填
+
+`search.libFirst` 只决定"要不要先查库"，**够不够格由 `search.libFirstPolicy` 决定**。
+引擎不预置标准答案——同一个阈值在小库上对、在大库上就是错的。
+
+```json
+"libFirst": true,
+"libFirstPolicy": { "minResults": 3, "maxAgeDays": 90, "minScore": 0.3, "maxResults": 0 }
+```
+
+判定顺序：`MaxAgeDays` 剔旧 → `MinScore` 剔低相关 → `MinResults` 看够不够 → `MaxResults` 截断。
+**任何一步不达标就落外网，不是"返回少量结果"。**
+
+按体量给的起点值（不是标准答案，库用途不同最优点会漂）：
+
+| 库体量 | minResults | maxAgeDays | minScore | 说明 |
+|---|---|---|---|---|
+| < 1000 条 | 1 | 0 | 0 | 命中就赚到，小库更新慢，别设过期 |
+| 1000-1万 | 3 | 90 | 0.3 | 当前状态；1-2 条多为弱相关残留 |
+| > 1万 | 5 | 60 | 0.4 | 库大后命中变容易但质量降，门槛抬高 |
+
+不建议开启：库刚大量导入未验证、需要最新结果（新闻/行情/版本号）、
+来源以语义搜索为主（mcp-parallel / exa / omp-websearch，字面锚点弱）。
+
+观察效果：`curl -s localhost:8788/api/monitor/lib`（命中率）+ `lib shape`（体量）。
+想单独验证"库里到底有什么"，用 MCP `lib_search` 或 `lib search`，与开关无关。
+
+详见 `docs/缓存层策略-可开可关与体量建议.md`。
+
 
 ## 3. 排障：某个源不好用
 
@@ -195,14 +224,22 @@ mysearch-backup --db <搜索库路径> --restore <备份路径>
 ## 6. MCP（当你要以协议方式调用）
 
 ```bash
-mysearch-cli mcp-tools               # 列全部工具
-mysearch-cli mcp search_all --arg:query="golang" --arg:max_results=3
-mysearch-cli mcp lib_search --arg:query="golang"
-mysearch-cli mcp search_baidu-moli --arg:query="golang"
+mysearch-cli mcp-tools                                  # 列全部工具（权威清单，别背名字）
+mysearch-cli mcp search --arg:query="golang" --arg:max_results=3
+mysearch-cli mcp lib_search --arg:query="golang"        # 只查本地库，零额度消耗
+mysearch-cli mcp webfetch --arg:url="https://example.com"
 ```
 
-工具名规则：`search_<模板名>`（每个模板一个）+ `search_all` + `knowledge_search` +
-`webfetch` + `lib_search`/`lib_import`/`lib_dedup`。
+**只暴露 3 个工具**（`internal/mcp/server_test.go` 有断言守着）：
+
+| 工具 | 是否打上游 | 用途 |
+|---|---|---|
+| `search` | 是 | 正常搜索。策略（轮询/聚合、冷却、代理、出口）全在服务端配置 |
+| `lib_search` | **否** | 只查已入库历史结果，不耗额度。要"以前查过的东西"用它 |
+| `webfetch` | 是（抓单个 URL） | moli 渲染取正文，只返回不入库 |
+
+没有 `search_<模板名>`、`search_all`、`knowledge_search`、`lib_import`、`lib_dedup`
+这些工具——需要这些能力请用 HTTP API 或 `mysearch-cli`。
 
 ## 7. 抓正文（不存储）
 

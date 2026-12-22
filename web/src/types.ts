@@ -18,6 +18,7 @@ export type Outcome = {
   answer?: string
   provider?: string
   from_cache?: boolean
+  from_lib?: boolean
   confidence?: number
   error?: string
   via?: string

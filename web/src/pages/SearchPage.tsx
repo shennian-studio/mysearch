@@ -129,7 +129,7 @@ export function SearchPage({ onSearched }: { onSearched: () => void }) {
       {outcome && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 px-1">
-            {outcome.from_cache ? (
+            {outcome.from_lib || outcome.from_cache ? (
               <Badge tone="green"><DatabaseIcon className="h-3 w-3" />{t('search.cacheHit')} {outcome.confidence}%</Badge>
             ) : (
               <Badge tone="blue"><ZapIcon className="h-3 w-3" />{t('search.upstream')} · {outcome.provider ?? '—'}</Badge>
