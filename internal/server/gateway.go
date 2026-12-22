@@ -121,10 +121,12 @@ func NewGateway(cfg *config.Config, mon *monitor.Monitor, lib *searchlib.LibServ
 	}
 }
 
-// Search 核心搜索，两层：
-//  1. 搜索库(searchlib) 第一层缓存（fresh=true 时跳过），命中直接返回（FromLib:true）；
-//  2. 外网源串行轮询（round-robin / sticky），第一个非空结果返回；
+// Search 核心搜索：
+//  1. 默认直接打外网源串行轮询（round-robin / sticky），第一个非空结果返回；
 //     外网结果按 CacheFill 策略沉淀进搜索库（content_hash 去重 UPSERT，无自循环）。
+//  2. 搜索库**不再作为首层缓存**（libFirst 默认 false，且线上未开启）：
+//     旧结果挡新结果比外网更差；库只作独立历史档案，用 /api/lib 或 MCP lib_search 显式翻查。
+//     仅当显式配置 search.libFirst=true 时才回到"库优先"（fresh=true 时跳过）。
 //
 // filterJunk 剔除命中 blockedDomains 的库条目（垃圾不进任何返回路径）。
 // 读路径（lib 命中/本地/知识/搜索库页）都过一遍，保证前端只见干净结果。
@@ -160,14 +162,14 @@ func (g *Gateway) Search(query string, tmpl string, max int, fresh bool) (search
 	var out search.Outcome
 	var err error
 
-	// 搜索库作为第一层缓存（默认关闭，见 libFirst()）：命中就返回，避免重复付出外部请求。
-	// 关闭原因：库内结果严格过滤后常只剩 1-2 条，拿旧结果挡新结果反而比外网更差；
-	// 库仍是独立历史档案，用 /api/lib 显式翻查。
+	// 搜索库优先（默认关闭，见 libFirst()）。开启后是否采纳由 LibFirstPolicy 显式决定，
+	// 不是"有结果就用"——旧结果挡新结果比外网更差，而"几条算够"取决于你自己库的体量。
 	if !fresh && g.lib != nil && g.libFirst() {
 		items, err := g.lib.Search(query, max)
 		if err == nil {
 			items = g.filterJunk(items)
 		}
+		items = g.applyLibFirstPolicy(items)
 		if err == nil && len(items) > 0 {
 			g.libHits.Add(1)
 			results := make([]search.Result, 0, len(items))
@@ -845,6 +847,48 @@ func (g *Gateway) libFirst() bool {
 		return *g.cfg.Search.LibFirst
 	}
 	return false
+}
+
+// applyLibFirstPolicy 按 LibFirstPolicy 判定库结果是否够格替代外网。
+//
+// 引擎不内置"库里几条算够"：阈值全部来自配置，使用者按自己库的体量给。
+// 任何一步不达标都返回 nil → 落外网，宁可多打一次外网也不拿 1 条旧结果糊弄。
+//  1. MaxAgeDays：剔除过旧条目（按 created_at）
+//  2. MinScore：剔除低相关度
+//  3. MinResults：剩余不足则整体不采纳
+//  4. MaxResults：采纳时截断
+func (g *Gateway) applyLibFirstPolicy(items []searchlib.Item) []searchlib.Item {
+	if len(items) == 0 {
+		return nil
+	}
+	p := g.cfg.Search.LibFirstPolicy
+	now := searchlib.NowMilli()
+
+	kept := make([]searchlib.Item, 0, len(items))
+	for _, it := range items {
+		if p.MaxAgeDays > 0 && it.CreatedAt > 0 {
+			ageDays := float64(now-it.CreatedAt) / (24.0 * 3600.0 * 1000.0)
+			if ageDays > p.MaxAgeDays {
+				continue
+			}
+		}
+		if p.MinScore > 0 && it.Score < p.MinScore {
+			continue
+		}
+		kept = append(kept, it)
+	}
+
+	minResults := p.MinResults
+	if minResults <= 0 {
+		minResults = 1
+	}
+	if len(kept) < minResults {
+		return nil
+	}
+	if p.MaxResults > 0 && len(kept) > p.MaxResults {
+		kept = kept[:p.MaxResults]
+	}
+	return kept
 }
 
 func (g *Gateway) markOk(id string) {

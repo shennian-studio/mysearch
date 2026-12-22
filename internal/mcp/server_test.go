@@ -103,8 +103,13 @@ func TestToolsList(t *testing.T) {
 	if !names["webfetch"] {
 		t.Error("webfetch tool should exist")
 	}
-	if len(names) != 2 {
-		t.Errorf("应只暴露 2 个工具（search/webfetch），实际 %d", len(names))
+	// lib_search：只查本地库、零额度消耗。加它是为了让下游能明确表达
+	// "只查已入库的历史结果、绝不走上游"，与 search 的语义区分开。
+	if !names["lib_search"] {
+		t.Error("lib_search tool should exist")
+	}
+	if len(names) != 3 {
+		t.Errorf("应暴露 3 个工具（search/webfetch/lib_search），实际 %d", len(names))
 	}
 }
 

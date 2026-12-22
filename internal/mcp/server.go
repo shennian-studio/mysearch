@@ -155,8 +155,71 @@ func buildTools(gw Searcher, templates []string) []Tool {
 			}
 			query, _ := args["query"].(string)
 			max := toInt(args["max_results"], 10)
-			// fresh 固定 false：先查知识库缓存，miss 再按配置策略走上游（服务端控制）。
+			// fresh 固定 false 只表示"允许服务端策略决定"，并不等于先查本地库：
+			// 搜索库首层缓存默认关闭（search.libFirst），这里是直接按策略打上游。
+			// 想明确"只查已入库结果、绝不走上游"请用 lib_search。
 			return gw.Search(query, "", max, false)
+		},
+	})
+	// 本地库检索：只查已入库结果，绝不调用上游（零额度消耗）
+	tools = append(tools, Tool{
+		Name:        "lib_search",
+		Description: "只检索本地搜索库里已入库的历史结果，绝不调用任何上游引擎：不消耗额度、不受限流影响。需要“以前查过/已经沉淀下来的”内容时用它。与 search 的区别是 search 会走上游、lib_search 只查本地。",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"query":       map[string]any{"type": "string", "description": "搜索词"},
+				"max_results": map[string]any{"type": "number", "description": "结果数 1-50，默认 10"},
+			},
+			"required": []string{"query"},
+		},
+		call: func(args map[string]any) (any, error) {
+			if gw == nil {
+				return nil, fmt.Errorf("gateway not initialized")
+			}
+			query, _ := args["query"].(string)
+			max := toInt(args["max_results"], 10)
+			if max < 1 {
+				max = 10
+			}
+			if max > 50 {
+				max = 50
+			}
+			results, err := gw.LibSearch(query, max)
+			if err != nil {
+				return nil, err
+			}
+			if results == nil {
+				results = []search.Result{}
+			}
+			return map[string]any{
+				"query":   query,
+				"total":   len(results),
+				"results": results,
+				"scope":   "local_library_only",
+			}, nil
+		},
+		render: func(res any) (string, bool) {
+			m, ok := res.(map[string]any)
+			if !ok {
+				return "", false
+			}
+			results, _ := m["results"].([]search.Result)
+			if len(results) == 0 {
+				return fmt.Sprintf("本地库中没有匹配「%v」的已入库结果（未调用上游，未消耗额度）。", m["query"]), true
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "本地库命中 %d 条（仅查本地，未调用上游）：\n", len(results))
+			for i, r := range results {
+				fmt.Fprintf(&b, "\n%d. %s\n   %s\n", i+1, r.Title, r.URL)
+				if r.Snippet != "" {
+					fmt.Fprintf(&b, "   %s\n", r.Snippet)
+				}
+				if r.Engine != "" || r.Query != "" {
+					fmt.Fprintf(&b, "   [来源引擎 %s | 原查询 %s]\n", r.Engine, r.Query)
+				}
+			}
+			return b.String(), true
 		},
 	})
 	// 按需抓正文工具：moli 渲染抓取 + 提取，**只返回不存储**

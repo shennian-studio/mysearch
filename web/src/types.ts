@@ -107,6 +107,12 @@ export type Settings = {
     algorithm: string
     algorithmScript: string
     libFirst: boolean
+    libFirstPolicy?: {
+      minResults: number
+      minScore: number
+      maxAgeDays: number
+      maxResults: number
+    }
     decayTauDays: number
     decayWeight: number
     providerTimeoutMs: number

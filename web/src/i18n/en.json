@@ -258,8 +258,8 @@
     "strategyAggregate": "Aggregate",
     "algorithmDefault": "Default (relevance + hit decay)",
     "algorithmLua": "Lua script (runtime custom)",
-    "libFirst": "Library as cache first (off by default)",
-    "libFirstDesc": "Off: every search hits the network for fresh, plentiful results. On: check the local history library first and return on hit. In practice strict filtering leaves only 1-2 library rows, so this is off by default.",
+    "libFirst": "Prefer local library (default off)",
+    "libFirstDesc": "Off: every search hits the network for fresh, plentiful results. On: check the local library first, but whether it qualifies is decided by the conditions below — if it falls short, go to the network rather than serving a few stale hits.",
     "moli": "Moli headless browser concurrency limit",
     "moliMaxConcurrentNote": "0 = unlimited, applies immediately",
     "saved": "Saved and written to config.json",
@@ -271,7 +271,13 @@
     "maxProviders": "Max providers per query",
     "maxProvidersDesc": "Hard cap on how many sources one query may ask. 1 = pure round-robin; 2-3 balances completeness and quota.",
     "combineTitle": "Flexible combination",
-    "combineDesc": "Pass a comma-separated provider list (e.g. \"tavily,exa\") to use only those sources for this query, leaving other quotas untouched."
+    "combineDesc": "Pass a comma-separated provider list (e.g. \"tavily,exa\") to use only those sources for this query, leaving other quotas untouched.",
+    "libFirstPolicyDesc": "Which library hits are good enough to replace a network call. Tune these to your own library size; the engine ships no standard answer.",
+    "libFirstMinResults": "Min results (else go upstream)",
+    "libFirstMaxAgeDays": "Max age in days (older dropped)",
+    "libFirstMinScore": "Min relevance (0-1)",
+    "libFirstMaxResults": "Max returned when accepted",
+    "libFirstPolicyHint": "Reference: small (<1000 rows) use min 1 / no age limit; medium (1k-10k) use 3 / 90d / 0.3; large (>10k) use 5 / 60d / 0.4. 0 disables that condition."
   },
   "theme": {
     "light": "Light",

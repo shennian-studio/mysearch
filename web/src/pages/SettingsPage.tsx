@@ -210,6 +210,47 @@ export function SettingsPage({ s, setS }: { s: SettingsType | null; setS: (v: Se
                 <span className="block text-xs leading-relaxed" style={{ color: 'var(--text-sub)' }}>{t('settings.libFirstDesc')}</span>
               </span>
             </label>
+            {s.search?.libFirst && (
+              <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border)' }}>
+                <div className="text-xs leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+                  {t('settings.libFirstPolicyDesc')}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {([
+                    ['minResults', t('settings.libFirstMinResults'), '3'],
+                    ['maxAgeDays', t('settings.libFirstMaxAgeDays'), '90'],
+                    ['minScore', t('settings.libFirstMinScore'), '0.3'],
+                    ['maxResults', t('settings.libFirstMaxResults'), '0'],
+                  ] as const).map(([key, label, ph]) => (
+                    <div key={key}>
+                      <label className="mb-1 block text-[11px]" style={{ color: 'var(--text-sub)' }}>{label}</label>
+                      <input
+                        type="number"
+                        step={key === 'minScore' ? '0.1' : '1'}
+                        value={s.search?.libFirstPolicy?.[key] ?? ''}
+                        placeholder={ph}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          const num = raw === '' ? 0 : Number(raw)
+                          setS({
+                            ...s,
+                            search: {
+                              ...s.search,
+                              libFirstPolicy: { ...(s.search?.libFirstPolicy ?? { minResults: 0, minScore: 0, maxAgeDays: 0, maxResults: 0 }), [key]: num },
+                            },
+                          })
+                        }}
+                        className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
+                        style={{ background: 'var(--panel-2)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="text-[11px] leading-relaxed" style={{ color: 'var(--text-dim)' }}>
+                  {t('settings.libFirstPolicyHint')}
+                </div>
+              </div>
+            )}
             {s.search?.algorithm === 'lua' && (
               <>
                 <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--text)' }}>{it.searchAlgorithmScript}</label>

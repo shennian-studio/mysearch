@@ -226,11 +226,14 @@ type SearchConfig struct {
 	AlgorithmScript string  `json:"algorithmScript"`
 	DecayTauDays    float64 `json:"decayTauDays"`
 	DecayWeight     float64 `json:"decayWeight"`
-	// LibFirst 搜索库是否作为第一层缓存先查（命中就不再打外网）。
-	// 默认 false：库内结果质量不足以替代实时检索，先查库会拿旧结果挡新结果、
-	// 且过滤后常只剩 1-2 条，反而比外网 5 条更差。拆开后库仍是独立的历史档案，
-	// 用 /api/lib 显式翻查。置 true 可恢复"缓存优先"。
+	// LibFirst 搜索库是否作为第一层缓存先查（默认 false）。
+	// 默认关闭：库内结果过滤后常只剩 1-2 条，拿旧结果挡新结果反而比外网更差；
+	// 库仍是独立历史档案，用 /api/lib 或 MCP lib_search 显式翻查。
+	// 置 true 恢复"库优先"，但**是否采纳由 LibFirstPolicy 显式决定**，不是"有结果就用"。
 	LibFirst *bool `json:"libFirst"`
+	// LibFirstPolicy 库优先的采纳条件（libFirst=true 时生效）。
+	// 引擎不内置"库里几条算够"的判断——这几个阈值全部由使用者按自己的库体量给。
+	LibFirstPolicy LibFirstPolicy `json:"libFirstPolicy"`
 	// ProviderTimeoutMs 单次外网源请求超时（毫秒）。实例 extra.timeout_ms 可覆盖；<=0 用默认 20000。
 	ProviderTimeoutMs int `json:"providerTimeoutMs"`
 	// MaxResults 客户端未指定结果数时的默认条数；MaxResultsCap 结果数上限钳制（防客户端拉爆）。0=用默认。
@@ -266,6 +269,25 @@ type SearchConfig struct {
 	// 默认 true：被反爬拦截时供应商通常返回"成功但 0 条"，若不算失败则永不隔离，
 	// 会一直敲同一个被封的引擎。
 	EmptyResultIsFailure *bool `json:"emptyResultIsFailure"`
+}
+
+// LibFirstPolicy 库优先（libFirst=true）时的采纳条件。
+//
+// 为什么不写死"有结果就用"：库里命中多少条、够不够新、相关度多高，
+// 取决于你自己的库体量和用途——小库（几百条）命中 1 条也可能是对的，
+// 大库（几万条）命中 1 条基本说明这条查询没沉淀过。这些阈值只能你自己给。
+//
+// 判定顺序：先按 MinResults 看够不够，再按 MaxAgeDays 剔除过旧，
+// 再按 MinScore 剔除低相关；都过完还剩 >= MinResults 条才采纳，否则落外网。
+type LibFirstPolicy struct {
+	// MinResults 采纳所需的最少条数。<=0 视为 1（至少有 1 条才算命中）。
+	MinResults int `json:"minResults"`
+	// MinScore 最低相关度（0-1）。<=0 不限制。
+	MinScore float64 `json:"minScore"`
+	// MaxAgeDays 最旧可接受的天数（按 created_at 算）。<=0 不限制（不看过期）。
+	MaxAgeDays float64 `json:"maxAgeDays"`
+	// MaxResults 采纳时最多返回几条；<=0 用调用方请求的 max。
+	MaxResults int `json:"maxResults"`
 }
 
 // ConfidenceConfig 置信度算法公开阈值（0-100 封顶）。
