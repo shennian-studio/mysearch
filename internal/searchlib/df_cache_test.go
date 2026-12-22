@@ -106,9 +106,10 @@ func TestDFCacheIncrementalAppend(t *testing.T) {
 	}
 }
 
-// TestDFCacheInvalidatedOnDelete：缓存之后有删除，增量补不回来，必须全量重建。
-// 若不重建，被删内容的词会永远留在词频表里。
-func TestDFCacheInvalidatedOnDelete(t *testing.T) {
+// TestDFCacheAfterDelete：删除后词频表必须立刻正确，且缓存随之更新。
+// 删除走增量扣减（applyDFDelta），不整表作废；扣减后的 Count 落盘，
+// 重开时行数能对上，不必全量重算。被删内容的词不能残留在表里。
+func TestDFCacheAfterDelete(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "lib.db")
 
@@ -134,7 +135,7 @@ func TestDFCacheInvalidatedOnDelete(t *testing.T) {
 	}
 	_ = b.Close()
 
-	// 重开：行数(1) != 缓存行数(2)+新增(0) → 缓存作废，全量重建
+	// 重开：缓存 Count 已随删除下调到 1，与库一致 → 直接加载，无需重算
 	c := newStoreAt(t, path)
 	if got := c.DF("deleteme"); got != 0 {
 		t.Fatalf("DF(deleteme) after delete = %d, want 0 (stale cache reused)", got)

@@ -156,6 +156,8 @@ func (s *Store) Purge(f PurgeFilter, dryRun bool) (PurgeResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("purge collect hashes: %w", err)
 	}
+	// 1.5) 词频扣减量也得在删之前统计
+	delta, derr := s.tokenDelta(where, args...)
 
 	// 2) 删除 SQLite 行
 	del, err := s.db.Exec("DELETE FROM search_lib WHERE "+where, args...)
@@ -178,7 +180,11 @@ func (s *Store) Purge(f PurgeFilter, dryRun bool) (PurgeResult, error) {
 			res.Kept++
 		}
 	}
-	s.markDFDirty()
+	if derr == nil {
+		s.applyDFDelta(delta) // 增量扣减词频，不整表重算
+	} else {
+		s.markDFDirty() // 扣减统计失败才退回全量
+	}
 	return res, nil
 }
 

@@ -439,16 +439,22 @@ func (s *Store) DeleteByHash(contentHash string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// 先算词频扣减量（行删了就统计不到），再删行
+	delta, derr := s.tokenDelta("content_hash = ?", contentHash)
 	_, err := s.db.Exec(`DELETE FROM search_lib WHERE content_hash = ?`, contentHash)
 	if err != nil {
 		return err
 	}
 	if s.index != nil {
-		if derr := s.index.Delete(contentHash); derr != nil {
-			fmt.Printf("searchlib: delete bleve %s failed: %v\n", contentHash[:8], derr)
+		if ierr := s.index.Delete(contentHash); ierr != nil {
+			fmt.Printf("searchlib: delete bleve %s failed: %v\n", shortHash(contentHash), ierr)
 		}
 	}
-	s.markDFDirty() // 内容变了，词频统计需重建
+	if derr == nil {
+		s.applyDFDelta(delta) // 增量扣减词频，不整表重算
+	} else {
+		s.markDFDirty() // 扣减统计失败才退回全量
+	}
 	return nil
 }
 
@@ -477,6 +483,8 @@ func (s *Store) Dedup() (int64, error) {
 			dupHashes = append(dupHashes, h)
 		}
 	}
+	// 先算词频扣减量（要删的行删掉就统计不到了）
+	delta, derr := s.tokenDelta(dedupKeepSQL)
 	// 从 SQLite 删除重复行（先删行，再判断索引该不该动）
 	res, err := s.db.Exec(`DELETE FROM search_lib WHERE ` + dedupKeepSQL)
 	if err != nil {
@@ -496,7 +504,11 @@ func (s *Store) Dedup() (int64, error) {
 			}
 		}
 	}
-	s.markDFDirty() // 内容变了，词频统计需重建
+	if derr == nil {
+		s.applyDFDelta(delta) // 增量扣减词频，不整表重算
+	} else {
+		s.markDFDirty() // 扣减统计失败才退回全量
+	}
 	return res.RowsAffected()
 }
 

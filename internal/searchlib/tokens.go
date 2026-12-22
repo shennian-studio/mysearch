@@ -262,11 +262,64 @@ func (s *Store) addDF(title, snippet string) {
 	}
 }
 
-// markDFDirty 内容被删除/批量去重后标记词频表失效，下次查询时重建。
+// markDFDirty 标记词频表失效，下次查询时全量重算。
+// 只在无法增量维护时用（如扣减统计本身失败）。常规删除走 applyDFDelta，
+// 删几行不该让整张表重算——全量重算在 arm64 手机上要十几秒。
 func (s *Store) markDFDirty() {
 	s.dfMu.Lock()
 	s.dfDirty = true
 	s.dfMu.Unlock()
+}
+
+// tokenDelta 统计一段行被删除后词频表应扣减多少（token → 条数）。
+// 必须在删行**之前**调用：行删掉就统计不到了。
+func (s *Store) tokenDelta(where string, args ...any) (map[string]int, error) {
+	rows, err := s.db.Query(`SELECT COALESCE(title,''), COALESCE(snippet,'') FROM search_lib WHERE `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	delta := make(map[string]int)
+	for rows.Next() {
+		var title, snippet string
+		if err := rows.Scan(&title, &snippet); err != nil {
+			continue
+		}
+		for t := range relTokens(title + " " + snippet) {
+			delta[t]++
+		}
+	}
+	return delta, rows.Err()
+}
+
+// applyDFDelta 把删除量从词频表里扣掉，并落盘，让重启也不必全量重算。
+// 表还没建/已失效时不扣：下次查询会按库当前内容重建，结果一样。
+func (s *Store) applyDFDelta(delta map[string]int) {
+	if len(delta) == 0 {
+		return
+	}
+	s.dfMu.Lock()
+	if s.df == nil || s.dfDirty {
+		s.dfMu.Unlock()
+		return
+	}
+	for t, n := range delta {
+		if cur := s.df[t]; cur <= n {
+			delete(s.df, t)
+		} else {
+			s.df[t] = cur - n
+		}
+	}
+	// 拷一份再解锁：落盘要序列化，不能边序列化边被别人改
+	cp := make(map[string]int, len(s.df))
+	for k, v := range s.df {
+		cp[k] = v
+	}
+	s.dfMu.Unlock()
+	// 缓存里的 Count 要跟着降，否则重启时行数对不上会被判成"有删除"而全量重建
+	if n, maxID, err := s.dfCounts(); err == nil {
+		s.saveDFCache(cp, maxID, n)
+	}
 }
 
 // dfSnapshot 取文档频率快照；未就绪时重建。重建失败返回 nil（插件会拿不到稀有词信息）。
