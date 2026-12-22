@@ -477,18 +477,24 @@ func (s *Store) Dedup() (int64, error) {
 			dupHashes = append(dupHashes, h)
 		}
 	}
-	// 从 bleve 删除重复文档
-	if s.index != nil {
-		for _, h := range dupHashes {
-			if derr := s.index.Delete(h); derr != nil {
-				fmt.Printf("searchlib: dedup delete bleve %s failed: %v\n", h[:8], derr)
-			}
-		}
-	}
-	// 从 SQLite 删除重复行
+	// 从 SQLite 删除重复行（先删行，再判断索引该不该动）
 	res, err := s.db.Exec(`DELETE FROM search_lib WHERE ` + dedupKeepSQL)
 	if err != nil {
 		return 0, err
+	}
+	// 索引增量删除：**仅当该 hash 在库中已无任何行时**才删索引文档。
+	// 去重是"同 hash 多行保留一行"，保留下来的那行仍用同一 hash 作为文档 ID，
+	// 无脑删索引会让幸存的那条搜不到（曾经的 bug）。这与 purge 的处理一致。
+	if s.index != nil {
+		for _, h := range dupHashes {
+			var exists string
+			if qerr := s.db.QueryRow(`SELECT content_hash FROM search_lib WHERE content_hash=? LIMIT 1`, h).Scan(&exists); qerr == nil {
+				continue // 还有行用这个 hash，索引文档必须留着
+			}
+			if derr := s.index.Delete(h); derr != nil {
+				fmt.Printf("searchlib: dedup delete bleve %s failed: %v\n", shortHash(h), derr)
+			}
+		}
 	}
 	s.markDFDirty() // 内容变了，词频统计需重建
 	return res.RowsAffected()
