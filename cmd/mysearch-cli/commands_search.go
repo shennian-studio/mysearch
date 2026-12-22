@@ -135,7 +135,7 @@ func init() {
   mysearch-cli lib journal-mode`,
 		Run: func(g *global, args []string) {
 			if len(args) == 0 {
-				failHint(2, "缺少子命令", "可用: search / stats / dedup / delete / import / purge / vacuum / resync / index-stats / journal-mode")
+				failHint(2, "缺少子命令", "可用: search / stats / dedup / delete / import / purge / vacuum / resync / shape / facets / rules / rule-save / rule-rm / rule-toggle / preview / apply / index-stats / journal-mode")
 			}
 			c := newClient(g)
 			switch args[0] {

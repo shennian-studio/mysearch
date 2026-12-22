@@ -299,7 +299,7 @@
     "title": "Search Library",
     "search": "Search",
     "searching": "Searching",
-    "total": "Total entries",
+    "total": "Results",
     "importing": "Importing…",
     "importFail": "Import failed: {err}",
     "imported": "Imported {n} entries",

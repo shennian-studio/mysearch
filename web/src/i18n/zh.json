@@ -299,7 +299,7 @@
     "title": "搜索库",
     "search": "搜索",
     "searching": "搜索中",
-    "total": "总条数",
+    "total": "本次结果",
     "importing": "导入中…",
     "importFail": "导入失败：{err}",
     "imported": "已导入 {n} 条",
