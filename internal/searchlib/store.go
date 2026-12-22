@@ -25,10 +25,19 @@ type Store struct {
 	dbPath    string // SQLite 库文件路径，用于统计文件大小（Vacuum 前后对比）
 
 	// 词频统计（供排序插件判断稀有词）：词 → 文档频率，惰性构建。
+	// 全库分词是重活（8k 行 / 32MB 文本约 2.7s，arm64 手机约 17s），
+	// 所以建好的表落盘缓存，重启后签名对得上就直接加载，不再重算。
 	dfMu     sync.Mutex
 	df       map[string]int
 	dfDirty  bool // 内容变更后标记失效，下次查询重建
 	dfFailed bool // 重建失败，本次进程内不再重试（防每次查询都扫全库）
+
+	// 词频表落盘路径（<db>.df.json）；空表示不落盘（如纯内存测试库）。
+	dfCachePath string
+
+	// 关闭幂等：defer Close() 与显式 Close() 并存时只真正关一次。
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // New 打开/创建搜索库数据库。
@@ -46,6 +55,10 @@ func New(dbPath string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	s.dfCachePath = dbPath + ".df.json"
+	// 词频表是重活（全库分词，手机约 17s），签名对得上就直接加载磁盘缓存。
+	// 加载失败不影响使用：留空则首次查询时重建。
+	_ = s.loadDFCache()
 	s.indexPath = dbPath + ".bleve"
 	if err := s.initBleve(s.indexPath); err != nil {
 		// bleve 初始化失败不阻断：退回 SQLite LIKE 检索
@@ -172,12 +185,17 @@ func (s *Store) initSQLite() error {
 	return nil
 }
 
-// Close 关闭数据库和 bleve 索引。
+// Close 关闭数据库和 bleve 索引。可重复调用（幂等）：
+// defer Close() 与显式 Close() 并存时不应 panic。
 func (s *Store) Close() error {
-	if s.index != nil {
-		_ = s.index.Close()
-	}
-	return s.db.Close()
+	s.closeOnce.Do(func() {
+		if s.index != nil {
+			_ = s.index.Close()
+			s.index = nil
+		}
+		s.closeErr = s.db.Close()
+	})
+	return s.closeErr
 }
 
 // importItem 内部导入：不加锁，由调用方负责锁。

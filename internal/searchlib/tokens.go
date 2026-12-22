@@ -1,6 +1,9 @@
 package searchlib
 
 import (
+	"database/sql"
+	"encoding/json"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -109,14 +112,39 @@ func (s *Store) DF(word string) int {
 	return df[relStem(strings.ToLower(word))]
 }
 
-// buildDFLocked 全量重算文档频率（df = 该词出现在多少条内容里）。调用方须持有 dfMu。
-func (s *Store) buildDFLocked() error {
-	rows, err := s.db.Query(`SELECT COALESCE(title,''), COALESCE(snippet,'') FROM search_lib`)
+// dfCacheVersion 词频缓存格式版本：分词规则或结构变化时递增，旧缓存自动作废。
+const dfCacheVersion = 1
+
+// dfCache 落盘的词频表。
+// MaxID/Count 记录建表时库的状态：加载时只需对 id > MaxID 的新行补分词就能追上，
+// 不必每次重启都重新分词全库（8k 行约 2.7s，arm64 手机约 17s）。
+type dfCache struct {
+	Version int            `json:"version"`
+	MaxID   int64          `json:"max_id"`
+	Count   int64          `json:"count"`
+	DF      map[string]int `json:"df"`
+}
+
+// dfCounts 返回库当前的行数与最大 id。
+func (s *Store) dfCounts() (n, maxID int64, err error) {
+	err = s.db.QueryRow(`SELECT COUNT(*), COALESCE(MAX(id),0) FROM search_lib`).Scan(&n, &maxID)
+	return n, maxID, err
+}
+
+// tokenizeRows 把 title+snippet 分词后累加进 df。where 为空表示全库。
+func (s *Store) tokenizeRows(where string, args []any, df map[string]int) error {
+	q := `SELECT COALESCE(title,''), COALESCE(snippet,'') FROM search_lib`
+	var rows *sql.Rows
+	var err error
+	if where == "" {
+		rows, err = s.db.Query(q)
+	} else {
+		rows, err = s.db.Query(q+" WHERE "+where, args...)
+	}
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	df := make(map[string]int, 1<<14)
 	for rows.Next() {
 		var title, snippet string
 		if err := rows.Scan(&title, &snippet); err != nil {
@@ -126,12 +154,98 @@ func (s *Store) buildDFLocked() error {
 			df[t]++
 		}
 	}
-	if err := rows.Err(); err != nil {
+	return rows.Err()
+}
+
+// loadDFCache 加载落盘词频表，并只对缓存之后新增的行补分词。
+// 返回 false 表示缓存不可用（无缓存/版本不符/期间有删除），调用方需全量重建。
+func (s *Store) loadDFCache() bool {
+	if s.dfCachePath == "" {
+		return false
+	}
+	b, err := os.ReadFile(s.dfCachePath)
+	if err != nil {
+		return false
+	}
+	var c dfCache
+	if err := json.Unmarshal(b, &c); err != nil {
+		return false
+	}
+	if c.Version != dfCacheVersion || c.DF == nil {
+		return false
+	}
+	n, maxID, err := s.dfCounts()
+	if err != nil || maxID < c.MaxID {
+		return false
+	}
+	// 新行数必须正好等于行数增量，缓存才是"只增未删"的。
+	// 对不上说明缓存之后有删除（或换过库），增量补不回来 → 交给全量重建。
+	var fresh int64
+	if maxID > c.MaxID {
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM search_lib WHERE id > ?`, c.MaxID).Scan(&fresh); err != nil {
+			return false
+		}
+	}
+	if n != c.Count+fresh {
+		return false
+	}
+	df := c.DF
+	if fresh > 0 {
+		// 只统计 (c.MaxID, maxID] 这一段：上界必须显式给，
+		// 否则这期间再写进来的行会被计入 df、但缓存声称的 MaxID 还没覆盖它，
+		// 下次加载就会把它重复统计一次。
+		if err := s.tokenizeRows("id > ? AND id <= ?", []any{c.MaxID, maxID}, df); err != nil {
+			return false
+		}
+	}
+	s.dfMu.Lock()
+	s.df = df
+	s.dfDirty = false
+	s.dfMu.Unlock()
+	// 落盘前复核行数/id 没再变：变了就说明统计区间和实际库对不齐，宁可不写，
+	// 下次加载会走全量重建（慢一次，但不会算错）。
+	if fresh > 0 {
+		if n2, maxID2, err := s.dfCounts(); err == nil && n2 == n && maxID2 == maxID {
+			s.saveDFCache(df, maxID, n) // 把缓存推进到最新，下次补得更少
+		}
+	}
+	return true
+}
+
+// saveDFCache 把词频表落盘（先写临时文件再 rename，避免写一半崩溃留下坏缓存）。
+func (s *Store) saveDFCache(df map[string]int, maxID, count int64) {
+	if s.dfCachePath == "" {
+		return
+	}
+	b, err := json.Marshal(dfCache{Version: dfCacheVersion, MaxID: maxID, Count: count, DF: df})
+	if err != nil {
+		return
+	}
+	tmp := s.dfCachePath + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, s.dfCachePath)
+}
+
+// buildDFLocked 全量重算文档频率（df = 该词出现在多少条内容里）。调用方须持有 dfMu。
+// 建完顺手落盘：下次重启直接加载，省掉全库分词。
+func (s *Store) buildDFLocked() error {
+	n0, maxID0, err0 := s.dfCounts()
+	df := make(map[string]int, 1<<14)
+	if err := s.tokenizeRows("", nil, df); err != nil {
 		return err
 	}
 	s.df = df
 	s.dfDirty = false
 	s.dfFailed = false
+	// 扫描期间若库有增删，行数/id 对不上：本次表仍可用于当前进程，
+	// 但不写缓存——写下去会被下次重启误认成有效。
+	if err0 == nil {
+		if n1, maxID1, err := s.dfCounts(); err == nil && n1 == n0 && maxID1 == maxID0 {
+			s.saveDFCache(df, maxID1, n1)
+		}
+	}
 	return nil
 }
 
