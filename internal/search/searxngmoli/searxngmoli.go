@@ -5,7 +5,7 @@
 //
 // 可选经 echproxy 出口节点（--http-proxy + --ca-cert）：境外被封站（DNS 污染/SNI 阻断）
 // 由节点完成 DoH 解析 + ECH 握手 + 浏览器指纹，moli 只负责跑 JS/PoW。
-// 见 docs/ECH-出口节点-moli方案.md。
+// 见 echproxy 仓库 README：https://github.com/chentianxiong123/echproxy
 //
 // Cookie 池化（参考 searxng tiger.py CACHE.get/set("session")）：
 //

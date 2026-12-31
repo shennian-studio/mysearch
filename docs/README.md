@@ -13,10 +13,7 @@
 
 | 文档 | 内容 |
 |---|---|
-| [ECH-出口节点-moli方案.md](ECH-出口节点-moli方案.md) | ECH 出口节点 + moli 真浏览器：打通被封锁境外的方案（450 行详案） |
-| [ECH-代理方案.md](ECH-代理方案.md) | ECH + DoH 正向代理方案（供 moli / mysearch 访问境外） |
 | [moli调研结论-自用定位.md](moli调研结论-自用定位.md) | moli 的定位结论：serve（常驻 CDP）vs cli（一次性），强弱依赖决策 |
-| [moli与ECH指纹体系沉淀.md](moli与ECH指纹体系沉淀.md) | moli / moli-stealth / echproxy 指纹体系沉淀（指纹、UA、TLS 细节） |
 | [searxng公共实例清单.md](searxng公共实例清单.md) | SearXNG 公共实例清单（2026-12-12 实测，含可用性/延迟） |
 
 ## 反思
