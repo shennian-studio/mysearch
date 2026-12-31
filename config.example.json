@@ -353,7 +353,7 @@
         {
           "key": "ech_ca",
           "label": "echproxy CA 路径",
-          "help": "如 /tmp/echproxy/ca.pem；与 ech_proxy 连用"
+          "help": "如 ~/.local/share/echproxy/ca.pem；与 ech_proxy 连用"
         },
         {
           "key": "egress",

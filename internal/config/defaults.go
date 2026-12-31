@@ -37,7 +37,7 @@ func defaultFields() (cx, moli, searxng, searxngMoli []Field) {
 		{Key: "moli_bin", Label: "moli 路径", Help: "如 /usr/local/bin/moli；留空用 PATH 里的 moli"},
 		{Key: "moli_wait_ms", Label: "等待毫秒", Help: "页面加载等待，默认 15000"},
 		{Key: "ech_proxy", Label: "echproxy 出口地址", Help: "如 http://127.0.0.1:10090；留空直连（境外被封站需填）"},
-		{Key: "ech_ca", Label: "echproxy CA 路径", Help: "如 /tmp/echproxy/ca.pem；与 ech_proxy 连用"},
+		{Key: "ech_ca", Label: "echproxy CA 路径", Help: "如 ~/.local/share/echproxy/ca.pem；与 ech_proxy 连用"},
 		{Key: "egress", Label: "出口映射", Help: egressHelp},
 	}
 	return
